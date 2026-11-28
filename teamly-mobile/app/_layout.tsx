@@ -122,10 +122,11 @@ export default function RootLayout() {
                 <Stack.Screen
                   name="login"
                   options={{
-                    title: "Sign In",
+                    title: "",
                     headerShown: true,
+                    headerShadowVisible: false,
                     headerStyle: {
-                      backgroundColor: isDark ? "#0f172a" : "#ffffff",
+                      backgroundColor: isDark ? "#090d16" : "#ffffff",
                     },
                     headerTintColor: isDark ? "#f8fafc" : "#0f172a",
                     contentStyle: { backgroundColor: bgThemeColor },
@@ -134,10 +135,11 @@ export default function RootLayout() {
                 <Stack.Screen
                   name="register"
                   options={{
-                    title: "Create Account",
+                    title: "",
                     headerShown: true,
+                    headerShadowVisible: false,
                     headerStyle: {
-                      backgroundColor: isDark ? "#0f172a" : "#ffffff",
+                      backgroundColor: isDark ? "#090d16" : "#ffffff",
                     },
                     headerTintColor: isDark ? "#f8fafc" : "#0f172a",
                     contentStyle: { backgroundColor: bgThemeColor },

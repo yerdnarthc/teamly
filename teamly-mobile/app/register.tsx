@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,12 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { User, Mail, Lock, ArrowRight } from "lucide-react-native";
 import { useAuthStore } from "../src/stores/authStore";
-import { AuthField, AuthErrorBanner } from "../src/components/AuthField";
+import {
+  AuthField,
+  AuthErrorBanner,
+  type AuthFieldRef,
+} from "../src/components/AuthField";
+import { TeamlyLogo } from "../src/components/TeamlyLogo";
 
 type FieldErrors = {
   username?: string;
@@ -30,6 +35,10 @@ const firstError = (value: unknown): string | undefined => {
 export default function RegisterScreen() {
   const router = useRouter();
   const register = useAuthStore((state) => state.register);
+
+  const emailRef = useRef<AuthFieldRef>(null);
+  const passwordRef = useRef<AuthFieldRef>(null);
+  const confirmPasswordRef = useRef<AuthFieldRef>(null);
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -128,7 +137,7 @@ export default function RegisterScreen() {
   return (
     <SafeAreaView
       edges={["bottom", "left", "right"]}
-      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
+      className="flex-1 bg-white dark:bg-[#090d16]"
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -137,29 +146,32 @@ export default function RegisterScreen() {
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
-            justifyContent: "center",
-            paddingHorizontal: 20,
-            paddingVertical: 24,
+            justifyContent: "space-between",
+            paddingHorizontal: 24,
+            paddingTop: 12,
+            paddingBottom: 24,
           }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View className="mb-6">
-            <Text className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              Create Student Account
-            </Text>
-            <Text className="text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-              Join Teamly to organize synced coursework and track deadlines.
-            </Text>
-          </View>
+          <View>
+            {/* Header */}
+            <View className="mb-7">
+              <View className="mb-4">
+                <TeamlyLogo variant="icon" height={32} />
+              </View>
+              <Text className="text-[26px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                Create Account
+              </Text>
+              <Text className="text-sm text-slate-600 dark:text-slate-400 mt-1.5">
+                Join Teamly to organize synced coursework and track deadlines.
+              </Text>
+            </View>
 
-          {/* Form Surface */}
-          <View className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none p-5">
             <AuthErrorBanner message={errorMessage} />
 
             <AuthField
-              label="Username *"
+              label="Username"
               icon={User}
               value={username}
               onChangeText={(val) => {
@@ -169,13 +181,18 @@ export default function RegisterScreen() {
               error={fieldErrors.username}
               autoCapitalize="none"
               autoCorrect={false}
+              autoComplete="username"
+              textContentType="username"
               returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => emailRef.current?.focus()}
               placeholder="e.g. jdoe2026"
               editable={!loading}
             />
 
             <AuthField
-              label="Student Email *"
+              ref={emailRef}
+              label="Student Email"
               icon={Mail}
               value={email}
               onChangeText={(val) => {
@@ -186,13 +203,18 @@ export default function RegisterScreen() {
               autoCapitalize="none"
               keyboardType="email-address"
               autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
               returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => passwordRef.current?.focus()}
               placeholder="student@university.edu"
               editable={!loading}
             />
 
             <AuthField
-              label="Password (min. 8 characters) *"
+              ref={passwordRef}
+              label="Password (min. 8 characters)"
               icon={Lock}
               value={password}
               onChangeText={(val) => {
@@ -201,13 +223,18 @@ export default function RegisterScreen() {
               }}
               error={fieldErrors.password}
               isPassword
+              autoComplete="new-password"
+              textContentType="newPassword"
               returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => confirmPasswordRef.current?.focus()}
               placeholder="At least 8 characters"
               editable={!loading}
             />
 
             <AuthField
-              label="Confirm Password *"
+              ref={confirmPasswordRef}
+              label="Confirm Password"
               icon={Lock}
               value={confirmPassword}
               onChangeText={(val) => {
@@ -216,6 +243,8 @@ export default function RegisterScreen() {
               }}
               error={fieldErrors.confirmPassword}
               isPassword
+              autoComplete="new-password"
+              textContentType="newPassword"
               returnKeyType="done"
               onSubmitEditing={handleRegister}
               placeholder="Re-enter password"
@@ -226,7 +255,7 @@ export default function RegisterScreen() {
               onPress={handleRegister}
               disabled={loading}
               accessibilityRole="button"
-              className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-none items-center flex-row justify-center mt-2 ${loading ? "opacity-70" : ""}`}
+              className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-4 ${loading ? "opacity-70" : ""}`}
             >
               {loading ? (
                 <View className="h-6 justify-center">
@@ -243,8 +272,8 @@ export default function RegisterScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Navigation to Sign In */}
-          <View className="flex-row justify-center items-center mt-6">
+          {/* Footer Switch */}
+          <View className="flex-row justify-center items-center pt-6 mt-8">
             <Text className="text-sm text-slate-600 dark:text-slate-400">
               Already have an account?{" "}
             </Text>
