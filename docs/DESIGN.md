@@ -1,493 +1,219 @@
-# Teamly — Project Design Direction
-
-## Visual Identity
-
-Teamly should use a **minimalist, editorial, developer-oriented visual language** inspired by modern product and developer websites such as Motion.
-
-The interface should feel **precise, functional, calm, and intentionally designed**, rather than visually overloaded. The design should prioritize strong typography, clear hierarchy, spacing, borders, and layout over decorative effects.
-
-The overall visual direction is:
-
-> **Sharp. Minimal. Editorial. Technical. Human.**
-
-Avoid the generic visual language commonly associated with AI-generated SaaS interfaces.
-
+---
+name: Teamly — The Swiss Timetable
+description: Sharp, utilitarian academic command center built for rapid scanning between classes.
+colors:
+  primary: "#2563eb"
+  primary-bright: "#3b82f6"
+  primary-tint: "#eff6ff"
+  canvas-light: "#f1f5f9"
+  surface-light: "#ffffff"
+  surface-subtle-light: "#f8fafc"
+  canvas-dark: "#090d16"
+  surface-dark: "#0f172a"
+  surface-elevated-dark: "#1e293b"
+  ink-light: "#0f172a"
+  ink-dark: "#f8fafc"
+  muted-light: "#64748b"
+  muted-dark: "#94a3b8"
+  border-light: "#cbd5e1"
+  border-dark: "#334155"
+  success: "#16a34a"
+  warning: "#d97706"
+  danger: "#e11d48"
+typography:
+  display:
+    fontFamily: "Roboto, system-ui, -apple-system, sans-serif"
+    fontSize: "30px"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.02em"
+  headline:
+    fontFamily: "Roboto, system-ui, -apple-system, sans-serif"
+    fontSize: "24px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.01em"
+  title:
+    fontFamily: "Roboto, system-ui, -apple-system, sans-serif"
+    fontSize: "16px"
+    fontWeight: 700
+    lineHeight: 1.35
+  body:
+    fontFamily: "Roboto, system-ui, -apple-system, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "Roboto, system-ui, -apple-system, sans-serif"
+    fontSize: "11px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "0.08em"
+  mono:
+    fontFamily: "monospace"
+    fontSize: "12px"
+    fontWeight: 500
+    lineHeight: 1.3
+rounded:
+  none: "0px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface-light}"
+    rounded: "{rounded.none}"
+    padding: "16px 24px"
+  button-secondary:
+    backgroundColor: "{colors.surface-light}"
+    textColor: "{colors.ink-light}"
+    rounded: "{rounded.none}"
+    padding: "14px 20px"
+  card:
+    backgroundColor: "{colors.surface-light}"
+    textColor: "{colors.ink-light}"
+    rounded: "{rounded.none}"
+    padding: "16px"
+  input:
+    backgroundColor: "{colors.surface-subtle-light}"
+    textColor: "{colors.ink-light}"
+    rounded: "{rounded.none}"
+    padding: "12px 16px"
+  chip:
+    backgroundColor: "{colors.surface-light}"
+    textColor: "{colors.ink-light}"
+    rounded: "{rounded.none}"
+    padding: "6px 12px"
+  chip-active:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface-light}"
+    rounded: "{rounded.none}"
+    padding: "6px 12px"
 ---
 
-## Core Design Principles
+# Design System: Teamly — The Swiss Timetable
 
-### 1. Sharp Geometry
+## Overview
 
-Prefer **square or nearly-square corners** throughout the interface.
+**Creative North Star: "The Swiss Timetable"**
 
-Default:
+Teamly is a precision academic command center designed like a modern university transit board: crisp structural grids, zero ornamental rounding, and instant scanability between classes. Every screen separates immutable Microsoft Teams assignment data from student-owned progress through clear geometric boundaries and disciplined typography.
 
-```text
-border-radius: 0
-```
+The visual language is **Sharp. Minimal. Editorial. Technical. Human.** Tonal surface stepping replaces drop shadows, `1px` borders define every container and input, and `3px` left-edge subject bars anchor coursework to its class without cluttering the feed.
 
-Small radii may be used only when there is a clear usability reason, such as native controls or specific interactive elements.
+**Key Characteristics:**
+- Sharp Geometry (`0px` corner radius) across cards, buttons, inputs, chips, and containers.
+- Tonal surface stepping paired with `1px` structural borders instead of ambient shadows.
+- High-contrast `Roboto` hierarchy combined with `monospace` metadata for due dates, subtask counts, and status codes.
+- Equal first-class Light and Dark themes following the device system setting.
 
-Avoid making every component a rounded rectangle.
+## Colors
 
-Do **not** use:
+High-contrast ink on calm tonal paper in Light mode and deep slate obsidian in Dark mode, with a single Electric Cobalt accent reserved for primary actions and active states.
 
-* Excessive pill-shaped buttons
-* Heavily rounded cards
-* Large `border-radius` values
-* "Floating blob" UI
-* Excessive circular containers
+### Primary
+- **Electric Cobalt** (`colors.primary`): Primary CTAs, active segmented tabs, selected filter/priority chips, and focused interactive states.
+- **Signal Cobalt** (`colors.primary-bright`): Dark-mode interactive links, active tab indicators, and subject fallback color.
+- **Cobalt Wash** (`colors.primary-tint`): Subtle banner and active-filter chip background in Light mode.
 
-Buttons, cards, inputs, navigation elements, and panels should generally use **sharp corners and visible geometry**.
+### Neutral
+- **Timetable Canvas Light / Dark** (`colors.canvas-light`, `colors.canvas-dark`): Screen background behind cards and structural blocks.
+- **Paper Surface / Deep Slate** (`colors.surface-light`, `colors.surface-dark`): Primary card, header, and modal surfaces.
+- **Input Field Light / Elevated Slate** (`colors.surface-subtle-light`, `colors.surface-elevated-dark`): Recessed input fields and secondary containers.
+- **Ink Light / Dark** (`colors.ink-light`, `colors.ink-dark`): Primary headings, assignment titles, and active body copy.
+- **Muted Slate Light / Dark** (`colors.muted-light`, `colors.muted-dark`): Section overlines, secondary descriptions, timestamps, and placeholders.
+- **Hairline Border Light / Dark** (`colors.border-light`, `colors.border-dark`): `1px` structural borders on cards, inputs, and dividers.
 
----
+### Semantic
+- **Completed Emerald** (`colors.success`): Completed assignment status, positive sync confirmations, and adopted AI subtasks.
+- **Due Warning Amber** (`colors.warning`): Approaching deadlines, partial sync states, and date-hint badges.
+- **Urgent Crimson** (`colors.danger`): Overdue/urgent states, sync errors, validation banners, and destructive delete actions.
 
-### 2. Borders Over Shadows
+### Named Rules
+**The 10% Cobalt Rule.** Electric Cobalt is reserved for primary actions, active selections, and focus borders—never use it as a decorative card fill.
 
-Use **thin borders** to establish hierarchy and separation.
-
-Preferred:
-
-```text
-1px solid border
-```
-
-Use shadows sparingly.
-
-The interface should rely primarily on:
-
-* Borders
-* Spacing
-* Typography
-* Contrast
-* Background separation
-
-rather than large drop shadows.
-
-Avoid:
-
-```text
-box-shadow: 0 20px 50px rgba(...)
-```
-
-or other exaggerated "floating SaaS card" effects.
-
-Cards should feel like **structured sections of an interface**, not glass panels floating above the page.
-
----
-
-### 3. No Generic AI Gradients
-
-**Do not use decorative gradients as a default visual treatment.**
-
-Avoid:
-
-* Purple-to-blue gradients
-* Pink-to-purple gradients
-* Cyan glow gradients
-* Rainbow AI gradients
-* Gradient text
-* Gradient borders
-* Glowing backgrounds
-* Large radial gradient blobs
-
-Teamly should not visually communicate:
-
-> "This is an AI app because everything is purple and glowing."
-
-AI functionality should be communicated through **good information design and interaction**, not visual clichés.
-
-Gradients may only be introduced when there is a specific functional or branding reason.
-
----
-
-## Color Palette
-
-Teamly should use a restrained monochrome palette with one controlled accent color.
-
-### Light Theme
-
-```css
---background: #F7F7F5;
---surface: #FFFFFF;
---surface-subtle: #F0F0ED;
-
---foreground: #171717;
---foreground-muted: #666666;
---foreground-subtle: #909090;
-
---border: #D9D9D5;
---border-strong: #B8B8B3;
-
---accent: #2563EB;
---accent-foreground: #FFFFFF;
-
---success: #287A4B;
---warning: #A16207;
---danger: #B42318;
-```
-
-### Dark Theme
-
-```css
---background: #111111;
---surface: #181818;
---surface-subtle: #222222;
-
---foreground: #F2F2F0;
---foreground-muted: #A3A3A0;
---foreground-subtle: #777774;
-
---border: #303030;
---border-strong: #454545;
-
---accent: #6EA8FF;
---accent-foreground: #0B1220;
-
---success: #58A978;
---warning: #D19A38;
---danger: #E06B61;
-```
-
-### Color Usage Rules
-
-The majority of the interface should remain within the neutral palette.
-
-The accent color should primarily be used for:
-
-* Primary actions
-* Active navigation states
-* Links
-* Important interactive controls
-* Focus states
-* Selected states
-
-Status colors should communicate **meaning**, not decoration.
-
-For example:
-
-```text
-Red    → Overdue / Critical
-Yellow → Due Soon / Attention
-Green  → Completed
-Blue   → Informational / Active
-```
-
-Do not use many saturated colors simultaneously.
-
----
+**The First-Class Dark Rule.** Every Light surface, border, and semantic badge has an explicit Dark counterpart; never ship an unstyled invert.
 
 ## Typography
 
-Typography should provide most of the visual character.
+**Display Font:** Roboto (system sans-serif)
+**Body Font:** Roboto (system sans-serif)
+**Label/Mono Font:** monospace
 
-Use a clean modern sans-serif font with strong readability.
+**Character:** Tight, utilitarian sans-serif headings paired with uppercase tracked section labels and tabular monospace metadata so students can scan deadlines and counts in milliseconds.
 
-Recommended hierarchy:
+### Hierarchy
+- **Display** (700, `30px`, `1.15` line-height, `-0.02em` tracking): Welcome/landing hero statements and primary onboarding titles.
+- **Headline** (700, `24px`, `1.2` line-height, `-0.01em` tracking): Screen titles (Sign In, Create Account, Assignment Detail).
+- **Title** (700, `16px`, `1.35` line-height): Card titles, assignment names, and modal headers.
+- **Body** (400, `14px`, `1.5` line-height): Instructions, AI summaries, helper copy, and form inputs (`16px` inside editable text inputs to prevent zoom/clipping).
+- **Label** (700, `11px`, `1.2` line-height, `0.08em` tracking, uppercase): Section headers, metric captions, and field labels.
+- **Mono** (500, `12px`, `1.3` line-height): Due dates, countdowns, subtask ratios (`2/5`), sync run IDs, and status codes.
 
-```text
-Page title
-Section heading
-Card heading
-Body text
-Secondary metadata
-```
+### Named Rules
+**The Metadata Mono Rule.** Quantitative and temporal tokens (dates, durations, `2/5` subtask counts, run IDs) use `monospace` so columns align visually.
 
-Use:
+## Layout
 
-* Strong but not excessive font weights
-* Tight headings
-* Comfortable body line-height
-* Clear size differences between hierarchy levels
+Single-column compact mobile layout (`16px`–`24px` horizontal padding) with `8px` (`sm`), `16px` (`md`), and `24px` (`lg`) vertical rhythm. Auth and onboarding screens use a structured two-zone layout: a left-aligned brand header and capability block at the top, and an anchored full-width action dock at the bottom with safe-area insets respected on all edges.
 
-Avoid excessively oversized marketing typography inside application screens.
+## Elevation & Depth
 
-The interface should feel like a **product application**, not a landing-page advertisement.
+Surfaces are flat by default; depth is conveyed through tonal stepping (canvas → surface → elevated surface) and `1px` borders rather than drop shadows.
 
----
+### Named Rules
+**The Flat-By-Default Rule.** Cards, inputs, and bars sit flat with `1px` borders; avoid ambient drop shadows except on the single primary Floating Action Button when floating over scrolling feeds.
 
-## Buttons
+## Shapes
 
-Buttons should be **compact, rectangular, and purposeful**.
+Every structural element—cards, buttons, text inputs, chips, badges, banners, and navigation containers—uses **Sharp Geometry (`0px` radius / `rounded-none`)**. Only tiny `8px`–`10px` subject indicator dots may remain circular.
 
-Example:
+## Components
 
-```text
-┌──────────────────┐
-│    Add Assignment│
-└──────────────────┘
-```
+Utilitarian, high-contrast primitives with minimum `48dp` touch targets and `8dp` spacing between adjacent interactive elements.
 
-Prefer:
+### Buttons
+- **Shape:** Sharp corners (`0px` radius).
+- **Primary:** Electric Cobalt fill (`#2563eb`), white `16px` semibold/bold label, `16px 24px` padding (`min-height: 48px`).
+- **Hover / Focus:** Darker cobalt shift or `1px` high-contrast focus outline; disabled state reduces opacity without shifting layout.
+- **Secondary / Ghost:** Paper Surface fill (`#ffffff` / `#1e293b`), `1px` border (`#cbd5e1` / `#334155`), Ink text, `14px 20px` padding.
 
-* Square corners
-* Thin borders
-* Clear hover states
-* Clear focus states
-* Strong typography
-* Small, controlled padding
+### Chips
+- **Style:** Sharp rectangular tag (`0px` radius), `1px` border, `6px 12px` padding, `12px` semibold label.
+- **State:** Unselected uses Paper Surface + border; selected uses Electric Cobalt fill with white text.
 
-Primary buttons may use the accent color.
+### Cards / Containers
+- **Corner Style:** Sharp corners (`0px` radius).
+- **Background:** Paper Surface (`#ffffff`) in Light mode; Deep Slate (`#0f172a`) or Elevated Slate (`#1e293b`) in Dark mode.
+- **Shadow Strategy:** None (flat with tonal separation).
+- **Border:** `1px solid` hairline border (`#cbd5e1` light / `#334155` dark).
+- **Internal Padding:** `16px` (`md`) standard; `20px` for hero/summary blocks.
 
-Secondary buttons should generally use:
+### Inputs / Fields
+- **Style:** Recessed surface (`#f8fafc` light / `#1e293b` dark), `1px solid` border, `0px` radius, `12px 16px` padding (`min-height: 48px`).
+- **Focus:** Border shifts to Electric Cobalt (`#2563eb`).
+- **Error / Disabled:** Error border shifts to Urgent Crimson (`#e11d48`) with inline `12px` error text below; read-only synced Teams fields use muted surface with a `Synced · Read-only` label.
 
-```text
-transparent background
-+
-border
-+
-foreground
-```
+### Navigation
+- **Style:** Material bottom navigation bar (compact width) with sharp active indicators, paired with a top app bar (`48dp` back target + screen title) on detail/sub-screens.
 
-Avoid:
+### Subject Accent Strip
+- **Signature Component:** A `3px` vertical left-edge color bar on assignment cards and subject rows using the Subject's assigned hex color, paired with a `1px` bordered card frame for instant class scanning.
 
-```text
-💜 Huge rounded gradient button
-```
+## Do's and Don'ts
 
----
+### Do:
+- **Do** use Sharp Geometry (`0px` / `rounded-none`) on all cards, buttons, inputs, chips, and banners.
+- **Do** separate canvas, card, and input levels with tonal stepping and `1px` borders.
+- **Do** enforce `48×48 dp` minimum touch targets with at least `8 dp` spacing between interactive controls.
+- **Do** mark synced Microsoft Teams fields clearly as read-only so students know what is authoritative.
 
-## Form Inputs
-
-Inputs should use a clean rectangular treatment:
-
-```text
-┌──────────────────────────────┐
-│ Enter your email             │
-└──────────────────────────────┘
-```
-
-Preferred characteristics:
-
-* Thin border
-* Square corners
-* Clear focus outline
-* Minimal decoration
-* Strong readability
-
-Avoid excessive inner shadows, floating labels everywhere, or decorative gradients.
-
----
-
-## Cards & Panels
-
-Cards should function as **organizational containers**, not decorative objects.
-
-Preferred:
-
-```text
-┌────────────────────────────────────┐
-│ Assignment                         │
-│ Programming Activity 3             │
-│                                    │
-│ Due Friday · DAA                   │
-└────────────────────────────────────┘
-```
-
-Use:
-
-* Borders
-* Consistent spacing
-* Clear section headers
-* Subtle background contrast
-
-Avoid excessive:
-
-* Rounded corners
-* Shadows
-* Glassmorphism
-* Blur
-* Decorative gradients
-
----
-
-## Dashboard Design
-
-Teamly's dashboard should prioritize **information density with clarity**.
-
-The dashboard should immediately communicate:
-
-1. What is new
-2. What is due soon
-3. What is overdue
-4. What has been completed
-5. What requires attention
-
-Prefer structured sections such as:
-
-```text
-┌──────────────────────────────────────────┐
-│ TEAMLY                                   │
-│ Academic Assignment Assistant            │
-├──────────────────────────────────────────┤
-│                                          │
-│  3 New      5 Active      2 Due Soon     │
-│                                          │
-├──────────────────────────────────────────┤
-│ Due Soon                                  │
-│                                          │
-│ DAA — Programming Activity 3             │
-│ Due tomorrow · 11:59 PM                  │
-│                                          │
-├──────────────────────────────────────────┤
-│ Recent Assignments                       │
-│                                          │
-│ HCI — Prototype                          │
-│ IM2 — Database Activity                  │
-└──────────────────────────────────────────┘
-```
-
-The dashboard should feel like an **information command center**, not a collection of decorative cards.
-
----
-
-## AI Interface Direction
-
-AI-generated information should be visually integrated into the existing information hierarchy rather than presented as a flashy chatbot.
-
-For example:
-
-```text
-AI SUMMARY
-────────────────────────────────
-Implement a linked-list based
-student management system...
-
-REQUIREMENTS
-────────────────────────────────
-□ Source code
-□ Documentation
-□ Linked-list implementation
-□ Testing
-```
-
-AI should feel like a **useful layer over assignment information**.
-
-Avoid:
-
-* Giant AI sparkles
-* Floating chatbot bubbles everywhere
-* Gradient AI cards
-* "MAGIC AI" buttons
-* Excessive AI branding
-
-A small label such as:
-
-```text
-AI SUMMARY
-```
-
-is sufficient.
-
----
-
-## Motion & Interaction
-
-Motion should be **functional, restrained, and tactile**.
-
-Animations should communicate:
-
-* State changes
-* Navigation
-* Expansion/collapse
-* Loading
-* Success/failure
-* Selection
-* Reordering
-
-Prefer short, subtle transitions.
-
-Examples:
-
-```text
-Button press
-→ slight scale/position response
-
-Panel open
-→ controlled height/opacity transition
-
-Assignment status change
-→ smooth state transition
-
-Page navigation
-→ subtle movement/fade
-```
-
-Avoid:
-
-* Excessive bouncing
-* Constant floating animations
-* Decorative background animation
-* Large parallax effects
-* Continuous looping effects
-
-Motion should make Teamly feel **responsive**, not distracting.
-
----
-
-## Responsive Design
-
-The current Django implementation is a **web-based foundation**, but Teamly's final production direction is a mobile application.
-
-Therefore, the current interface should be designed with a **mobile-first mindset** while remaining fully functional in a desktop browser.
-
-Prioritize:
-
-* Compact layouts
-* Touch-friendly controls
-* Responsive typography
-* Responsive navigation
-* Avoiding unnecessarily wide content
-* Clear mobile information hierarchy
-
-The Django implementation should visually establish Teamly's design language without attempting to reproduce every detail of the future React Native interface.
-
----
-
-## Visual Anti-Patterns
-
-The following should be avoided unless explicitly required by a feature:
-
-```text
-❌ Excessive rounded corners
-❌ Pill-shaped everything
-❌ Purple/blue AI gradients
-❌ Gradient text
-❌ Glassmorphism everywhere
-❌ Excessive drop shadows
-❌ Floating blobs
-❌ Neon glow effects
-❌ Decorative AI sparkles
-❌ Excessive animations
-❌ Overloaded dashboards
-❌ Huge marketing-style headings
-❌ Generic "AI SaaS" visual templates
-```
-
-Teamly should look like a **purpose-built academic productivity tool**, not a generic AI startup landing page.
-
----
-
-## Design Reference
-
-The intended visual direction may be described as:
-
-> **Sharp-edged minimalist editorial UI with strong typography, thin borders, restrained color, structured information density, and purposeful motion.**
-
-The goal is not to copy another website's exact appearance. The goal is to adopt the underlying design principles:
-
-```text
-Strong typography
-        +
-Sharp geometry
-        +
-Thin borders
-        +
-Restrained palette
-        +
-High information clarity
-        +
-Purposeful motion
-        =
-Teamly
-```
+### Don't:
+- **Don't** use pill buttons, rounded cards (`rounded-xl`/`2xl`/`3xl`), or floating blob containers.
+- **Don't** stack multiple drop shadows on cards or use shadows as the primary separator.
+- **Don't** use Electric Cobalt as a full-screen or full-card decorative background.
+- **Don't** hardcode light-only hex colors that break Dark mode contrast.

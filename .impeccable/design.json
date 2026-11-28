@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T01:07:30+08:00",
+  "title": "Design System: Teamly — The Swiss Timetable",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Electric Cobalt",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#172554", "#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#93c5fd", "#eff6ff"]
+      },
+      "canvas-light": {
+        "role": "neutral",
+        "displayName": "Timetable Canvas Light",
+        "canonical": "#f1f5f9",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9"]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#0f172a", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f8fafc", "#ffffff"]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Obsidian Slate",
+        "canonical": "#090d16",
+        "tonalRamp": ["#090d16", "#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#f8fafc"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Welcome and onboarding hero headlines." },
+      "headline": { "displayName": "Headline", "purpose": "Screen titles (Sign In, Register, Detail)." },
+      "title": { "displayName": "Title", "purpose": "Card titles and assignment names." },
+      "body": { "displayName": "Body", "purpose": "Instructions, AI summaries, and copy." },
+      "label": { "displayName": "Label", "purpose": "Uppercase tracked section and field labels." },
+      "mono": { "displayName": "Mono", "purpose": "Dates, countdowns, subtask counts, and IDs." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "Crisp Material 3 state transitions." }
+    ],
+    "breakpoints": [
+      { "name": "compact", "value": "360px" },
+      { "name": "expanded", "value": "600px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Sharp full-width or inline primary action button.",
+      "html": "<button class=\"ds-btn-primary\">SIGN IN</button>",
+      "css": ".ds-btn-primary { background: #2563eb; color: #ffffff; padding: 16px 24px; border: 1px solid #2563eb; border-radius: 0; font-family: Roboto, system-ui, sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; transition: background 0.15s ease; } .ds-btn-primary:hover { background: #1d4ed8; } .ds-btn-primary:focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Sharp bordered secondary action button.",
+      "html": "<button class=\"ds-btn-secondary\">CREATE STUDENT ACCOUNT</button>",
+      "css": ".ds-btn-secondary { background: #ffffff; color: #0f172a; padding: 14px 20px; border: 1px solid #cbd5e1; border-radius: 0; font-family: Roboto, system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; } .ds-btn-secondary:hover { background: #f8fafc; border-color: #64748b; } .ds-btn-secondary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Sharp recessed input field with 1px structural border.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Enter username\" />",
+      "css": ".ds-input { background: #f8fafc; color: #0f172a; padding: 12px 16px; border: 1px solid #cbd5e1; border-radius: 0; font-family: Roboto, system-ui, sans-serif; font-size: 15px; width: 100%; transition: border-color 0.15s ease; } .ds-input:focus { outline: none; border-color: #2563eb; }"
+    },
+    {
+      "name": "Filter Chip (Active)",
+      "kind": "chip",
+      "refersTo": "chip-active",
+      "description": "Sharp rectangular filter/status chip.",
+      "html": "<span class=\"ds-chip-active\">IN PROGRESS</span>",
+      "css": ".ds-chip-active { display: inline-block; background: #2563eb; color: #ffffff; padding: 6px 12px; border: 1px solid #2563eb; border-radius: 0; font-family: Roboto, system-ui, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Assignment Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat 1px-bordered card with 3px left-edge subject accent strip.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-meta\">CS 301 · DUE NOV 30</div><div class=\"ds-card-title\">Database Normalization Lab</div></div>",
+      "css": ".ds-card { background: #ffffff; color: #0f172a; padding: 16px; border: 1px solid #cbd5e1; border-left: 3px solid #2563eb; border-radius: 0; } .ds-card-meta { font-family: monospace; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 6px; } .ds-card-title { font-family: Roboto, system-ui, sans-serif; font-size: 16px; font-weight: 700; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Swiss Timetable",
+    "overview": "Teamly is a precision academic command center designed like a modern university transit board: crisp structural grids, zero ornamental rounding, and instant scanability between classes. Every screen separates immutable Microsoft Teams assignment data from student-owned progress through clear geometric boundaries and disciplined typography.\n\nThe visual language is Sharp. Minimal. Editorial. Technical. Human. Tonal surface stepping replaces drop shadows, 1px borders define every container and input, and 3px left-edge subject bars anchor coursework to its class without cluttering the feed.",
+    "keyCharacteristics": [
+      "Sharp Geometry (0px corner radius) across cards, buttons, inputs, chips, and containers.",
+      "Tonal surface stepping paired with 1px structural borders instead of ambient shadows.",
+      "High-contrast Roboto hierarchy combined with monospace metadata for due dates, subtask counts, and status codes.",
+      "Equal first-class Light and Dark themes following the device system setting."
+    ],
+    "rules": [
+      { "name": "The 10% Cobalt Rule", "body": "Electric Cobalt is reserved for primary actions, active selections, and focus borders—never use it as a decorative card fill.", "section": "colors" },
+      { "name": "The First-Class Dark Rule", "body": "Every Light surface, border, and semantic badge has an explicit Dark counterpart; never ship an unstyled invert.", "section": "colors" },
+      { "name": "The Metadata Mono Rule", "body": "Quantitative and temporal tokens (dates, durations, 2/5 subtask counts, run IDs) use monospace so columns align visually.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Cards, inputs, and bars sit flat with 1px borders; avoid ambient drop shadows except on the single primary Floating Action Button when floating over scrolling feeds.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use Sharp Geometry (0px / rounded-none) on all cards, buttons, inputs, chips, and banners.",
+      "Do separate canvas, card, and input levels with tonal stepping and 1px borders.",
+      "Do enforce 48×48 dp minimum touch targets with at least 8 dp spacing between interactive controls.",
+      "Do mark synced Microsoft Teams fields clearly as read-only so students know what is authoritative."
+    ],
+    "donts": [
+      "Don't use pill buttons, rounded cards (rounded-xl/2xl/3xl), or floating blob containers.",
+      "Don't stack multiple drop shadows on cards or use shadows as the primary separator.",
+      "Don't use Electric Cobalt as a full-screen or full-card decorative background.",
+      "Don't hardcode light-only hex colors that break Dark mode contrast."
+    ]
+  }
+}
