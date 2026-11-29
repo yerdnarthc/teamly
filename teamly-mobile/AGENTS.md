@@ -5,7 +5,7 @@
 - Expo React Native (`package.json` is the source of truth for SDK and package versions; `npm` with `package-lock.json`).
 - `app/` — Expo Router screens and `_layout.tsx` navigators.
 - `src/` — Non-route modules (`components/`, `constants/`, `hooks/`, `schemas/`, `services/`, `stores/`), imported via `@/*`.
-- `app.config.ts` & `eas.json` — Variant-aware config (`APP_VARIANT=development|preview|production`) and EAS profiles.
+- `app.config.ts` & `eas.json` — Variant-aware config (`APP_VARIANT=development|preview|production`; unset/empty defaults to `development`, invalid values fail fast) and EAS profiles.
 - `.maestro/` — Maestro E2E flows; `.env` sets local `EXPO_PUBLIC_API_URL` (preview/prod set via EAS Env Vars).
 
 ## Commands
@@ -15,6 +15,9 @@ Run inside `teamly-mobile/`:
 ```bash
 npx expo install <package>   # Always use instead of npm install for SDK-compatible versions
 npx expo start --dev-client  # Start Metro dev server for development build
+npm run android              # Start Metro dev server (--dev-client --android) for installed dev build
+npm run ios                  # Start Metro dev server (--dev-client --ios) for installed dev build
+npx expo run:android|ios     # Explicit local native compile (only when native build is requested)
 npm run lint                 # ESLint (expo lint) — run before declaring work done
 npm run typecheck            # TypeScript (tsc --noEmit) — run before declaring work done
 npm test                     # Jest unit/component tests (jest-expo)
