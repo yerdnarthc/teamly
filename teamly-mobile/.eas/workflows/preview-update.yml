@@ -1,12 +1,6 @@
 name: Publish Preview Update
 
 on:
-  push:
-    branches:
-      - develop
-    paths:
-      - teamly-mobile/**
-      - "!teamly-mobile/**/*.md"
   workflow_dispatch: {}
 
 jobs:
