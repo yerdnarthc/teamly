@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T02:44:00+08:00",
+  "title": "Design System: Teamly — Soft Minimalist",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Electric Cobalt",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#172554", "#1e3a8a", "#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#bfdbfe", "#eff6ff"]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#090d16", "#0f172a", "#1e293b", "#334155", "#64748b", "#cbd5e1", "#f1f5f9", "#ffffff"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Welcome and primary onboarding headlines." },
+      "headline": { "displayName": "Headline", "purpose": "Screen titles." },
+      "title": { "displayName": "Title", "purpose": "Card and section titles." },
+      "body": { "displayName": "Body", "purpose": "Helper copy, instructions, and form inputs." },
+      "label": { "displayName": "Label", "purpose": "Uppercase tracked field and section labels." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default easing for state transitions." }
+    ],
+    "breakpoints": [
+      { "name": "compact", "value": "360px" },
+      { "name": "medium", "value": "600px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Borderless, flat Electric Cobalt primary CTA with 12px rounded corners.",
+      "html": "<button class=\"ds-btn-primary\">Sign In</button>",
+      "css": ".ds-btn-primary { background: #2563eb; color: #ffffff; padding: 16px 24px; min-height: 48px; border-radius: 12px; font-weight: 600; font-size: 16px; border: none; cursor: pointer; } .ds-btn-primary:hover { background: #1d4ed8; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Borderless tonal secondary button with 12px rounded corners.",
+      "html": "<button class=\"ds-btn-secondary\">Create Student Account</button>",
+      "css": ".ds-btn-secondary { background: #e2e8f0; color: #090d16; padding: 14px 20px; min-height: 48px; border-radius: 12px; font-weight: 600; font-size: 16px; border: none; cursor: pointer; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Borderless recessed tonal input with 12px radius and cobalt focus state.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Enter username\" />",
+      "css": ".ds-input { background: #f1f5f9; color: #090d16; padding: 12px 16px; min-height: 48px; border-radius: 12px; border: 1.5px solid transparent; font-size: 16px; outline: none; } .ds-input:focus { border-color: #2563eb; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Soft Minimalist",
+    "overview": "Teamly is a calm, flat, borderless academic command center shaped to match the curved geometry of the official Teamly logo and wordmark. Every screen separates immutable Microsoft Teams assignment data from student-owned progress using clean tonal surface stepping and generous spacing rather than visible outlines or drop shadows.",
+    "keyCharacteristics": [
+      "Consistent rounded geometry (12px for buttons and inputs, 16px for cards, 8px for compact chips and icon tiles).",
+      "Flat, borderless surfaces separated purely through tonal stepping and whitespace.",
+      "High-contrast Roboto hierarchy paired with monospace metadata for due dates, counts, and status codes.",
+      "First-class Light and Dark themes following the device system setting."
+    ],
+    "rules": [
+      { "name": "The 10% Cobalt Rule", "body": "Electric Cobalt is reserved for primary actions, active selections, and focus states—never use it as a decorative card fill.", "section": "colors" },
+      { "name": "The No-Border Rule", "body": "Buttons, cards, inputs, and list items carry zero borders at rest. Convey boundaries through tonal contrast and spacing; reserve a subtle ring only for keyboard/input focus or validation error feedback.", "section": "colors" },
+      { "name": "The Flat-By-Default Rule", "body": "Cards, buttons, inputs, and bars sit completely flat with no ambient drop shadows.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use rounded corners (12px on buttons/inputs, 16px on cards, 8px on chips/icon tiles).",
+      "Do separate surfaces using tonal stepping and whitespace without borders or drop shadows.",
+      "Do enforce 48×48 dp minimum touch targets with at least 8 dp spacing between interactive controls."
+    ],
+    "donts": [
+      "Don't add 1px borders to buttons, cards, or resting inputs.",
+      "Don't add drop shadows (shadow-sm / shadow-md) to cards or buttons.",
+      "Don't use sharp 0px corners on primary UI controls."
+    ]
+  }
+}
