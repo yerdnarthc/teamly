@@ -92,6 +92,14 @@ _Avoid_: Auto-task, generated todo, AI checklist
 The explicit student action that converts an assistive AI task suggestion into an authoritative, student-owned Subtask record in the assignment workspace.
 _Avoid_: Importing task, saving suggestion, converting item
 
+**Account Recovery**:
+The student-initiated process of regaining access to a Teamly account when sign-in credentials are forgotten, verified through an out-of-band code delivered to the student's registered email address.
+_Avoid_: Password retrieval, unlock flow, reset wizard
+
+**Password Reset Challenge**:
+A time-bound, single-use verification record issued during **Account Recovery** that limits retry attempts and is invalidated once used or superseded by a newer request.
+_Avoid_: OTP row, reset pin, verification entry
+
 
 
 
