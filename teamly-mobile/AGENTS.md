@@ -1,41 +1,34 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# AGENTS.md — Teamly Mobile
 
-## Expo has changed — do not trust your training data
+## Stack & Layout
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
-
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+- Expo React Native (`package.json` is the source of truth for SDK and package versions; `npm` with `package-lock.json`).
+- `app/` — Expo Router screens and `_layout.tsx` navigators.
+- `src/` — Non-route modules (`components/`, `constants/`, `hooks/`, `schemas/`, `services/`, `stores/`), imported via `@/*`.
+- `app.config.ts` & `eas.json` — Variant-aware config (`APP_VARIANT=development|preview|production`) and EAS profiles.
+- `.maestro/` — Maestro E2E flows; `.env` sets local `EXPO_PUBLIC_API_URL` (preview/prod set via EAS Env Vars).
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+Run inside `teamly-mobile/`:
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+npx expo install <package>   # Always use instead of npm install for SDK-compatible versions
+npx expo start --dev-client  # Start Metro dev server for development build
+npm run lint                 # ESLint (expo lint) — run before declaring work done
+npm run typecheck            # TypeScript (tsc --noEmit) — run before declaring work done
+npm test                     # Jest unit/component tests (jest-expo)
+npx expo-doctor              # Diagnose dependency and config issues
+npx eas-cli@latest <cmd>     # EAS Build, Submit, Update, and Workflows
 ```
 
-Run lint and typecheck before declaring any task done.
+## Docs & MCP First
 
-## Navigation & Routing
+- Expo ships breaking changes every SDK — read the `expo` major version in `package.json` first.
+- Verify APIs via the `expo` MCP server (`search_documentation` / `read_documentation`), `https://docs.expo.dev/llms.txt`, and installed `expo-*` skills (start with `expo-overview`) rather than training memory.
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+## Pointers
 
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- Mobile stack rules & NativeWind gotchas → `../.agents/rules/expo-mobile.md`.
+- Design tokens & product constraints → `../DESIGN.md`, `../PRODUCT.md`.
+- Domain vocabulary, stack & monorepo overview → `../GLOSSARY.md`, `../docs/TECH_STACK.md`, `../AGENTS.md`.
