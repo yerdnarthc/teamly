@@ -440,7 +440,7 @@ export default function SyncHistoryScreen() {
               return (
                 <View className="bg-white dark:bg-slate-800 rounded-none p-5 mb-3 border border-slate-200 dark:border-slate-700 items-center">
                   <Text className="text-xs text-slate-500 dark:text-slate-400">
-                    No sync runs recorded yet. Tap "Sync Now" above to start.
+                    No sync runs recorded yet. Tap &ldquo;Sync Now&rdquo; above to start.
                   </Text>
                 </View>
               );

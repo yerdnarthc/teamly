@@ -443,7 +443,7 @@ export default function AssignmentsFeedScreen() {
             No assignments yet
           </Text>
           <Text className="text-sm text-slate-500 dark:text-slate-400 text-center mt-1">
-            Tap "Sync from Teams" above to retrieve your enrolled coursework.
+            Tap &ldquo;Sync from Teams&rdquo; above to retrieve your enrolled coursework.
           </Text>
         </View>
       )}
