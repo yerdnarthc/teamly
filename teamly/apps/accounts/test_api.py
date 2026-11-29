@@ -1,12 +1,18 @@
+import datetime
+import re
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
+
+from .models import PasswordResetChallenge
 
 
 class JwtAuthApiTests(TestCase):
@@ -191,3 +197,197 @@ class EmailAndCeleryPipelineTests(TestCase):
 
         self.assertEqual(mock_send.call_count, 2)
         self.assertEqual(result.get(), 1)
+
+
+class PasswordResetRequestApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="recovery_student",
+            email="recovery.student@school.edu",
+            password="InitialPassword123!",
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def _extract_code(self, body: str) -> str:
+        match = re.search(r"\b(\d{6})\b", body)
+        self.assertIsNotNone(match, f"Expected 6-digit code in email body: {body}")
+        return match.group(1)
+
+    def test_request_rejects_blank_or_missing_identifier(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        for payload in ({}, {"identifier": "   "}):
+            with self.subTest(payload=payload):
+                res = self.client.post(url, payload, format="json")
+                self.assertEqual(res.status_code, 400)
+                self.assertIn("identifier", res.data)
+
+    def test_request_by_email_case_insensitive_creates_hashed_challenge_and_sends_email(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(
+                url,
+                {"identifier": "  RECOVERY.STUDENT@SCHOOL.EDU  "},
+                format="json",
+            )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("detail", res.data)
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["recovery.student@school.edu"])
+        self.assertIn(self.user.username, msg.body)
+        code = self._extract_code(msg.body)
+        self.assertEqual(len(msg.alternatives), 1)
+        html_body, mimetype = msg.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn(code, html_body)
+        self.assertIn(self.user.username, html_body)
+
+        challenge = PasswordResetChallenge.objects.get(user=self.user)
+        self.assertNotIn(code, challenge.code_hash)
+        self.assertNotIn(code, challenge.code_salt)
+        self.assertGreater(challenge.expires_at, timezone.now())
+
+    def test_request_by_username_case_insensitive_sends_email(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(
+                url, {"identifier": "Recovery_Student"}, format="json"
+            )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["recovery.student@school.edu"])
+
+    def test_request_anti_enumeration_for_unknown_inactive_blank_and_duplicate_emails(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        User.objects.create_user(
+            username="inactive_student",
+            email="inactive@school.edu",
+            password="InitialPassword123!",
+            is_active=False,
+        )
+        User.objects.create_user(
+            username="blank_email_student",
+            email="",
+            password="InitialPassword123!",
+        )
+        User.objects.create_user(
+            username="dup_one",
+            email="shared@school.edu",
+            password="InitialPassword123!",
+        )
+        User.objects.create_user(
+            username="dup_two",
+            email="SHARED@school.edu",
+            password="InitialPassword123!",
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            unknown_res = self.client.post(
+                url, {"identifier": "nobody@school.edu"}, format="json"
+            )
+
+        self.assertEqual(unknown_res.status_code, 200)
+
+        with self.assertLogs("apps.accounts.services", level="WARNING") as logs:
+            with self.captureOnCommitCallbacks(execute=True):
+                inactive_res = self.client.post(
+                    url, {"identifier": "inactive@school.edu"}, format="json"
+                )
+                blank_res = self.client.post(
+                    url, {"identifier": "blank_email_student"}, format="json"
+                )
+                dup_res = self.client.post(
+                    url, {"identifier": "shared@school.edu"}, format="json"
+                )
+
+        self.assertEqual(inactive_res.status_code, 200)
+        self.assertEqual(blank_res.status_code, 200)
+        self.assertEqual(dup_res.status_code, 200)
+        self.assertEqual(inactive_res.data["detail"], unknown_res.data["detail"])
+        self.assertEqual(blank_res.data["detail"], unknown_res.data["detail"])
+        self.assertEqual(dup_res.data["detail"], unknown_res.data["detail"])
+        self.assertGreaterEqual(len(logs.output), 3)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(PasswordResetChallenge.objects.count(), 0)
+
+    def test_request_enforces_60s_cooldown_and_supersedes_prior_challenge_after_cooldown(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        with self.captureOnCommitCallbacks(execute=True):
+            first_res = self.client.post(
+                url, {"identifier": "recovery.student@school.edu"}, format="json"
+            )
+            immediate_res = self.client.post(
+                url, {"identifier": "recovery.student@school.edu"}, format="json"
+            )
+
+        self.assertEqual(first_res.status_code, 200)
+        self.assertEqual(immediate_res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(PasswordResetChallenge.objects.filter(user=self.user).count(), 1)
+
+        first_challenge = PasswordResetChallenge.objects.get(user=self.user)
+        PasswordResetChallenge.objects.filter(pk=first_challenge.pk).update(
+            created_at=timezone.now() - datetime.timedelta(seconds=61)
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            second_res = self.client.post(
+                url, {"identifier": "recovery.student@school.edu"}, format="json"
+            )
+
+        self.assertEqual(second_res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 2)
+        first_challenge.refresh_from_db()
+        self.assertIsNotNone(first_challenge.invalidated_at)
+        self.assertEqual(
+            PasswordResetChallenge.objects.filter(
+                user=self.user, invalidated_at__isnull=True
+            ).count(),
+            1,
+        )
+
+    def test_request_enforces_per_user_hourly_cap(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        for idx in range(5):
+            cache.clear()
+            PasswordResetChallenge.objects.filter(user=self.user).update(
+                created_at=timezone.now() - datetime.timedelta(minutes=5 - idx)
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                res = self.client.post(
+                    url, {"identifier": "recovery.student@school.edu"}, format="json"
+                )
+                self.assertEqual(res.status_code, 200)
+
+        self.assertEqual(len(mail.outbox), 5)
+        cache.clear()
+        PasswordResetChallenge.objects.filter(user=self.user).update(
+            created_at=timezone.now() - datetime.timedelta(minutes=2)
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            sixth_res = self.client.post(
+                url, {"identifier": "recovery.student@school.edu"}, format="json"
+            )
+
+        self.assertEqual(sixth_res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 5)
+        self.assertEqual(PasswordResetChallenge.objects.filter(user=self.user).count(), 5)
+
+    def test_request_enforces_ip_rate_limit(self):
+        url = reverse("api_v1_auth:password_reset_request")
+        for _ in range(5):
+            res = self.client.post(
+                url, {"identifier": "nobody@school.edu"}, format="json"
+            )
+            self.assertEqual(res.status_code, 200)
+
+        throttled_res = self.client.post(
+            url, {"identifier": "nobody@school.edu"}, format="json"
+        )
+        self.assertEqual(throttled_res.status_code, 429)

@@ -5,7 +5,11 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 
-from .views_api import ApiAccountPreferenceView, ApiRegisterView
+from .views_api import (
+    ApiAccountPreferenceView,
+    ApiPasswordResetRequestView,
+    ApiRegisterView,
+)
 
 app_name = "api_v1_auth"
 
@@ -15,4 +19,9 @@ urlpatterns = [
     path("token/blacklist/", TokenBlacklistView.as_view(), name="token_blacklist"),
     path("register/", ApiRegisterView.as_view(), name="register"),
     path("preferences/", ApiAccountPreferenceView.as_view(), name="preferences"),
+    path(
+        "password-reset/request/",
+        ApiPasswordResetRequestView.as_view(),
+        name="password_reset_request",
+    ),
 ]

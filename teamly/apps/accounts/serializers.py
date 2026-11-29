@@ -46,3 +46,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         user.access = str(refresh.access_token)
         user.refresh = str(refresh)
         return user
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    identifier = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+        max_length=254,
+    )

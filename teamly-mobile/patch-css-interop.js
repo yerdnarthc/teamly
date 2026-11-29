@@ -9,7 +9,7 @@ const newStr = `function stringify(object) {
 }
 function _unused_stringify(object) {`;
 
-if (content.includes(oldStr)) {
+if (!content.includes('_unused_stringify') && content.includes(oldStr)) {
     content = content.replace(oldStr, newStr);
     fs.writeFileSync(filePath, content, 'utf8');
     console.log('Successfully patched react-native-css-interop render-component.js');

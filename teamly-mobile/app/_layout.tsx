@@ -146,6 +146,13 @@ export default function RootLayout() {
                   }}
                 />
                 <Stack.Screen
+                  name="forgot-password"
+                  options={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: bgThemeColor },
+                  }}
+                />
+                <Stack.Screen
                   name="assignment/[id]"
                   options={{
                     headerShown: false,
