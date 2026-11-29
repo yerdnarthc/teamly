@@ -3,7 +3,7 @@ import os
 import re
 
 from apps.assignments.models import Assignment, Subtask
-from .models import AiSummary
+from .models import AiFeedback, AiSummary
 
 
 class BaseAiAdapter(abc.ABC):
@@ -295,8 +295,6 @@ def get_assistant_workspace(user) -> dict:
 
 def record_ai_feedback(summary: AiSummary, rating: str) -> AiFeedback:
     """Validates and persists student rating feedback for an AI summary."""
-    from .models import AiFeedback
-
     if rating not in AiFeedback.Rating.values:
         raise ValueError(f"Invalid rating. Choose from {AiFeedback.Rating.values}.")
     return AiFeedback.objects.create(ai_summary=summary, rating=rating)
