@@ -19,16 +19,31 @@ User = get_user_model()
 OTP_TTL_MINUTES = 10
 RESEND_COOLDOWN_SECONDS = 60
 MAX_CHALLENGES_PER_HOUR = 5
+MAX_OTP_ATTEMPTS = 5
+RESET_TOKEN_TTL_MINUTES = 10
 GENERIC_RESET_REQUEST_DETAIL = (
     "If an account exists for that email or username, "
     "a 6-digit verification code has been sent."
 )
+GENERIC_INVALID_OR_EXPIRED_CODE_DETAIL = "Invalid or expired verification code."
+
+
+class InvalidResetCodeError(Exception):
+    pass
 
 
 def hash_reset_code(code: str, salt: str) -> str:
     return hmac.new(
         settings.SECRET_KEY.encode("utf-8"),
         f"{salt}:{code}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def hash_reset_token(token: str) -> str:
+    return hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        f"reset-token:{token}".encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
 
@@ -130,3 +145,58 @@ def request_password_reset(identifier: str) -> None:
                 to_email=recipient,
             )
         )
+
+
+def verify_password_reset_code(identifier: str, code: str) -> str:
+    user = resolve_recovery_user(identifier)
+    if user is None:
+        raise InvalidResetCodeError(GENERIC_INVALID_OR_EXPIRED_CODE_DETAIL)
+
+    now = timezone.now()
+    reset_token: str | None = None
+
+    with transaction.atomic():
+        challenge = (
+            PasswordResetChallenge.objects.select_for_update()
+            .filter(
+                user=user,
+                invalidated_at__isnull=True,
+                verified_at__isnull=True,
+                used_at__isnull=True,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if (
+            challenge is not None
+            and challenge.expires_at > now
+            and challenge.attempts < MAX_OTP_ATTEMPTS
+        ):
+            expected_hash = hash_reset_code(code, challenge.code_salt)
+            if hmac.compare_digest(expected_hash, challenge.code_hash):
+                reset_token = secrets.token_urlsafe(32)
+                challenge.verified_at = now
+                challenge.reset_token_hash = hash_reset_token(reset_token)
+                challenge.reset_token_expires_at = now + datetime.timedelta(
+                    minutes=RESET_TOKEN_TTL_MINUTES
+                )
+                challenge.save(
+                    update_fields=[
+                        "verified_at",
+                        "reset_token_hash",
+                        "reset_token_expires_at",
+                    ]
+                )
+            else:
+                challenge.attempts += 1
+                update_fields = ["attempts"]
+                if challenge.attempts >= MAX_OTP_ATTEMPTS:
+                    challenge.invalidated_at = now
+                    update_fields.append("invalidated_at")
+                challenge.save(update_fields=update_fields)
+
+    # Raise outside atomic() so failed-attempt increments and lockout persist.
+    if reset_token is None:
+        raise InvalidResetCodeError(GENERIC_INVALID_OR_EXPIRED_CODE_DETAIL)
+
+    return reset_token

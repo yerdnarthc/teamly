@@ -8,6 +8,7 @@ from rest_framework_simplejwt.views import (
 from .views_api import (
     ApiAccountPreferenceView,
     ApiPasswordResetRequestView,
+    ApiPasswordResetVerifyView,
     ApiRegisterView,
 )
 
@@ -23,5 +24,10 @@ urlpatterns = [
         "password-reset/request/",
         ApiPasswordResetRequestView.as_view(),
         name="password_reset_request",
+    ),
+    path(
+        "password-reset/verify/",
+        ApiPasswordResetVerifyView.as_view(),
+        name="password_reset_verify",
     ),
 ]

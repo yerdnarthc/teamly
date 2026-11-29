@@ -13,6 +13,17 @@ export default function ForgotPasswordLayout() {
   const headerBg = isDark ? "#090d16" : "#ffffff";
   const headerTint = isDark ? "#f8fafc" : "#090d16";
 
+  const renderBackButton = (accessibilityLabel: string) => (
+    <TouchableOpacity
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      className="min-w-[48px] min-h-[48px] items-start justify-center"
+    >
+      <ArrowLeft size={22} color={headerTint} />
+    </TouchableOpacity>
+  );
+
   return (
     <Stack
       screenOptions={{
@@ -31,16 +42,13 @@ export default function ForgotPasswordLayout() {
       <Stack.Screen
         name="index"
         options={{
-          headerLeft: () => (
-            <TouchableOpacity
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Back to Sign In"
-              className="min-w-[48px] min-h-[48px] items-start justify-center"
-            >
-              <ArrowLeft size={22} color={headerTint} />
-            </TouchableOpacity>
-          ),
+          headerLeft: () => renderBackButton("Back to Sign In"),
+        }}
+      />
+      <Stack.Screen
+        name="verify"
+        options={{
+          headerLeft: () => renderBackButton("Back to Email or Username"),
         }}
       />
     </Stack>

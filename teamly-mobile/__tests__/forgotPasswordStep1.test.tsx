@@ -52,6 +52,7 @@ describe("Account Recovery Step 1 & Sign In navigation", () => {
     jest.clearAllMocks();
     usePasswordResetStore.setState({
       identifier: null,
+      resetToken: null,
       resendAvailableAt: null,
     });
   });
@@ -81,7 +82,7 @@ describe("Account Recovery Step 1 & Sign In navigation", () => {
     expect(mockedPost).not.toHaveBeenCalled();
   });
 
-  it("submits trimmed identifier, updates store, and renders confirmation state", async () => {
+  it("submits trimmed identifier, updates store, and navigates to /forgot-password/verify", async () => {
     mockedPost.mockResolvedValueOnce({
       data: {
         detail:
@@ -103,10 +104,7 @@ describe("Account Recovery Step 1 & Sign In navigation", () => {
       });
     });
 
-    expect(await screen.findByText("Check your email")).toBeTruthy();
-    expect(
-      screen.getByText(/If an account exists for that email or username/i)
-    ).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith("/forgot-password/verify");
 
     const state = usePasswordResetStore.getState();
     expect(state.identifier).toBe("Student@School.edu");

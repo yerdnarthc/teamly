@@ -1,4 +1,7 @@
-import { forgotPasswordRequestSchema } from "../authSchema";
+import {
+  forgotPasswordRequestSchema,
+  forgotPasswordVerifySchema,
+} from "../authSchema";
 
 describe("forgotPasswordRequestSchema", () => {
   it("trims valid email or username identifiers", () => {
@@ -26,5 +29,25 @@ describe("forgotPasswordRequestSchema", () => {
       identifier: "   ",
     });
     expect(whitespaceRes.success).toBe(false);
+  });
+});
+
+describe("forgotPasswordVerifySchema", () => {
+  it("accepts a trimmed 6-digit numeric code", () => {
+    expect(forgotPasswordVerifySchema.parse({ code: " 123456 " })).toEqual({
+      code: "123456",
+    });
+  });
+
+  it("rejects short, empty, or non-numeric codes", () => {
+    for (const badCode of ["", "12345", "12345a", "1234567"]) {
+      const res = forgotPasswordVerifySchema.safeParse({ code: badCode });
+      expect(res.success).toBe(false);
+      if (!res.success) {
+        expect(res.error.issues[0].message).toBe(
+          "Enter the 6-digit verification code."
+        );
+      }
+    }
   });
 });

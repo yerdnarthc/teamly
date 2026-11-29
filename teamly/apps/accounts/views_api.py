@@ -12,9 +12,15 @@ from .models import AccountPreference
 from .serializers import (
     AccountPreferenceSerializer,
     PasswordResetRequestSerializer,
+    PasswordResetVerifySerializer,
     RegisterSerializer,
 )
-from .services import GENERIC_RESET_REQUEST_DETAIL, request_password_reset
+from .services import (
+    GENERIC_RESET_REQUEST_DETAIL,
+    InvalidResetCodeError,
+    request_password_reset,
+    verify_password_reset_code,
+)
 
 
 class ApiAccountPreferenceView(generics.RetrieveUpdateAPIView):
@@ -58,5 +64,30 @@ class ApiPasswordResetRequestView(APIView):
         request_password_reset(serializer.validated_data["identifier"])
         return Response(
             {"detail": GENERIC_RESET_REQUEST_DETAIL},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ApiPasswordResetVerifyView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_verify"
+
+    def post(self, request):
+        serializer = PasswordResetVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            reset_token = verify_password_reset_code(
+                identifier=serializer.validated_data["identifier"],
+                code=serializer.validated_data["code"],
+            )
+        except InvalidResetCodeError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            {"reset_token": reset_token},
             status=status.HTTP_200_OK,
         )

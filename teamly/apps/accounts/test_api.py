@@ -391,3 +391,207 @@ class PasswordResetRequestApiTests(TestCase):
             url, {"identifier": "nobody@school.edu"}, format="json"
         )
         self.assertEqual(throttled_res.status_code, 429)
+
+
+class PasswordResetVerifyApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="verify_student",
+            email="verify.student@school.edu",
+            password="InitialPassword123!",
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def _wrong_code(self, code: str) -> str:
+        return "000000" if code != "000000" else "999999"
+
+    def _request_code(self, identifier: str = "verify.student@school.edu") -> str:
+        url = reverse("api_v1_auth:password_reset_request")
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(url, {"identifier": identifier}, format="json")
+        self.assertEqual(res.status_code, 200)
+        msg = mail.outbox[-1]
+        match = re.search(r"\b(\d{6})\b", msg.body)
+        self.assertIsNotNone(match, f"Expected 6-digit code in email body: {msg.body}")
+        return match.group(1)
+
+    def test_verify_rejects_missing_or_malformed_payload(self):
+        url = reverse("api_v1_auth:password_reset_verify")
+        for payload in (
+            {},
+            {"identifier": "   ", "code": "123456"},
+            {"identifier": "verify.student@school.edu", "code": ""},
+            {"identifier": "verify.student@school.edu", "code": "12345"},
+            {"identifier": "verify.student@school.edu", "code": "12345a"},
+        ):
+            with self.subTest(payload=payload):
+                res = self.client.post(url, payload, format="json")
+                self.assertEqual(res.status_code, 400)
+
+    def test_verify_valid_code_mints_hashed_reset_token_and_marks_verified(self):
+        code = self._request_code()
+        url = reverse("api_v1_auth:password_reset_verify")
+        res = self.client.post(
+            url,
+            {"identifier": "  VERIFY.STUDENT@SCHOOL.EDU ", "code": code},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("reset_token", res.data)
+        token = res.data["reset_token"]
+        self.assertGreaterEqual(len(token), 32)
+
+        challenge = PasswordResetChallenge.objects.get(user=self.user)
+        self.assertIsNotNone(challenge.verified_at)
+        self.assertIsNotNone(challenge.reset_token_hash)
+        self.assertNotIn(token, challenge.reset_token_hash)
+        self.assertIsNotNone(challenge.reset_token_expires_at)
+        self.assertGreater(challenge.reset_token_expires_at, timezone.now())
+
+    def test_verify_wrong_code_increments_attempts_and_returns_generic_error(self):
+        code = self._request_code()
+        wrong_code = self._wrong_code(code)
+        url = reverse("api_v1_auth:password_reset_verify")
+        res = self.client.post(
+            url,
+            {"identifier": "verify.student@school.edu", "code": wrong_code},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("detail", res.data)
+        challenge = PasswordResetChallenge.objects.get(user=self.user)
+        self.assertEqual(challenge.attempts, 1)
+        self.assertIsNone(challenge.verified_at)
+        self.assertIsNone(challenge.invalidated_at)
+
+    def test_verify_locks_challenge_after_five_failed_attempts(self):
+        code = self._request_code()
+        wrong_code = self._wrong_code(code)
+        url = reverse("api_v1_auth:password_reset_verify")
+
+        for expected_attempts in range(1, 6):
+            res = self.client.post(
+                url,
+                {"identifier": "verify.student@school.edu", "code": wrong_code},
+                format="json",
+            )
+            self.assertEqual(res.status_code, 400)
+            challenge = PasswordResetChallenge.objects.get(user=self.user)
+            self.assertEqual(challenge.attempts, expected_attempts)
+
+        challenge = PasswordResetChallenge.objects.get(user=self.user)
+        self.assertIsNotNone(challenge.invalidated_at)
+
+        sixth_res = self.client.post(
+            url,
+            {"identifier": "verify.student@school.edu", "code": code},
+            format="json",
+        )
+        self.assertEqual(sixth_res.status_code, 400)
+        self.assertEqual(sixth_res.data["detail"], res.data["detail"])
+        challenge.refresh_from_db()
+        self.assertIsNone(challenge.verified_at)
+
+    def test_verify_rejects_expired_challenge(self):
+        code = self._request_code()
+        PasswordResetChallenge.objects.filter(user=self.user).update(
+            expires_at=timezone.now() - datetime.timedelta(seconds=1)
+        )
+        url = reverse("api_v1_auth:password_reset_verify")
+        res = self.client.post(
+            url,
+            {"identifier": "verify.student@school.edu", "code": code},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("detail", res.data)
+        challenge = PasswordResetChallenge.objects.get(user=self.user)
+        self.assertIsNone(challenge.verified_at)
+
+    def test_verify_rejects_replay_of_already_verified_code(self):
+        code = self._request_code()
+        url = reverse("api_v1_auth:password_reset_verify")
+        first_res = self.client.post(
+            url,
+            {"identifier": "verify_student", "code": code},
+            format="json",
+        )
+        self.assertEqual(first_res.status_code, 200)
+
+        replay_res = self.client.post(
+            url,
+            {"identifier": "verify_student", "code": code},
+            format="json",
+        )
+        self.assertEqual(replay_res.status_code, 400)
+        self.assertIn("detail", replay_res.data)
+
+    def test_verify_rejects_superseded_challenge_and_accepts_latest(self):
+        first_code = self._request_code()
+        first_challenge = PasswordResetChallenge.objects.get(user=self.user)
+        PasswordResetChallenge.objects.filter(pk=first_challenge.pk).update(
+            created_at=timezone.now() - datetime.timedelta(seconds=61)
+        )
+
+        second_code = self._request_code()
+        url = reverse("api_v1_auth:password_reset_verify")
+
+        if first_code != second_code:
+            superseded_res = self.client.post(
+                url,
+                {"identifier": "verify.student@school.edu", "code": first_code},
+                format="json",
+            )
+            self.assertEqual(superseded_res.status_code, 400)
+
+        latest_res = self.client.post(
+            url,
+            {"identifier": "verify.student@school.edu", "code": second_code},
+            format="json",
+        )
+        self.assertEqual(latest_res.status_code, 200)
+        self.assertIn("reset_token", latest_res.data)
+
+    def test_verify_unknown_identifier_matches_generic_error_detail(self):
+        code = self._request_code()
+        wrong_code = self._wrong_code(code)
+        url = reverse("api_v1_auth:password_reset_verify")
+
+        wrong_res = self.client.post(
+            url,
+            {"identifier": "verify.student@school.edu", "code": wrong_code},
+            format="json",
+        )
+        unknown_res = self.client.post(
+            url,
+            {"identifier": "nobody@school.edu", "code": "123456"},
+            format="json",
+        )
+
+        self.assertEqual(wrong_res.status_code, 400)
+        self.assertEqual(unknown_res.status_code, 400)
+        self.assertEqual(unknown_res.data["detail"], wrong_res.data["detail"])
+
+    def test_verify_enforces_ip_rate_limit(self):
+        url = reverse("api_v1_auth:password_reset_verify")
+        for _ in range(15):
+            res = self.client.post(
+                url,
+                {"identifier": "nobody@school.edu", "code": "123456"},
+                format="json",
+            )
+            self.assertEqual(res.status_code, 400)
+
+        throttled_res = self.client.post(
+            url,
+            {"identifier": "nobody@school.edu", "code": "123456"},
+            format="json",
+        )
+        self.assertEqual(throttled_res.status_code, 429)

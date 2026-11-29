@@ -10,3 +10,14 @@ export const forgotPasswordRequestSchema = z.object({
 export type ForgotPasswordRequestValues = z.infer<
   typeof forgotPasswordRequestSchema
 >;
+
+export const forgotPasswordVerifySchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit verification code."),
+});
+
+export type ForgotPasswordVerifyValues = z.infer<
+  typeof forgotPasswordVerifySchema
+>;

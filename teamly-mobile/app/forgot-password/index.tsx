@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Mail, ArrowRight, CheckCircle2 } from "lucide-react-native";
+import { Mail, ArrowRight } from "lucide-react-native";
 import { AuthField, AuthErrorBanner } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
 import { TeamlyLogo } from "@/components/TeamlyLogo";
@@ -25,16 +25,13 @@ import { usePasswordResetStore } from "@/stores/passwordResetStore";
 
 export default function ForgotPasswordRequestScreen() {
   const router = useRouter();
+  const storedIdentifier = usePasswordResetStore((state) => state.identifier);
   const setRequestSubmitted = usePasswordResetStore(
     (state) => state.setRequestSubmitted
   );
-  const resetFlow = usePasswordResetStore((state) => state.resetFlow);
 
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [confirmationDetail, setConfirmationDetail] = useState<string | null>(
-    null
-  );
 
   const {
     control,
@@ -44,7 +41,7 @@ export default function ForgotPasswordRequestScreen() {
   } = useForm<ForgotPasswordRequestValues>({
     resolver: zodResolver(forgotPasswordRequestSchema),
     defaultValues: {
-      identifier: "",
+      identifier: storedIdentifier ?? "",
     },
   });
 
@@ -52,9 +49,9 @@ export default function ForgotPasswordRequestScreen() {
     setFormError(null);
     setLoading(true);
     try {
-      const response = await requestPasswordReset(values.identifier);
+      await requestPasswordReset(values.identifier);
       setRequestSubmitted(values.identifier, 60);
-      setConfirmationDetail(response.detail);
+      router.push("/forgot-password/verify");
     } catch (err: any) {
       const statusCode = err.response?.status;
       const data = err.response?.data;
@@ -125,94 +122,57 @@ export default function ForgotPasswordRequestScreen() {
 
             <AuthErrorBanner message={formError} />
 
-            {confirmationDetail ? (
-              <View className="bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-4 mb-5">
-                <View className="flex-row items-center mb-2">
-                  <CheckCircle2 size={18} color="#16a34a" />
-                  <Text className="text-base font-bold text-emerald-900 dark:text-emerald-100 ml-2">
-                    Check your email
-                  </Text>
-                </View>
-                <Text className="text-sm leading-5 text-emerald-800 dark:text-emerald-200 mb-4">
-                  {confirmationDetail}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => router.replace("/login")}
-                  accessibilityRole="button"
-                  className="w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center justify-center mb-2.5"
-                >
-                  <Text className="text-white font-semibold text-base">
-                    Back to Sign In
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    resetFlow();
-                    setConfirmationDetail(null);
+            <Controller
+              control={control}
+              name="identifier"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <AuthField
+                  label="Email or Username"
+                  icon={Mail}
+                  value={value}
+                  onChangeText={(text) => {
+                    onChange(text);
+                    if (formError) setFormError(null);
                   }}
-                  accessibilityRole="button"
-                  className="w-full min-h-[48px] bg-slate-200 dark:bg-slate-800 py-3.5 px-5 rounded-xl items-center justify-center"
-                >
-                  <Text className="text-slate-900 dark:text-slate-100 font-semibold text-sm">
-                    Use a different email or username
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <>
-                <Controller
-                  control={control}
-                  name="identifier"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <AuthField
-                      label="Email or Username"
-                      icon={Mail}
-                      value={value}
-                      onChangeText={(text) => {
-                        onChange(text);
-                        if (formError) setFormError(null);
-                      }}
-                      onBlur={onBlur}
-                      error={errors.identifier?.message}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      autoComplete="username"
-                      textContentType="username"
-                      returnKeyType="done"
-                      onSubmitEditing={() => {
-                        void handleSubmit(onSubmit)();
-                      }}
-                      placeholder="student@university.edu or username"
-                      editable={!loading}
-                    />
-                  )}
-                />
-
-                <TouchableOpacity
-                  onPress={() => {
+                  onBlur={onBlur}
+                  error={errors.identifier?.message}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="username"
+                  textContentType="username"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
                     void handleSubmit(onSubmit)();
                   }}
-                  disabled={loading}
-                  accessibilityRole="button"
-                  className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
-                    loading ? "opacity-70" : ""
-                  }`}
-                >
-                  {loading ? (
-                    <View className="h-6 justify-center">
-                      <ActivityIndicator color="#ffffff" />
-                    </View>
-                  ) : (
-                    <View className="h-6 flex-row items-center justify-center">
-                      <Text className="text-white font-semibold text-base mr-2">
-                        Send Reset Code
-                      </Text>
-                      <ArrowRight size={18} color="#ffffff" />
-                    </View>
-                  )}
-                </TouchableOpacity>
-              </>
-            )}
+                  placeholder="student@university.edu or username"
+                  editable={!loading}
+                />
+              )}
+            />
+
+            <TouchableOpacity
+              onPress={() => {
+                void handleSubmit(onSubmit)();
+              }}
+              disabled={loading}
+              accessibilityRole="button"
+              className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
+                loading ? "opacity-70" : ""
+              }`}
+            >
+              {loading ? (
+                <View className="h-6 justify-center">
+                  <ActivityIndicator color="#ffffff" />
+                </View>
+              ) : (
+                <View className="h-6 flex-row items-center justify-center">
+                  <Text className="text-white font-semibold text-base mr-2">
+                    Send Reset Code
+                  </Text>
+                  <ArrowRight size={18} color="#ffffff" />
+                </View>
+              )}
+            </TouchableOpacity>
           </View>
 
           <View className="flex-row justify-center items-center pt-6 mt-8">

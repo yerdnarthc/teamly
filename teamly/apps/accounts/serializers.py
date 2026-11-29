@@ -55,3 +55,19 @@ class PasswordResetRequestSerializer(serializers.Serializer):
         trim_whitespace=True,
         max_length=254,
     )
+
+
+class PasswordResetVerifySerializer(serializers.Serializer):
+    identifier = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+        max_length=254,
+    )
+    code = serializers.RegexField(
+        r"^\d{6}$",
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+        error_messages={"invalid": "Enter a valid 6-digit verification code."},
+    )
