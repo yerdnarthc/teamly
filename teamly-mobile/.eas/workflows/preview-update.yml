@@ -1,0 +1,15 @@
+name: Publish Preview Update
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch: {}
+
+jobs:
+  publish_preview_update:
+    type: update
+    environment: preview
+    params:
+      platform: android
+      channel: preview
