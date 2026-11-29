@@ -1,4 +1,4 @@
-appId: host.exp.exponent
+appId: com.yerdnarthc.teamly.dev
 ---
 # Flow 2: Assignment Create, Detail, Edit, and Delete Lifecycle
 - tapOn: "Assignments"

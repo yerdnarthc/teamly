@@ -15,5 +15,5 @@ Status: Accepted
 
 ## Consequences
 
-- `.maestro/*.yaml` remains on `host.exp.exponent` (Expo Go) until the first `development` `.apk` is installed on an Android AVD emulator, at which point `appId` should switch to `com.yerdnarthc.teamly.dev`.
+- `.maestro/*.yaml` targets the development build (`com.yerdnarthc.teamly.dev`), so E2E runs require `Teamly (Dev)` installed and connected to Metro rather than Expo Go.
 - Changing `com.yerdnarthc.teamly` after Play Store publication requires releasing a new app listing, so the identifier is treated as permanent.

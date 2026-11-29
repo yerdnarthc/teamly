@@ -1,4 +1,4 @@
-appId: host.exp.exponent
+appId: com.yerdnarthc.teamly.dev
 ---
 # Flow 1: Assignments Tab, Search, Filter Modal, Courses, and Sync
 - tapOn:
