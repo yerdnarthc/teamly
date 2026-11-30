@@ -21,12 +21,16 @@ from .models import PasswordResetChallenge
 
 class JwtAuthApiTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.username = "api_student"
         self.password = "SecureStudent123!"
         self.user = User.objects.create_user(
             username=self.username, password=self.password, email="student@school.edu"
         )
+
+    def tearDown(self):
+        cache.clear()
 
     def test_token_obtain_pair_success(self):
         url = reverse("api_v1_auth:token_obtain_pair")
@@ -135,6 +139,66 @@ class JwtAuthApiTests(TestCase):
         )
         self.assertEqual(dup_res.status_code, 400)
         self.assertIn("email", dup_res.data)
+
+    def test_api_user_registration_rejects_weak_passwords(self):
+        register_url = reverse("api_v1_auth:register")
+        for idx, weak_password in enumerate(
+            ("short", "12345678", "password", "password123", "student_weak_41")
+        ):
+            with self.subTest(password=weak_password):
+                res = self.client.post(
+                    register_url,
+                    {
+                        "username": f"student_weak_{idx}",
+                        "email": f"weak{idx}@school.edu",
+                        "password": weak_password,
+                    },
+                    format="json",
+                )
+                self.assertEqual(res.status_code, 400)
+                self.assertIn("password", res.data)
+
+    def test_token_obtain_pair_enforces_rate_limit(self):
+        url = reverse("api_v1_auth:token_obtain_pair")
+        for _ in range(20):
+            res = self.client.post(
+                url,
+                {"username": self.username, "password": "WrongPassword!"},
+                format="json",
+            )
+            self.assertEqual(res.status_code, 401)
+
+        throttled_res = self.client.post(
+            url,
+            {"username": self.username, "password": "WrongPassword!"},
+            format="json",
+        )
+        self.assertEqual(throttled_res.status_code, 429)
+
+    def test_api_user_registration_enforces_rate_limit(self):
+        url = reverse("api_v1_auth:register")
+        for idx in range(10):
+            res = self.client.post(
+                url,
+                {
+                    "username": f"rate_student_{idx}",
+                    "email": f"rate{idx}@school.edu",
+                    "password": "StrongPassword987!",
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, 201)
+
+        throttled_res = self.client.post(
+            url,
+            {
+                "username": "rate_student_overflow",
+                "email": "rate_overflow@school.edu",
+                "password": "StrongPassword987!",
+            },
+            format="json",
+        )
+        self.assertEqual(throttled_res.status_code, 429)
 
     def test_get_account_preferences_default_system(self):
         url = reverse("api_v1_auth:preferences")
@@ -830,3 +894,42 @@ class PasswordResetConfirmApiTests(TestCase):
             format="json",
         )
         self.assertEqual(throttled_res.status_code, 429)
+
+    def test_confirm_batched_revocation_handles_already_blacklisted_tokens(self):
+        token_url = reverse("api_v1_auth:token_obtain_pair")
+        refresh_url = reverse("api_v1_auth:token_refresh")
+
+        tokens = []
+        for _ in range(3):
+            res = self.client.post(
+                token_url,
+                {"username": self.user.username, "password": self.old_password},
+                format="json",
+            )
+            self.assertEqual(res.status_code, 200)
+            tokens.append(res.data["refresh"])
+
+        # Pre-blacklist the first refresh token to verify bulk_create ignores conflicts
+        RefreshToken(tokens[0]).blacklist()
+
+        reset_token = self._verify_and_get_reset_token()
+        confirm_url = reverse("api_v1_auth:password_reset_confirm")
+        new_password = "BatchedResetPassword2026!"
+        confirm_res = self.client.post(
+            confirm_url,
+            {"reset_token": reset_token, "new_password": new_password},
+            format="json",
+        )
+        self.assertEqual(confirm_res.status_code, 200)
+
+        for prior_refresh in tokens:
+            res = self.client.post(refresh_url, {"refresh": prior_refresh}, format="json")
+            self.assertEqual(res.status_code, 401)
+
+        login_res = self.client.post(
+            token_url,
+            {"username": self.user.username, "password": new_password},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertIn("access", login_res.data)

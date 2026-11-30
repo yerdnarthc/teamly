@@ -267,5 +267,10 @@ def confirm_password_reset(reset_token: str, new_password: str) -> None:
             invalidated_at__isnull=True,
         ).exclude(pk=challenge.pk).update(invalidated_at=now)
 
-        for outstanding in OutstandingToken.objects.filter(user=user):
-            BlacklistedToken.objects.get_or_create(token=outstanding)
+        BlacklistedToken.objects.bulk_create(
+            [
+                BlacklistedToken(token=outstanding)
+                for outstanding in OutstandingToken.objects.filter(user=user)
+            ],
+            ignore_conflicts=True,
+        )

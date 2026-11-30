@@ -280,6 +280,8 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ),
     'DEFAULT_THROTTLE_RATES': {
+        'auth_login': '20/hour',
+        'auth_register': '10/hour',
         'password_reset_request': '5/hour',
         'password_reset_verify': '15/hour',
         'password_reset_confirm': '10/hour',
