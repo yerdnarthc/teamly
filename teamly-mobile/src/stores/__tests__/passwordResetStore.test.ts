@@ -8,6 +8,7 @@ describe("usePasswordResetStore", () => {
       identifier: null,
       resetToken: null,
       resendAvailableAt: null,
+      resetSuccessMessage: null,
     });
   });
 
@@ -46,6 +47,26 @@ describe("usePasswordResetStore", () => {
       identifier: null,
       resetToken: null,
       resendAvailableAt: null,
+      resetSuccessMessage: null,
     });
+  });
+
+  it("clears sensitive fields and sets one-shot success banner via completeResetFlow", () => {
+    usePasswordResetStore.getState().setRequestSubmitted("student@school.edu");
+    usePasswordResetStore.getState().setResetToken("opaque-reset-token");
+
+    usePasswordResetStore
+      .getState()
+      .completeResetFlow("Your password has been reset.");
+
+    expect(usePasswordResetStore.getState()).toMatchObject({
+      identifier: null,
+      resetToken: null,
+      resendAvailableAt: null,
+      resetSuccessMessage: "Your password has been reset.",
+    });
+
+    usePasswordResetStore.getState().clearResetSuccessMessage();
+    expect(usePasswordResetStore.getState().resetSuccessMessage).toBeNull();
   });
 });

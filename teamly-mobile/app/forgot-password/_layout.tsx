@@ -51,6 +51,12 @@ export default function ForgotPasswordLayout() {
           headerLeft: () => renderBackButton("Back to Email or Username"),
         }}
       />
+      <Stack.Screen
+        name="reset"
+        options={{
+          headerLeft: () => renderBackButton("Back to Verify Code"),
+        }}
+      />
     </Stack>
   );
 }

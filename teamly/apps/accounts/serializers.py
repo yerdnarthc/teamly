@@ -71,3 +71,19 @@ class PasswordResetVerifySerializer(serializers.Serializer):
         trim_whitespace=True,
         error_messages={"invalid": "Enter a valid 6-digit verification code."},
     )
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    reset_token = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+        max_length=256,
+    )
+    new_password = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        trim_whitespace=False,
+        write_only=True,
+        max_length=128,
+    )

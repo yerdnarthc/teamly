@@ -1,6 +1,7 @@
 import {
   forgotPasswordRequestSchema,
   forgotPasswordVerifySchema,
+  forgotPasswordResetSchema,
 } from "../authSchema";
 
 describe("forgotPasswordRequestSchema", () => {
@@ -48,6 +49,45 @@ describe("forgotPasswordVerifySchema", () => {
           "Enter the 6-digit verification code."
         );
       }
+    }
+  });
+});
+
+describe("forgotPasswordResetSchema", () => {
+  it("accepts matching passwords with at least 8 characters", () => {
+    expect(
+      forgotPasswordResetSchema.parse({
+        newPassword: "StrongPassword123!",
+        confirmPassword: "StrongPassword123!",
+      })
+    ).toEqual({
+      newPassword: "StrongPassword123!",
+      confirmPassword: "StrongPassword123!",
+    });
+  });
+
+  it("rejects passwords shorter than 8 characters or mismatched confirmations", () => {
+    const shortRes = forgotPasswordResetSchema.safeParse({
+      newPassword: "short",
+      confirmPassword: "short",
+    });
+    expect(shortRes.success).toBe(false);
+    if (!shortRes.success) {
+      expect(shortRes.error.issues[0].message).toBe(
+        "Password must be at least 8 characters."
+      );
+    }
+
+    const mismatchRes = forgotPasswordResetSchema.safeParse({
+      newPassword: "StrongPassword123!",
+      confirmPassword: "DifferentPassword123!",
+    });
+    expect(mismatchRes.success).toBe(false);
+    if (!mismatchRes.success) {
+      expect(mismatchRes.error.issues[0].path).toEqual(["confirmPassword"]);
+      expect(mismatchRes.error.issues[0].message).toBe(
+        "Passwords do not match."
+      );
     }
   });
 });

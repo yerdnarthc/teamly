@@ -7,7 +7,14 @@ import {
   type TextInputProps,
 } from "react-native";
 import { useColorScheme } from "nativewind";
-import { AlertCircle, Eye, EyeOff, type LucideIcon } from "lucide-react-native";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  X,
+  type LucideIcon,
+} from "lucide-react-native";
 
 export type AuthFieldRef = ComponentRef<typeof TextInput>;
 
@@ -120,6 +127,42 @@ export function AuthErrorBanner({ message }: { message: string | null }) {
       <Text className="text-xs font-medium text-rose-800 dark:text-rose-200 ml-2.5 flex-1">
         {message}
       </Text>
+    </View>
+  );
+}
+
+export function AuthSuccessBanner({
+  message,
+  onDismiss,
+}: {
+  message: string | null;
+  onDismiss?: () => void;
+}) {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === "dark";
+
+  if (!message) return null;
+
+  return (
+    <View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      className="flex-row items-center bg-emerald-50 dark:bg-emerald-950/60 p-3.5 rounded-xl mb-5"
+    >
+      <CheckCircle2 size={18} color={isDark ? "#4ade80" : "#16a34a"} />
+      <Text className="text-xs font-medium text-emerald-900 dark:text-emerald-100 ml-2.5 flex-1">
+        {message}
+      </Text>
+      {onDismiss ? (
+        <TouchableOpacity
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss success message"
+          className="min-w-[48px] min-h-[48px] -my-2 -mr-2 items-center justify-center"
+        >
+          <X size={16} color={isDark ? "#86efac" : "#15803d"} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }

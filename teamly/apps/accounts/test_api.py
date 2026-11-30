@@ -10,6 +10,10 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import PasswordResetChallenge
@@ -592,6 +596,219 @@ class PasswordResetVerifyApiTests(TestCase):
         throttled_res = self.client.post(
             url,
             {"identifier": "nobody@school.edu", "code": "123456"},
+            format="json",
+        )
+        self.assertEqual(throttled_res.status_code, 429)
+
+
+class PasswordResetConfirmApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.old_password = "InitialPassword123!"
+        self.user = User.objects.create_user(
+            username="confirm_student",
+            email="confirm.student@school.edu",
+            password=self.old_password,
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def _verify_and_get_reset_token(self) -> str:
+        req_url = reverse("api_v1_auth:password_reset_request")
+        with self.captureOnCommitCallbacks(execute=True):
+            req_res = self.client.post(
+                req_url, {"identifier": "confirm.student@school.edu"}, format="json"
+            )
+        self.assertEqual(req_res.status_code, 200)
+        match = re.search(r"\b(\d{6})\b", mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        code = match.group(1)
+
+        verify_url = reverse("api_v1_auth:password_reset_verify")
+        verify_res = self.client.post(
+            verify_url,
+            {"identifier": "confirm.student@school.edu", "code": code},
+            format="json",
+        )
+        self.assertEqual(verify_res.status_code, 200)
+        return verify_res.data["reset_token"]
+
+    def test_confirm_rejects_missing_or_blank_payload(self):
+        url = reverse("api_v1_auth:password_reset_confirm")
+        for payload in (
+            {},
+            {"reset_token": "   ", "new_password": "NewStrongPassword99!"},
+            {"reset_token": "some-token", "new_password": ""},
+        ):
+            with self.subTest(payload=payload):
+                res = self.client.post(url, payload, format="json")
+                self.assertEqual(res.status_code, 400)
+
+    def test_confirm_full_3_step_flow_updates_password_and_revokes_all_refresh_tokens(self):
+        token_url = reverse("api_v1_auth:token_obtain_pair")
+        refresh_url = reverse("api_v1_auth:token_refresh")
+        login_before_1 = self.client.post(
+            token_url,
+            {"username": self.user.username, "password": self.old_password},
+            format="json",
+        )
+        login_before_2 = self.client.post(
+            token_url,
+            {"username": self.user.username, "password": self.old_password},
+            format="json",
+        )
+        self.assertEqual(login_before_1.status_code, 200)
+        self.assertEqual(login_before_2.status_code, 200)
+        prior_refresh_1 = login_before_1.data["refresh"]
+        prior_refresh_2 = login_before_2.data["refresh"]
+
+        reset_token = self._verify_and_get_reset_token()
+
+        # Create a stale unverified challenge alongside the verified one to check cleanup
+        stale_challenge = PasswordResetChallenge.objects.create(
+            user=self.user,
+            code_salt="salt",
+            code_hash="hash",
+            expires_at=timezone.now() + datetime.timedelta(minutes=5),
+        )
+
+        confirm_url = reverse("api_v1_auth:password_reset_confirm")
+        new_password = "FreshStrongPassword2026!"
+        confirm_res = self.client.post(
+            confirm_url,
+            {"reset_token": reset_token, "new_password": new_password},
+            format="json",
+        )
+        self.assertEqual(confirm_res.status_code, 200)
+        self.assertIn("detail", confirm_res.data)
+
+        verified_challenge = PasswordResetChallenge.objects.filter(
+            user=self.user, verified_at__isnull=False
+        ).first()
+        self.assertIsNotNone(verified_challenge.used_at)
+        stale_challenge.refresh_from_db()
+        self.assertIsNotNone(stale_challenge.invalidated_at)
+
+        old_login = self.client.post(
+            token_url,
+            {"username": self.user.username, "password": self.old_password},
+            format="json",
+        )
+        self.assertEqual(old_login.status_code, 401)
+
+        new_login = self.client.post(
+            token_url,
+            {"username": self.user.username, "password": new_password},
+            format="json",
+        )
+        self.assertEqual(new_login.status_code, 200)
+        self.assertIn("access", new_login.data)
+
+        for prior_refresh in (prior_refresh_1, prior_refresh_2):
+            prior_refresh_res = self.client.post(
+                refresh_url, {"refresh": prior_refresh}, format="json"
+            )
+            self.assertEqual(prior_refresh_res.status_code, 401)
+
+        outstanding_ids = set(
+            OutstandingToken.objects.filter(user=self.user)
+            .exclude(token=new_login.data["refresh"])
+            .values_list("id", flat=True)
+        )
+        self.assertTrue(outstanding_ids)
+        self.assertEqual(
+            BlacklistedToken.objects.filter(token_id__in=outstanding_ids).count(),
+            len(outstanding_ids),
+        )
+
+    def test_confirm_weak_password_returns_field_errors_without_burning_token(self):
+        reset_token = self._verify_and_get_reset_token()
+        url = reverse("api_v1_auth:password_reset_confirm")
+
+        for weak in ("short", "password123", "123456789", "confirm_student1"):
+            with self.subTest(weak=weak):
+                res = self.client.post(
+                    url,
+                    {"reset_token": reset_token, "new_password": weak},
+                    format="json",
+                )
+                self.assertEqual(res.status_code, 400)
+                self.assertIn("new_password", res.data)
+
+        retry_res = self.client.post(
+            url,
+            {
+                "reset_token": reset_token,
+                "new_password": "StrongEnoughRetry99!",
+            },
+            format="json",
+        )
+        self.assertEqual(retry_res.status_code, 200)
+
+    def test_confirm_rejects_unknown_expired_and_replayed_tokens(self):
+        url = reverse("api_v1_auth:password_reset_confirm")
+
+        unknown_res = self.client.post(
+            url,
+            {"reset_token": "unknown-reset-token", "new_password": "ValidPassword99!"},
+            format="json",
+        )
+        self.assertEqual(unknown_res.status_code, 400)
+        self.assertIn("detail", unknown_res.data)
+
+        expired_token = self._verify_and_get_reset_token()
+        PasswordResetChallenge.objects.filter(user=self.user).update(
+            reset_token_expires_at=timezone.now() - datetime.timedelta(seconds=1)
+        )
+        expired_res = self.client.post(
+            url,
+            {"reset_token": expired_token, "new_password": "ValidPassword99!"},
+            format="json",
+        )
+        self.assertEqual(expired_res.status_code, 400)
+        self.assertIn("detail", expired_res.data)
+
+        # Advance created_at beyond 60s cooldown to issue a fresh challenge
+        PasswordResetChallenge.objects.filter(user=self.user).update(
+            created_at=timezone.now() - datetime.timedelta(seconds=61)
+        )
+        fresh_token = self._verify_and_get_reset_token()
+        first_res = self.client.post(
+            url,
+            {"reset_token": fresh_token, "new_password": "ValidPassword99!"},
+            format="json",
+        )
+        self.assertEqual(first_res.status_code, 200)
+
+        replay_res = self.client.post(
+            url,
+            {"reset_token": fresh_token, "new_password": "AnotherValidPassword99!"},
+            format="json",
+        )
+        self.assertEqual(replay_res.status_code, 400)
+        self.assertIn("detail", replay_res.data)
+
+    def test_confirm_enforces_ip_rate_limit(self):
+        url = reverse("api_v1_auth:password_reset_confirm")
+        for _ in range(10):
+            res = self.client.post(
+                url,
+                {
+                    "reset_token": "unknown-reset-token",
+                    "new_password": "ValidPassword99!",
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, 400)
+
+        throttled_res = self.client.post(
+            url,
+            {
+                "reset_token": "unknown-reset-token",
+                "new_password": "ValidPassword99!",
+            },
             format="json",
         )
         self.assertEqual(throttled_res.status_code, 429)

@@ -97,7 +97,7 @@ describe("Account Recovery Step 2 (Verify 6-digit code & resend)", () => {
     expect(otpInput.props.value).toBe("123456");
   });
 
-  it("submits valid 6-digit code, stores resetToken in memory, and renders verified state", async () => {
+  it("submits valid 6-digit code, stores resetToken in memory, and navigates to /forgot-password/reset", async () => {
     mockedPost.mockResolvedValueOnce({
       data: { reset_token: "opaque-token-xyz" },
     });
@@ -119,7 +119,7 @@ describe("Account Recovery Step 2 (Verify 6-digit code & resend)", () => {
       });
     });
 
-    expect(await screen.findByText("Code verified")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith("/forgot-password/reset");
     expect(usePasswordResetStore.getState().resetToken).toBe(
       "opaque-token-xyz"
     );

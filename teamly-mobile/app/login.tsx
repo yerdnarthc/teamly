@@ -16,6 +16,7 @@ import { usePasswordResetStore } from "../src/stores/passwordResetStore";
 import {
   AuthField,
   AuthErrorBanner,
+  AuthSuccessBanner,
   type AuthFieldRef,
 } from "../src/components/AuthField";
 import { TeamlyLogo } from "../src/components/TeamlyLogo";
@@ -23,6 +24,12 @@ import { TeamlyLogo } from "../src/components/TeamlyLogo";
 export default function LoginScreen() {
   const router = useRouter();
   const login = useAuthStore((state) => state.login);
+  const resetSuccessMessage = usePasswordResetStore(
+    (state) => state.resetSuccessMessage
+  );
+  const clearResetSuccessMessage = usePasswordResetStore(
+    (state) => state.clearResetSuccessMessage
+  );
   const passwordRef = useRef<AuthFieldRef>(null);
 
   const [username, setUsername] = useState("");
@@ -39,9 +46,15 @@ export default function LoginScreen() {
       setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
     }
     if (formError) setFormError(null);
+    if (usePasswordResetStore.getState().resetSuccessMessage) {
+      clearResetSuccessMessage();
+    }
   };
 
   const handleLogin = async () => {
+    if (usePasswordResetStore.getState().resetSuccessMessage) {
+      clearResetSuccessMessage();
+    }
     setFormError(null);
     const nextErrors: { username?: string; password?: string } = {};
 
@@ -112,6 +125,11 @@ export default function LoginScreen() {
                 Access your synced Teams coursework and study plan.
               </Text>
             </View>
+
+            <AuthSuccessBanner
+              message={resetSuccessMessage}
+              onDismiss={clearResetSuccessMessage}
+            />
 
             <AuthErrorBanner message={formError} />
 

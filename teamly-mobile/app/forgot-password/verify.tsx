@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, CheckCircle2, RotateCcw } from "lucide-react-native";
+import { ArrowRight, RotateCcw } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { AuthErrorBanner } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
@@ -40,7 +40,6 @@ function computeRemainingSeconds(
 export default function ForgotPasswordVerifyScreen() {
   const router = useRouter();
   const identifier = usePasswordResetStore((state) => state.identifier);
-  const resetToken = usePasswordResetStore((state) => state.resetToken);
   const resendAvailableAt = usePasswordResetStore(
     (state) => state.resendAvailableAt
   );
@@ -48,7 +47,6 @@ export default function ForgotPasswordVerifyScreen() {
     (state) => state.setRequestSubmitted
   );
   const setResetToken = usePasswordResetStore((state) => state.setResetToken);
-  const resetFlow = usePasswordResetStore((state) => state.resetFlow);
   const { colorScheme } = useColorScheme();
   const theme = useThemeStore((state) => state.theme);
   const isDark = colorScheme === "dark" || theme === "DARK";
@@ -103,6 +101,7 @@ export default function ForgotPasswordVerifyScreen() {
     try {
       const response = await verifyPasswordResetCode(identifier, values.code);
       setResetToken(response.reset_token);
+      router.push("/forgot-password/reset");
     } catch (err: any) {
       const statusCode = err.response?.status;
       const data = err.response?.data;
@@ -205,111 +204,80 @@ export default function ForgotPasswordVerifyScreen() {
 
             <AuthErrorBanner message={formError} />
 
-            {resetToken ? (
-              <View className="bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-4 mb-5">
-                <View className="flex-row items-center mb-2">
-                  <CheckCircle2 size={18} color="#16a34a" />
-                  <Text className="text-base font-bold text-emerald-900 dark:text-emerald-100 ml-2">
-                    Code verified
-                  </Text>
-                </View>
-                <Text className="text-sm leading-5 text-emerald-800 dark:text-emerald-200 mb-4">
-                  Your verification code is confirmed. You are ready to set a
-                  new password in Step 3.
-                </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    resetFlow();
-                    router.replace("/login");
+            <Controller
+              control={control}
+              name="code"
+              render={({ field: { onChange, value } }) => (
+                <OtpCodeInput
+                  value={value}
+                  onChange={(nextCode) => {
+                    onChange(nextCode);
+                    if (formError) setFormError(null);
                   }}
-                  accessibilityRole="button"
-                  className="w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center justify-center"
-                >
-                  <Text className="text-white font-semibold text-base">
-                    Back to Sign In
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <>
-                <Controller
-                  control={control}
-                  name="code"
-                  render={({ field: { onChange, value } }) => (
-                    <OtpCodeInput
-                      value={value}
-                      onChange={(nextCode) => {
-                        onChange(nextCode);
-                        if (formError) setFormError(null);
-                      }}
-                      error={errors.code?.message}
-                      editable={!loading && !resending}
-                      onSubmitEditing={() => {
-                        void handleSubmit(onSubmit)();
-                      }}
-                    />
-                  )}
-                />
-
-                <TouchableOpacity
-                  onPress={() => {
+                  error={errors.code?.message}
+                  editable={!loading && !resending}
+                  onSubmitEditing={() => {
                     void handleSubmit(onSubmit)();
                   }}
-                  disabled={loading || resending}
-                  accessibilityRole="button"
-                  accessibilityLabel="Verify Code"
-                  className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
-                    loading || resending ? "opacity-70" : ""
-                  }`}
-                >
-                  {loading ? (
-                    <View className="h-6 justify-center">
-                      <ActivityIndicator color="#ffffff" />
-                    </View>
-                  ) : (
-                    <View className="h-6 flex-row items-center justify-center">
-                      <Text className="text-white font-semibold text-base mr-2">
-                        Verify Code
-                      </Text>
-                      <ArrowRight size={18} color="#ffffff" />
-                    </View>
-                  )}
-                </TouchableOpacity>
+                />
+              )}
+            />
 
-                <TouchableOpacity
-                  onPress={() => {
-                    void handleResend();
-                  }}
-                  disabled={remainingSeconds > 0 || resending || loading}
-                  accessibilityRole="button"
-                  className={`w-full min-h-[48px] bg-slate-200 dark:bg-slate-800 py-3.5 px-5 rounded-xl items-center flex-row justify-center mt-3 ${
-                    remainingSeconds > 0 || resending || loading
-                      ? "opacity-60"
-                      : ""
-                  }`}
-                >
-                  {resending ? (
-                    <ActivityIndicator />
-                  ) : (
-                    <>
-                      <RotateCcw
-                        size={16}
-                        color={isDark ? "#94a3b8" : "#64748b"}
-                      />
-                      <Text
-                        className={`text-slate-900 dark:text-slate-100 font-semibold text-sm ml-2 ${
-                          remainingSeconds > 0 ? "font-mono" : ""
-                        }`}
-                      >
-                        {remainingSeconds > 0
-                          ? `Resend code in ${remainingSeconds}s`
-                          : "Resend code"}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </>
-            )}
+            <TouchableOpacity
+              onPress={() => {
+                void handleSubmit(onSubmit)();
+              }}
+              disabled={loading || resending}
+              accessibilityRole="button"
+              accessibilityLabel="Verify Code"
+              className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
+                loading || resending ? "opacity-70" : ""
+              }`}
+            >
+              {loading ? (
+                <View className="h-6 justify-center">
+                  <ActivityIndicator color="#ffffff" />
+                </View>
+              ) : (
+                <View className="h-6 flex-row items-center justify-center">
+                  <Text className="text-white font-semibold text-base mr-2">
+                    Verify Code
+                  </Text>
+                  <ArrowRight size={18} color="#ffffff" />
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                void handleResend();
+              }}
+              disabled={remainingSeconds > 0 || resending || loading}
+              accessibilityRole="button"
+              className={`w-full min-h-[48px] bg-slate-200 dark:bg-slate-800 py-3.5 px-5 rounded-xl items-center flex-row justify-center mt-3 ${
+                remainingSeconds > 0 || resending || loading ? "opacity-60" : ""
+              }`}
+            >
+              {resending ? (
+                <ActivityIndicator />
+              ) : (
+                <>
+                  <RotateCcw
+                    size={16}
+                    color={isDark ? "#94a3b8" : "#64748b"}
+                  />
+                  <Text
+                    className={`text-slate-900 dark:text-slate-100 font-semibold text-sm ml-2 ${
+                      remainingSeconds > 0 ? "font-mono" : ""
+                    }`}
+                  >
+                    {remainingSeconds > 0
+                      ? `Resend code in ${remainingSeconds}s`
+                      : "Resend code"}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
 
           <View className="flex-row justify-center items-center pt-6 mt-8">

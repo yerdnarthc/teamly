@@ -6,9 +6,15 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 
 from .models import PasswordResetChallenge
 from .tasks import send_transactional_email
@@ -26,10 +32,26 @@ GENERIC_RESET_REQUEST_DETAIL = (
     "a 6-digit verification code has been sent."
 )
 GENERIC_INVALID_OR_EXPIRED_CODE_DETAIL = "Invalid or expired verification code."
+GENERIC_INVALID_OR_EXPIRED_TOKEN_DETAIL = (
+    "Reset session expired or invalid. Please request a new code."
+)
+PASSWORD_RESET_SUCCESS_DETAIL = (
+    "Your password has been reset. Please sign in with your new password."
+)
 
 
 class InvalidResetCodeError(Exception):
     pass
+
+
+class InvalidResetTokenError(Exception):
+    pass
+
+
+class WeakResetPasswordError(Exception):
+    def __init__(self, messages):
+        self.messages = list(messages)
+        super().__init__(self.messages[0] if self.messages else "Invalid password.")
 
 
 def hash_reset_code(code: str, salt: str) -> str:
@@ -200,3 +222,50 @@ def verify_password_reset_code(identifier: str, code: str) -> str:
         raise InvalidResetCodeError(GENERIC_INVALID_OR_EXPIRED_CODE_DETAIL)
 
     return reset_token
+
+
+def confirm_password_reset(reset_token: str, new_password: str) -> None:
+    token_hash = hash_reset_token(reset_token)
+    now = timezone.now()
+
+    with transaction.atomic():
+        challenge = (
+            PasswordResetChallenge.objects.select_for_update()
+            .filter(
+                reset_token_hash=token_hash,
+                verified_at__isnull=False,
+                used_at__isnull=True,
+                invalidated_at__isnull=True,
+            )
+            .first()
+        )
+        if (
+            challenge is None
+            or challenge.reset_token_expires_at is None
+            or challenge.reset_token_expires_at <= now
+        ):
+            raise InvalidResetTokenError(GENERIC_INVALID_OR_EXPIRED_TOKEN_DETAIL)
+
+        user = User.objects.select_for_update().get(pk=challenge.user_id)
+        if not user.is_active:
+            raise InvalidResetTokenError(GENERIC_INVALID_OR_EXPIRED_TOKEN_DETAIL)
+
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            raise WeakResetPasswordError(exc.messages) from exc
+
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+
+        challenge.used_at = now
+        challenge.save(update_fields=["used_at"])
+
+        PasswordResetChallenge.objects.filter(
+            user=user,
+            used_at__isnull=True,
+            invalidated_at__isnull=True,
+        ).exclude(pk=challenge.pk).update(invalidated_at=now)
+
+        for outstanding in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=outstanding)

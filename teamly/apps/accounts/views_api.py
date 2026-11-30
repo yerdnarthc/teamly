@@ -11,13 +11,18 @@ from rest_framework_simplejwt.views import (
 from .models import AccountPreference
 from .serializers import (
     AccountPreferenceSerializer,
+    PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     PasswordResetVerifySerializer,
     RegisterSerializer,
 )
 from .services import (
     GENERIC_RESET_REQUEST_DETAIL,
+    PASSWORD_RESET_SUCCESS_DETAIL,
     InvalidResetCodeError,
+    InvalidResetTokenError,
+    WeakResetPasswordError,
+    confirm_password_reset,
     request_password_reset,
     verify_password_reset_code,
 )
@@ -89,5 +94,35 @@ class ApiPasswordResetVerifyView(APIView):
             )
         return Response(
             {"reset_token": reset_token},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ApiPasswordResetConfirmView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_confirm"
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            confirm_password_reset(
+                reset_token=serializer.validated_data["reset_token"],
+                new_password=serializer.validated_data["new_password"],
+            )
+        except WeakResetPasswordError as exc:
+            return Response(
+                {"new_password": exc.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except InvalidResetTokenError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            {"detail": PASSWORD_RESET_SUCCESS_DETAIL},
             status=status.HTTP_200_OK,
         )
