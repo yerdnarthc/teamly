@@ -240,7 +240,9 @@ class AssignmentIngestionTests(TestCase):
                 "webUrl": "https://teams.microsoft.com/shared-201",
             }
         ]
-        ingest_subject_assignments(self.user, self.subject, payload_a)
+        ingest_subject_assignments(
+            self.user, self.subject, payload_a, delta_token="delta-user-a"
+        )
         asg_a = Assignment.objects.get(user=self.user, teams_id="teams-shared-201")
         asg_a.status = self.status_in_progress
         asg_a.priority = self.priority_urgent
@@ -248,6 +250,8 @@ class AssignmentIngestionTests(TestCase):
         Subtask.objects.create(assignment=asg_a, title="A subtask", is_done=False)
         PersonalNote.objects.create(assignment=asg_a, body="A private note")
         user_a_events_before = AssignmentEvent.objects.filter(user=self.user).count()
+        cursor_a = SyncCursor.objects.get(subject=self.subject)
+        cursor_a_last_ok_before = cursor_a.last_ok_at
 
         # Classmate ingests the identical teams_id into their own subject
         payload_b = [
@@ -259,7 +263,9 @@ class AssignmentIngestionTests(TestCase):
                 "webUrl": "https://teams.microsoft.com/shared-201",
             }
         ]
-        report_b = ingest_subject_assignments(classmate, classmate_subject, payload_b)
+        report_b = ingest_subject_assignments(
+            classmate, classmate_subject, payload_b, delta_token="delta-user-b"
+        )
         self.assertEqual(report_b.created_count, 1)
         self.assertEqual(report_b.updated_count, 0)
 
@@ -275,7 +281,13 @@ class AssignmentIngestionTests(TestCase):
             1,
         )
 
-        # User A's assignment, managed state, and event stream are untouched
+        # User A's subject, cursor, assignment, managed state, and event stream are untouched
+        self.subject.refresh_from_db()
+        cursor_a.refresh_from_db()
+        self.assertEqual(self.subject.teams_group_id, "teams-group-321")
+        self.assertEqual(self.subject.name, "CSIT321 - Applications Dev")
+        self.assertEqual(cursor_a.delta_link_ref, "delta-user-a")
+        self.assertEqual(cursor_a.last_ok_at, cursor_a_last_ok_before)
         asg_a.refresh_from_db()
         self.assertEqual(asg_a.user, self.user)
         self.assertEqual(asg_a.subject, self.subject)

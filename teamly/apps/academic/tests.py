@@ -39,19 +39,19 @@ class AcademicSliceTests(TestCase):
         other_user = User.objects.create_user(
             username="academic_classmate", password="Testpass123!"
         )
-        s1 = Subject.objects.create(
+        subject_a = Subject.objects.create(
             user=self.user,
             term=self.term,
             name="CSIT327",
             teams_group_id="shared-group-1",
         )
-        s2 = Subject.objects.create(
+        subject_b = Subject.objects.create(
             user=other_user,
             term=self.term,
             name="CSIT327",
             teams_group_id="shared-group-1",
         )
-        self.assertNotEqual(s1.id, s2.id)
+        self.assertNotEqual(subject_a.id, subject_b.id)
         self.assertEqual(
             Subject.objects.filter(teams_group_id="shared-group-1").count(), 2
         )
