@@ -26,6 +26,8 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Django system check
+        env:
+          SECRET_KEY: "ci-check-only-not-for-production"
         run: python manage.py check
       - name: Django tests
         run: python manage.py test

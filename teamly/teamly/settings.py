@@ -17,30 +17,58 @@ import ssl
 import sys
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Secrets (DATABASE_URL) live in teamly/.env — never hard-code them here.
+# Secrets (DATABASE_URL, SECRET_KEY) live in teamly/.env — never hard-code them here.
 load_dotenv(BASE_DIR / ".env")
 
+
+def parse_bool_env(raw_value: str) -> bool:
+    return (raw_value or "").strip().lower() in {"1", "true", "yes"}
+
+
+def build_secret_key(*, raw_secret_key: str, debug: bool, testing: bool) -> str:
+    cleaned = (raw_secret_key or "").strip()
+    if cleaned:
+        return cleaned
+    if debug or testing:
+        return "django-insecure-dev-only-not-for-production"
+    raise ImproperlyConfigured(
+        "SECRET_KEY environment variable is required when DEBUG is False."
+    )
+
+
+def build_allowed_hosts(*, raw_hosts: str, debug: bool, testing: bool) -> list[str]:
+    hosts = [h.strip() for h in (raw_hosts or "").split(",") if h.strip()]
+    if hosts:
+        return hosts
+    if debug or testing:
+        return ["localhost", "127.0.0.1", "10.0.2.2", "testserver"]
+    return []
+
+
 TESTING = "test" in sys.argv
-TEST_USE_POSTGRES = (
-    os.environ.get("TEST_USE_POSTGRES", "").strip().lower() in {"1", "true", "yes"}
-)
-
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-b&acvms*=n)^2*$daz)7ks8@*ot&nh6)&%ebo4b+)m3p7rq+df'
+TEST_USE_POSTGRES = parse_bool_env(os.environ.get("TEST_USE_POSTGRES", ""))
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = parse_bool_env(os.environ.get("DEBUG", ""))
 
-ALLOWED_HOSTS = ['*']
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = build_secret_key(
+    raw_secret_key=os.environ.get("SECRET_KEY", ""),
+    debug=DEBUG,
+    testing=TESTING,
+)
+
+ALLOWED_HOSTS = build_allowed_hosts(
+    raw_hosts=os.environ.get("ALLOWED_HOSTS", ""),
+    debug=DEBUG,
+    testing=TESTING,
+)
 
 
 # Application definition
@@ -216,6 +244,29 @@ if (
     and "ssl_cert_reqs" not in CELERY_BROKER_URL
 ):
     CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+
+
+def build_cache_config(*, broker_url: str, testing: bool) -> dict:
+    """Share rate-limit and app cache counters via Redis when configured."""
+    cleaned_url = (broker_url or "").strip()
+    if testing or not cleaned_url:
+        return {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+
+    config: dict = {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": cleaned_url,
+    }
+    if cleaned_url.startswith("rediss://") and "ssl_cert_reqs" not in cleaned_url:
+        config["OPTIONS"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+    return config
+
+
+CACHES = {
+    "default": build_cache_config(
+        broker_url=CELERY_BROKER_URL,
+        testing=TESTING,
+    )
+}
 
 # Django REST Framework & SimpleJWT Configuration
 from datetime import timedelta
