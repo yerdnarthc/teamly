@@ -32,6 +32,7 @@ import {
 import { apiClient } from "../../src/services/apiClient";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
+import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
 import { useThemeStore, ThemeMode } from "../../src/stores/themeStore";
 
 interface ProfileData {
@@ -153,11 +154,13 @@ export default function ProfileScreen() {
           text: "Log Out",
           style: "destructive",
           onPress: async () => {
+            useLoadingOverlayStore.getState().show("sign-out");
             try {
               await logout();
             } finally {
               queryClient.clear();
               router.replace("/login");
+              useLoadingOverlayStore.getState().markReady("sign-out");
             }
           },
         },

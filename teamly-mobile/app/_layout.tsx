@@ -1,12 +1,14 @@
 import "../global.css";
-import React, { useEffect } from "react";
-import { Appearance, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Appearance, AppState, type AppStateStatus, View } from "react-native";
 import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
+import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
 import { useAuthStore } from "../src/stores/authStore";
+import { useLoadingOverlayStore } from "../src/stores/loadingOverlayStore";
 import { useThemeStore } from "../src/stores/themeStore";
 
 const queryClient = new QueryClient({
@@ -47,12 +49,40 @@ const TeamlyLightTheme = {
 export default function RootLayout() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
   const theme = useThemeStore((state) => state.theme);
   const loadTheme = useThemeStore((state) => state.loadTheme);
   const { colorScheme, setColorScheme } = useColorScheme();
+  const wasInBackgroundRef = useRef(false);
 
   useEffect(() => {
     checkAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthLoading && !isAuthenticated) {
+      useLoadingOverlayStore.getState().markReady("launch");
+    }
+  }, [isAuthLoading, isAuthenticated]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener(
+      "change",
+      (nextState: AppStateStatus) => {
+        if (nextState === "background") {
+          wasInBackgroundRef.current = true;
+          return;
+        }
+        if (nextState === "active" && wasInBackgroundRef.current) {
+          wasInBackgroundRef.current = false;
+          if (!useLoadingOverlayStore.getState().visible) {
+            useLoadingOverlayStore.getState().show("resume");
+          }
+        }
+      }
+    );
+
+    return () => subscription.remove();
   }, []);
 
   useEffect(() => {
@@ -204,6 +234,7 @@ export default function RootLayout() {
                   }}
                 />
               </Stack>
+              <BrandLoadingOverlay />
             </View>
           </ThemeProvider>
         </QueryClientProvider>
