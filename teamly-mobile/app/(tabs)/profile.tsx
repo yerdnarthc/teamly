@@ -158,7 +158,6 @@ export default function ProfileScreen() {
             try {
               await logout();
             } finally {
-              queryClient.clear();
               router.replace("/login");
               useLoadingOverlayStore.getState().markReady("sign-out");
             }
