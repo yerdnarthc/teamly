@@ -298,3 +298,5 @@ SIMPLE_JWT = {
     'UPDATE_LAST_LOGIN': True,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
+
+TEST_RUNNER = "teamly.test_runner.PostgresPoolerSafeTestRunner"

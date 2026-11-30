@@ -1,9 +1,11 @@
 import os
 import ssl
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db.utils import OperationalError
 from django.test import SimpleTestCase
 
 from teamly.settings import (
@@ -13,6 +15,7 @@ from teamly.settings import (
     build_secret_key,
     parse_bool_env,
 )
+from teamly.test_runner import PostgresPoolerSafeTestRunner
 
 
 class DatabaseSettingsTests(SimpleTestCase):
@@ -182,3 +185,49 @@ class SecurityAndCacheSettingsTests(SimpleTestCase):
                 "LOCATION": "rediss://default:pw@host:6379?ssl_cert_reqs=CERT_NONE",
             },
         )
+
+
+class PostgresPoolerSafeTestRunnerTests(SimpleTestCase):
+    def _make_pg_connection(self):
+        cursor = MagicMock()
+        cursor_cm = MagicMock()
+        cursor_cm.__enter__.return_value = cursor
+        conn = MagicMock()
+        conn.alias = "default"
+        conn.vendor = "postgresql"
+        conn.settings_dict = {"NAME": "test_postgres"}
+        conn.ops.quote_name.side_effect = lambda name: f'"{name}"'
+        conn.creation._nodb_cursor.return_value = cursor_cm
+        return conn, cursor
+
+    def test_force_drops_postgres_test_db_when_pooler_holds_session(self):
+        conn, cursor = self._make_pg_connection()
+        runner = PostgresPoolerSafeTestRunner(verbosity=0)
+        old_config = [(conn, "postgres", True)]
+
+        with patch.dict(settings.DATABASES, {"default": {"NAME": "test_postgres"}}, clear=False):
+            with patch(
+                "django.test.runner.DiscoverRunner.teardown_databases",
+                side_effect=OperationalError('database "test_postgres" is being accessed by other users'),
+            ):
+                runner.teardown_databases(old_config)
+
+            self.assertEqual(settings.DATABASES["default"]["NAME"], "postgres")
+
+        conn.close.assert_called_once()
+        cursor.execute.assert_called_once_with('DROP DATABASE IF EXISTS "test_postgres" WITH (FORCE)')
+        self.assertEqual(conn.settings_dict["NAME"], "postgres")
+
+    def test_reraises_unrelated_operational_error(self):
+        conn, cursor = self._make_pg_connection()
+        runner = PostgresPoolerSafeTestRunner(verbosity=0)
+        old_config = [(conn, "postgres", True)]
+
+        with patch(
+            "django.test.runner.DiscoverRunner.teardown_databases",
+            side_effect=OperationalError("connection refused"),
+        ):
+            with self.assertRaises(OperationalError):
+                runner.teardown_databases(old_config)
+
+        cursor.execute.assert_not_called()
