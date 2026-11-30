@@ -25,6 +25,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Secrets (DATABASE_URL) live in teamly/.env — never hard-code them here.
 load_dotenv(BASE_DIR / ".env")
 
+TESTING = "test" in sys.argv
+TEST_USE_POSTGRES = (
+    os.environ.get("TEST_USE_POSTGRES", "").strip().lower() in {"1", "true", "yes"}
+)
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -106,21 +111,37 @@ WSGI_APPLICATION = 'teamly.wsgi.application'
 # falls back to local SQLite so the project still runs before Supabase is
 # configured.
 
-if os.environ.get("DATABASE_URL"):
-    DATABASES = {
-        'default': dj_database_url.parse(
-            os.environ["DATABASE_URL"],
-            conn_max_age=600,
-            ssl_require=True,
-        )
-    }
-else:
-    DATABASES = {
-        'default': {
+def build_database_config(
+    *,
+    database_url: str,
+    testing: bool,
+    test_use_postgres: bool,
+    base_dir: Path,
+) -> dict:
+    """Select SQLite for fast local tests unless TEST_USE_POSTGRES is enabled."""
+    cleaned_url = (database_url or "").strip()
+    if not cleaned_url or (testing and not test_use_postgres):
+        return {
             'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
+            'NAME': base_dir / 'db.sqlite3',
         }
-    }
+
+    is_postgres = cleaned_url.startswith(("postgres://", "postgresql://", "postgis://"))
+    return dj_database_url.parse(
+        cleaned_url,
+        conn_max_age=600,
+        ssl_require=is_postgres,
+    )
+
+
+DATABASES = {
+    'default': build_database_config(
+        database_url=os.environ.get("DATABASE_URL", ""),
+        testing=TESTING,
+        test_use_postgres=TEST_USE_POSTGRES,
+        base_dir=BASE_DIR,
+    )
+}
 
 
 # Password validation
@@ -187,7 +208,6 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 # Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI/tests)
-TESTING = "test" in sys.argv
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
 CELERY_TASK_ALWAYS_EAGER = TESTING or not bool(CELERY_BROKER_URL)
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True

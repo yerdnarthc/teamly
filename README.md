@@ -56,7 +56,7 @@ cd teamly
 celery -A teamly worker --pool=solo -l info
 ```
 
-Run backend tests (from `teamly/`):
+Run backend tests (from `teamly/`, defaults to fast local SQLite even when `DATABASE_URL` is set; set `TEST_USE_POSTGRES=1` to run against PostgreSQL):
 
 ```powershell
 python manage.py test
