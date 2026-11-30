@@ -21,7 +21,7 @@ Teamly separates immutable **External Source Data** (Microsoft Teams assignment 
 ## Operating Context
 
 - **Mobile client**: `teamly-mobile/` (Expo React Native + NativeWind v4 + TanStack Query + Zustand + FlashList) targeting Android, backed by the Django + DRF API (`teamly/apps/`).
-- **Auth & onboarding**: Mobile welcome/landing, Login, and Register screens in `teamly-mobile/` backed by JWT authentication (`/api/v1/auth/`).
+- **Auth & onboarding**: Mobile Welcome/Sign In, Create Account, and 3-step OTP **Account Recovery** screens in `teamly-mobile/` backed by JWT authentication (`/api/v1/auth/`).
 - **Domain vocabulary**: Uses `GLOSSARY.md` terms (`Assignment`, `Subject`, `Academic Term`, `External Source Data`, `Teamly-Managed Data`, `Subtask`, `Personal Note`, `Workload Metrics`, `Connected Microsoft Account`, `Notification Preference`).
 
 ## Capabilities and Constraints
@@ -31,18 +31,18 @@ Teamly separates immutable **External Source Data** (Microsoft Teams assignment 
   - Never overwrite student-managed fields on Teams sync, and never mutate external Teams fields from local edits.
   - Never submit, grade, or delete assignments in Microsoft Teams directly, and never generate final student submissions via AI.
   - AI features are assistive only and must display an explicit disclaimer that they do not replace official professor instructions.
-  - Sharp Geometry (`border-radius: 0` / `rounded-none`) and 1px borders over shadows per `docs/DESIGN.md`.
+  - Soft Minimalist design system per `DESIGN.md` (rounded corners: `12px` controls, `16px` cards, `8px` chips; flat borderless tonal surfaces; zero drop shadows; `48dp` minimum touch targets; first-class Light and Dark themes).
 
 ## Brand Commitments
 
 - **Name**: Teamly ("Your Timely Academic Assignment Assistant").
-- **Visual authority**: `docs/DESIGN.md` — Sharp, minimal, editorial, technical, human.
+- **Visual authority**: `DESIGN.md` — Soft Minimalist (Rounded, flat, borderless, minimal, human).
 
 ## Evidence on Hand
 
 - Product specification & roadmap: `docs/PROJECT_CONTEXT.md`
 - Domain glossary: `GLOSSARY.md`
-- Design direction: `docs/DESIGN.md`
+- Design direction: `DESIGN.md` (`docs/DESIGN.md` redirects here)
 - No live testimonials, customer benchmarks, or external marketing assets exist; do not fabricate any.
 
 ## Product Principles
