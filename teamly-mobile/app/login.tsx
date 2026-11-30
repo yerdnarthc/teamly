@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { User, Lock, ArrowRight } from "lucide-react-native";
 import { useAuthStore } from "../src/stores/authStore";
+import { useLoadingOverlayStore } from "../src/stores/loadingOverlayStore";
 import { usePasswordResetStore } from "../src/stores/passwordResetStore";
 import { resolveLoginError } from "@/utils/auth-errors";
 import {
@@ -76,6 +77,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await login(cleanUsername, password);
+      useLoadingOverlayStore.getState().show("sign-in");
       router.replace("/(tabs)");
     } catch (err: unknown) {
       const { formError: nextFormError, fieldErrors: nextFieldErrors } =
