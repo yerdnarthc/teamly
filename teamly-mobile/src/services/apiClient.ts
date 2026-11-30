@@ -13,6 +13,13 @@ export const apiClient = axios.create({
   timeout: 10000,
 });
 
+const PUBLIC_AUTH_PATH_RE =
+  /(?:^|\/)auth\/(?:token\/(?:refresh\/)?(?:$|\?)|register\/(?:$|\?)|password-reset\/)/;
+
+export function isPublicAuthRequest(url?: string): boolean {
+  return Boolean(url && PUBLIC_AUTH_PATH_RE.test(url));
+}
+
 let unauthorizedHandler: (() => void) | null = null;
 
 export function registerUnauthorizedHandler(handler: () => void) {
@@ -22,9 +29,11 @@ export function registerUnauthorizedHandler(handler: () => void) {
 // Request interceptor: Attach JWT Bearer Access Token
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
-    const token = await tokenStorage.getAccessToken();
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (!isPublicAuthRequest(config.url)) {
+      const token = await tokenStorage.getAccessToken();
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
     return config;
   },
@@ -56,7 +65,12 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isPublicAuthRequest(originalRequest.url)
+    ) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });

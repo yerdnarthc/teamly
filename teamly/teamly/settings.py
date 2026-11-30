@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 
 import os
+import ssl
+import sys
 
 import dj_database_url
 from dotenv import load_dotenv
@@ -46,6 +48,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     # Third-party applications
+    'anymail',
     'rest_framework',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
@@ -167,10 +170,32 @@ LOGIN_REDIRECT_URL = 'home:home'
 LOGOUT_REDIRECT_URL = 'login:login'
 
 
-# Email
+# Email (Resend via django-anymail when RESEND_API_KEY is set; console fallback in dev/tests)
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+DEFAULT_FROM_EMAIL = (
+    os.environ.get("DEFAULT_FROM_EMAIL", "").strip()
+    or "Teamly <noreply@teamly.local>"
+)
+ANYMAIL = {
+    "RESEND_API_KEY": RESEND_API_KEY,
+}
+if RESEND_API_KEY:
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI/tests)
+TESTING = "test" in sys.argv
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
+CELERY_TASK_ALWAYS_EAGER = TESTING or not bool(CELERY_BROKER_URL)
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+if (
+    CELERY_BROKER_URL.startswith("rediss://")
+    and "ssl_cert_reqs" not in CELERY_BROKER_URL
+):
+    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
 
 # Django REST Framework & SimpleJWT Configuration
 from datetime import timedelta
@@ -183,6 +208,11 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'DEFAULT_THROTTLE_RATES': {
+        'password_reset_request': '5/hour',
+        'password_reset_verify': '15/hour',
+        'password_reset_confirm': '10/hour',
+    },
 }
 
 SIMPLE_JWT = {

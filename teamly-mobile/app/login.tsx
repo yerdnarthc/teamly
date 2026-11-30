@@ -12,9 +12,12 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { User, Lock, ArrowRight } from "lucide-react-native";
 import { useAuthStore } from "../src/stores/authStore";
+import { usePasswordResetStore } from "../src/stores/passwordResetStore";
+import { resolveLoginError } from "@/utils/auth-errors";
 import {
   AuthField,
   AuthErrorBanner,
+  AuthSuccessBanner,
   type AuthFieldRef,
 } from "../src/components/AuthField";
 import { TeamlyLogo } from "../src/components/TeamlyLogo";
@@ -22,12 +25,17 @@ import { TeamlyLogo } from "../src/components/TeamlyLogo";
 export default function LoginScreen() {
   const router = useRouter();
   const login = useAuthStore((state) => state.login);
+  const resetSuccessMessage = usePasswordResetStore(
+    (state) => state.resetSuccessMessage
+  );
+  const clearResetSuccessMessage = usePasswordResetStore(
+    (state) => state.clearResetSuccessMessage
+  );
   const passwordRef = useRef<AuthFieldRef>(null);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showRecoveryHelp, setShowRecoveryHelp] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     username?: string;
@@ -39,9 +47,15 @@ export default function LoginScreen() {
       setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
     }
     if (formError) setFormError(null);
+    if (usePasswordResetStore.getState().resetSuccessMessage) {
+      clearResetSuccessMessage();
+    }
   };
 
   const handleLogin = async () => {
+    if (usePasswordResetStore.getState().resetSuccessMessage) {
+      clearResetSuccessMessage();
+    }
     setFormError(null);
     const nextErrors: { username?: string; password?: string } = {};
 
@@ -63,17 +77,13 @@ export default function LoginScreen() {
     try {
       await login(cleanUsername, password);
       router.replace("/(tabs)");
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
-      if (detail) {
-        setFormError(detail);
-      } else if (err.response) {
-        setFormError("Invalid username or password. Please try again.");
-      } else {
-        setFormError(
-          "Unable to reach the server. Check your connection and try again."
-        );
+    } catch (err: unknown) {
+      const { formError: nextFormError, fieldErrors: nextFieldErrors } =
+        resolveLoginError(err);
+      if (Object.keys(nextFieldErrors).length > 0) {
+        setFieldErrors(nextFieldErrors);
       }
+      setFormError(nextFormError);
     } finally {
       setLoading(false);
     }
@@ -112,6 +122,11 @@ export default function LoginScreen() {
                 Access your synced Teams coursework and study plan.
               </Text>
             </View>
+
+            <AuthSuccessBanner
+              message={resetSuccessMessage}
+              onDismiss={clearResetSuccessMessage}
+            />
 
             <AuthErrorBanner message={formError} />
 
@@ -156,7 +171,13 @@ export default function LoginScreen() {
 
             <View className="items-end -mt-2 mb-2">
               <TouchableOpacity
-                onPress={() => setShowRecoveryHelp((prev) => !prev)}
+                onPress={() => {
+                  setPassword("");
+                  setFormError(null);
+                  setFieldErrors({});
+                  usePasswordResetStore.getState().resetFlow();
+                  router.push("/forgot-password");
+                }}
                 accessibilityRole="button"
                 className="min-h-[48px] justify-center px-1"
               >
@@ -165,15 +186,6 @@ export default function LoginScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
-
-            {showRecoveryHelp && (
-              <View className="bg-slate-100 dark:bg-slate-800 rounded-xl p-3.5 mb-4">
-                <Text className="text-xs leading-4 text-slate-700 dark:text-slate-300">
-                  Password reset is currently handled on the Teamly web portal.
-                  Reset your password there, then return here to sign in.
-                </Text>
-              </View>
-            )}
 
             <TouchableOpacity
               onPress={handleLogin}
