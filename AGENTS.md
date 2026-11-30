@@ -15,7 +15,8 @@ Backend (PowerShell from repo root):
 cd teamly
 python manage.py check
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 0.0.0.0:8000
+celery -A teamly worker --pool=solo -l info   # separate terminal on Windows when CELERY_BROKER_URL is set
 python manage.py test
 ```
 

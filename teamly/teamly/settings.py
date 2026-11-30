@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 
 import os
+import ssl
+import sys
 
 import dj_database_url
 from dotenv import load_dotenv
@@ -184,9 +186,16 @@ if RESEND_API_KEY:
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
-# Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI)
+# Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI/tests)
+TESTING = "test" in sys.argv
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
-CELERY_TASK_ALWAYS_EAGER = not bool(CELERY_BROKER_URL)
+CELERY_TASK_ALWAYS_EAGER = TESTING or not bool(CELERY_BROKER_URL)
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+if (
+    CELERY_BROKER_URL.startswith("rediss://")
+    and "ssl_cert_reqs" not in CELERY_BROKER_URL
+):
+    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
 
 # Django REST Framework & SimpleJWT Configuration
 from datetime import timedelta

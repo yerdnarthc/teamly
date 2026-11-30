@@ -202,6 +202,24 @@ class EmailAndCeleryPipelineTests(TestCase):
         self.assertEqual(mock_send.call_count, 2)
         self.assertEqual(result.get(), 1)
 
+    def test_send_transactional_email_logs_delivery_without_leaking_body(self):
+        from apps.accounts.tasks import send_transactional_email
+
+        secret_otp = "482910"
+        with self.assertLogs("apps.accounts.tasks", level="INFO") as logs:
+            result = send_transactional_email.delay(
+                subject="Teamly OTP",
+                body=f"Your code is {secret_otp}",
+                html_body=f"<p>Your code is {secret_otp}</p>",
+                to_email="student@school.edu",
+            )
+
+        self.assertEqual(result.get(), 1)
+        joined = "\n".join(logs.output)
+        self.assertIn("recipient_domain=school.edu", joined)
+        self.assertNotIn(secret_otp, joined)
+        self.assertNotIn("Your code is", joined)
+
 
 class PasswordResetRequestApiTests(TestCase):
     def setUp(self):
