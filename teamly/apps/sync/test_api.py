@@ -5,6 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.academic.models import AcademicTerm, Subject
 from apps.assignments.models import Assignment, Priority, Status
+from apps.sync.models import AssignmentEvent
 
 
 class SyncApiTests(TestCase):
@@ -104,3 +105,44 @@ class SyncApiTests(TestCase):
         self.assertEqual(
             self.client.get(reverse("api_v1_sync:sync-history")).status_code, 401
         )
+
+    def test_demo_sync_works_for_two_users_sharing_teams_group_id(self):
+        other_user = User.objects.create_user(
+            username="sync_classmate", password="Password123!"
+        )
+        other_subject = Subject.objects.create(
+            user=other_user,
+            term=self.term,
+            name="Physics 101",
+            teams_group_id="teams_phys_101",
+            color="#2563EB",
+        )
+        other_client = APIClient()
+        other_client.force_authenticate(user=other_user)
+
+        url = reverse("api_v1_sync:sync-teams")
+        resp_a = self.client.post(url, format="json")
+        self.assertEqual(resp_a.status_code, 200)
+        self.assertEqual(resp_a.data["created_count"], 1)
+        user_a_events_before = AssignmentEvent.objects.filter(user=self.user).count()
+
+        resp_b = other_client.post(url, format="json")
+        self.assertEqual(resp_b.status_code, 200)
+        self.assertEqual(resp_b.data["created_count"], 1)
+
+        shared_teams_id = "teams-teams_phys_101-milestone"
+        asg_a = Assignment.objects.get(user=self.user, teams_id=shared_teams_id)
+        asg_b = Assignment.objects.get(user=other_user, teams_id=shared_teams_id)
+        self.assertNotEqual(asg_a.id, asg_b.id)
+        self.assertEqual(asg_a.subject, self.subject)
+        self.assertEqual(asg_b.subject, other_subject)
+        self.assertEqual(
+            AssignmentEvent.objects.filter(user=self.user).count(),
+            user_a_events_before,
+        )
+
+        repeat_a = self.client.post(url, format="json")
+        self.assertEqual(repeat_a.status_code, 200)
+        self.assertEqual(repeat_a.data["created_count"], 0)
+        self.assertEqual(repeat_a.data["unchanged_count"], 1)
+        self.assertEqual(Assignment.objects.filter(teams_id=shared_teams_id).count(), 2)

@@ -1,6 +1,7 @@
 import datetime
 
 from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -33,3 +34,40 @@ class AcademicSliceTests(TestCase):
         )
         self.assertEqual(str(subject), "IM2")
         self.assertEqual(str(self.term), "2026-1")
+
+    def test_two_users_can_share_teams_group_id(self):
+        other_user = User.objects.create_user(
+            username="academic_classmate", password="Testpass123!"
+        )
+        s1 = Subject.objects.create(
+            user=self.user,
+            term=self.term,
+            name="CSIT327",
+            teams_group_id="shared-group-1",
+        )
+        s2 = Subject.objects.create(
+            user=other_user,
+            term=self.term,
+            name="CSIT327",
+            teams_group_id="shared-group-1",
+        )
+        self.assertNotEqual(s1.id, s2.id)
+        self.assertEqual(
+            Subject.objects.filter(teams_group_id="shared-group-1").count(), 2
+        )
+
+    def test_same_user_cannot_duplicate_teams_group_id(self):
+        Subject.objects.create(
+            user=self.user,
+            term=self.term,
+            name="CSIT327",
+            teams_group_id="dup-group-1",
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Subject.objects.create(
+                    user=self.user,
+                    term=self.term,
+                    name="CSIT327 Duplicate",
+                    teams_group_id="dup-group-1",
+                )

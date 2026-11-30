@@ -74,7 +74,7 @@ class Assignment(models.Model):
     source = models.CharField(
         max_length=10, choices=Source.choices, default=Source.MANUAL
     )
-    teams_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    teams_id = models.CharField(max_length=64, null=True, blank=True)
     teams_url = models.TextField(blank=True)
     tags = models.ManyToManyField(Tag, through="AssignmentTag", related_name="assignments")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -84,6 +84,13 @@ class Assignment(models.Model):
 
     class Meta:
         db_table = "assignment"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "teams_id"],
+                condition=models.Q(teams_id__isnull=False) & ~models.Q(teams_id=""),
+                name="uniq_assignment_user_teams_id",
+            ),
+        ]
 
     def __str__(self):
         return self.title
