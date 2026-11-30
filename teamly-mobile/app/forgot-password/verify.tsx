@@ -14,7 +14,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, RotateCcw } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
-import { AuthErrorBanner } from "@/components/AuthField";
+import { AuthErrorBanner, AuthSuccessBanner } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
 import { OtpCodeInput } from "@/components/OtpCodeInput";
 import { PressableScale } from "@/components/PressableScale";
@@ -58,18 +58,20 @@ export default function ForgotPasswordVerifyScreen() {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [resendSuccess, setResendSuccess] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const remainingSeconds = computeRemainingSeconds(resendAvailableAt, now);
 
   const {
     control,
     handleSubmit,
-    setError,
     setValue,
     clearErrors,
     formState: { errors },
   } = useForm<ForgotPasswordVerifyValues>({
     resolver: zodResolver(forgotPasswordVerifySchema),
+    reValidateMode: "onSubmit",
     defaultValues: {
       code: "",
     },
@@ -101,6 +103,8 @@ export default function ForgotPasswordVerifyScreen() {
 
   const onSubmit = async (values: ForgotPasswordVerifyValues) => {
     setFormError(null);
+    setCodeError(null);
+    setResendSuccess(null);
     setLoading(true);
     try {
       const response = await verifyPasswordResetCode(identifier, values.code);
@@ -114,21 +118,29 @@ export default function ForgotPasswordVerifyScreen() {
         setFormError(
           "Too many verification attempts. Please wait a bit and try again."
         );
+      } else if (typeof statusCode === "number" && statusCode >= 500) {
+        setFormError(
+          "Teamly is having trouble right now. Please try again in a moment."
+        );
       } else if (data) {
-        const codeErr = Array.isArray(data.code)
+        const apiCodeErr = Array.isArray(data.code)
           ? String(data.code[0])
           : typeof data.code === "string"
             ? data.code
             : null;
-        if (codeErr) {
-          setError("code", { message: codeErr });
+        if (apiCodeErr) {
+          setCodeError(apiCodeErr);
         } else if (typeof data.detail === "string") {
-          setError("code", { message: data.detail });
+          setCodeError(data.detail);
         } else {
           setFormError(
             "Unable to verify your code right now. Please try again."
           );
         }
+      } else if (err?.code === "ECONNABORTED") {
+        setFormError(
+          "Verification timed out. Check your connection and try again."
+        );
       } else {
         setFormError(
           "Unable to reach the server. Check your connection and try again."
@@ -142,6 +154,8 @@ export default function ForgotPasswordVerifyScreen() {
   const handleResend = async () => {
     if (remainingSeconds > 0 || resending || loading) return;
     setFormError(null);
+    setCodeError(null);
+    setResendSuccess(null);
     setResending(true);
     try {
       await requestPasswordReset(identifier);
@@ -149,6 +163,7 @@ export default function ForgotPasswordVerifyScreen() {
       clearErrors("code");
       setNow(Date.now());
       setRequestSubmitted(identifier, 60);
+      setResendSuccess("A new 6-digit verification code has been sent.");
     } catch (err: any) {
       const statusCode = err.response?.status;
       const data = err.response?.data;
@@ -156,8 +171,18 @@ export default function ForgotPasswordVerifyScreen() {
         setFormError(
           "Too many reset attempts. Please wait a bit and try again."
         );
+      } else if (typeof statusCode === "number" && statusCode >= 500) {
+        setFormError(
+          "Teamly is having trouble right now. Please try again in a moment."
+        );
       } else if (typeof data?.detail === "string") {
         setFormError(data.detail);
+      } else if (!err.response) {
+        setFormError(
+          err?.code === "ECONNABORTED"
+            ? "Request timed out. Check your connection and try again."
+            : "Unable to reach the server. Check your connection and try again."
+        );
       } else {
         setFormError(
           "Unable to resend the code right now. Please try again."
@@ -198,13 +223,20 @@ export default function ForgotPasswordVerifyScreen() {
                 Verify Code
               </Text>
               <Text className="text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-                Enter the 6-digit code sent to{" "}
+                {identifier.includes("@")
+                  ? "Enter the 6-digit code sent to "
+                  : "Enter the 6-digit code sent to the email for "}
                 <Text className="font-semibold text-slate-900 dark:text-slate-100">
                   {identifier}
                 </Text>
                 .
               </Text>
             </View>
+
+            <AuthSuccessBanner
+              message={resendSuccess}
+              onDismiss={() => setResendSuccess(null)}
+            />
 
             <AuthErrorBanner message={formError} />
 
@@ -216,9 +248,12 @@ export default function ForgotPasswordVerifyScreen() {
                   value={value}
                   onChange={(nextCode) => {
                     onChange(nextCode);
+                    clearErrors("code");
+                    if (codeError) setCodeError(null);
                     if (formError) setFormError(null);
+                    if (resendSuccess) setResendSuccess(null);
                   }}
-                  error={errors.code?.message}
+                  error={codeError ?? errors.code?.message}
                   editable={!loading && !resending}
                   onSubmitEditing={() => {
                     void handleSubmit(onSubmit)();

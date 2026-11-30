@@ -261,11 +261,13 @@ export function OtpCodeInput({
           textContentType="oneTimeCode"
           autoComplete="one-time-code"
           caretHidden
+          selectionColor="transparent"
           editable={editable}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           onSubmitEditing={onSubmitEditing}
-          className="absolute inset-0 opacity-0"
+          style={{ opacity: 0.01 }}
+          className="absolute inset-0 z-10"
         />
       </View>
 

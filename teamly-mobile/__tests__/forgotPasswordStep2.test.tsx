@@ -31,6 +31,7 @@ jest.mock("lucide-react-native", () => {
     CheckCircle2: IconStub,
     AlertCircle: IconStub,
     RotateCcw: IconStub,
+    X: IconStub,
   };
 });
 

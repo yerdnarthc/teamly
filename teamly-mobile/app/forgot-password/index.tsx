@@ -61,6 +61,10 @@ export default function ForgotPasswordRequestScreen() {
         setFormError(
           "Too many reset attempts. Please wait a bit and try again."
         );
+      } else if (typeof statusCode === "number" && statusCode >= 500) {
+        setFormError(
+          "Teamly is having trouble right now. Please try again in a moment."
+        );
       } else if (data) {
         const identifierErr = Array.isArray(data.identifier)
           ? String(data.identifier[0])
@@ -76,6 +80,8 @@ export default function ForgotPasswordRequestScreen() {
             "Unable to request a reset code right now. Please try again."
           );
         }
+      } else if (err?.code === "ECONNABORTED") {
+        setFormError("Request timed out. Check your connection and try again.");
       } else {
         setFormError(
           "Unable to reach the server. Check your connection and try again."
@@ -180,7 +186,10 @@ export default function ForgotPasswordRequestScreen() {
               Remember your password?{" "}
             </Text>
             <TouchableOpacity
-              onPress={() => router.replace("/login")}
+              onPress={() => {
+                usePasswordResetStore.getState().resetFlow();
+                router.replace("/login");
+              }}
               accessibilityRole="button"
               className="min-h-[48px] justify-center px-2"
             >

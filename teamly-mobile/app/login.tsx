@@ -172,6 +172,9 @@ export default function LoginScreen() {
             <View className="items-end -mt-2 mb-2">
               <TouchableOpacity
                 onPress={() => {
+                  setPassword("");
+                  setFormError(null);
+                  setFieldErrors({});
                   usePasswordResetStore.getState().resetFlow();
                   router.push("/forgot-password");
                 }}

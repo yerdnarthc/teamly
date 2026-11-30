@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
+  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -88,6 +89,10 @@ export default function ForgotPasswordResetScreen() {
         setFormError(
           "Too many reset attempts. Please wait a bit and try again."
         );
+      } else if (typeof statusCode === "number" && statusCode >= 500) {
+        setFormError(
+          "Teamly is having trouble right now. Please try again in a moment."
+        );
       } else if (data) {
         const newPasswordErr = Array.isArray(data.new_password)
           ? data.new_password.map(String).join(" ")
@@ -103,6 +108,8 @@ export default function ForgotPasswordResetScreen() {
             "Unable to reset your password right now. Please try again."
           );
         }
+      } else if (err?.code === "ECONNABORTED") {
+        setFormError("Request timed out. Check your connection and try again.");
       } else {
         setFormError(
           "Unable to reach the server. Check your connection and try again."
@@ -231,6 +238,24 @@ export default function ForgotPasswordResetScreen() {
                 </View>
               )}
             </PressableScale>
+          </View>
+
+          <View className="flex-row justify-center items-center pt-6 mt-8">
+            <Text className="text-sm text-slate-600 dark:text-slate-400">
+              Need a fresh code?{" "}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                usePasswordResetStore.getState().resetFlow();
+                router.replace("/forgot-password");
+              }}
+              accessibilityRole="button"
+              className="min-h-[48px] justify-center px-2"
+            >
+              <Text className="text-sm font-bold text-brand-600 dark:text-brand-500">
+                Start over
+              </Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
