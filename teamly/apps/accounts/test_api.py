@@ -10,6 +10,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.token_blacklist.models import (
     BlacklistedToken,
     OutstandingToken,
@@ -158,9 +159,14 @@ class JwtAuthApiTests(TestCase):
                 self.assertEqual(res.status_code, 400)
                 self.assertIn("password", res.data)
 
-    def test_token_obtain_pair_enforces_rate_limit(self):
+    def test_token_obtain_pair_enforces_per_account_throttle_without_blocking_campus_peer(self):
+        peer = User.objects.create_user(
+            username="campus_peer",
+            password="PeerPassword123!",
+            email="peer@school.edu",
+        )
         url = reverse("api_v1_auth:token_obtain_pair")
-        for _ in range(20):
+        for _ in range(10):
             res = self.client.post(
                 url,
                 {"username": self.username, "password": "WrongPassword!"},
@@ -170,35 +176,70 @@ class JwtAuthApiTests(TestCase):
 
         throttled_res = self.client.post(
             url,
-            {"username": self.username, "password": "WrongPassword!"},
+            {"username": f"  {self.username.upper()}  ", "password": "WrongPassword!"},
             format="json",
         )
         self.assertEqual(throttled_res.status_code, 429)
 
-    def test_api_user_registration_enforces_rate_limit(self):
+        # A peer sharing the same campus NAT IP can still sign in
+        peer_res = self.client.post(
+            url,
+            {"username": peer.username, "password": "PeerPassword123!"},
+            format="json",
+        )
+        self.assertEqual(peer_res.status_code, 200)
+        self.assertIn("access", peer_res.data)
+
+    def test_token_obtain_pair_enforces_ip_ceiling(self):
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        self.assertEqual(rates["auth_login_account"], "10/hour")
+        self.assertEqual(rates["auth_login"], "120/hour")
+
+        url = reverse("api_v1_auth:token_obtain_pair")
+        with patch.object(ScopedRateThrottle, "get_rate", return_value="3/hour"):
+            for idx in range(3):
+                res = self.client.post(
+                    url,
+                    {"username": f"unknown_peer_{idx}", "password": "WrongPassword!"},
+                    format="json",
+                )
+                self.assertEqual(res.status_code, 401)
+
+            throttled_res = self.client.post(
+                url,
+                {"username": "unknown_peer_overflow", "password": "WrongPassword!"},
+                format="json",
+            )
+            self.assertEqual(throttled_res.status_code, 429)
+
+    def test_api_user_registration_enforces_ip_ceiling(self):
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        self.assertEqual(rates["auth_register"], "60/hour")
+
         url = reverse("api_v1_auth:register")
-        for idx in range(10):
-            res = self.client.post(
+        with patch.object(ScopedRateThrottle, "get_rate", return_value="3/hour"):
+            for idx in range(3):
+                res = self.client.post(
+                    url,
+                    {
+                        "username": f"rate_student_{idx}",
+                        "email": f"rate{idx}@school.edu",
+                        "password": "StrongPassword987!",
+                    },
+                    format="json",
+                )
+                self.assertEqual(res.status_code, 201)
+
+            throttled_res = self.client.post(
                 url,
                 {
-                    "username": f"rate_student_{idx}",
-                    "email": f"rate{idx}@school.edu",
+                    "username": "rate_student_overflow",
+                    "email": "rate_overflow@school.edu",
                     "password": "StrongPassword987!",
                 },
                 format="json",
             )
-            self.assertEqual(res.status_code, 201)
-
-        throttled_res = self.client.post(
-            url,
-            {
-                "username": "rate_student_overflow",
-                "email": "rate_overflow@school.edu",
-                "password": "StrongPassword987!",
-            },
-            format="json",
-        )
-        self.assertEqual(throttled_res.status_code, 429)
+            self.assertEqual(throttled_res.status_code, 429)
 
     def test_get_account_preferences_default_system(self):
         url = reverse("api_v1_auth:preferences")

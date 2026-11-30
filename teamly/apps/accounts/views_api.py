@@ -1,6 +1,6 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import (
     TokenBlacklistView,
@@ -37,8 +37,23 @@ class ApiAccountPreferenceView(generics.RetrieveUpdateAPIView):
         return pref
 
 
+class LoginAccountRateThrottle(SimpleRateThrottle):
+    """Per-username login throttle so brute-force attempts lock one account without blocking campus NAT peers."""
+
+    scope = "auth_login_account"
+
+    def get_cache_key(self, request, view):
+        username = request.data.get("username", "")
+        if not isinstance(username, str):
+            return None
+        ident = username.strip().lower()
+        if not ident:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
 class ApiTokenObtainPairView(TokenObtainPairView):
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LoginAccountRateThrottle, ScopedRateThrottle]
     throttle_scope = "auth_login"
 
 

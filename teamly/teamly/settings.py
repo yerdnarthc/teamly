@@ -279,9 +279,11 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'NUM_PROXIES': int(os.environ.get("DRF_NUM_PROXIES", "").strip() or "0"),
     'DEFAULT_THROTTLE_RATES': {
-        'auth_login': '20/hour',
-        'auth_register': '10/hour',
+        'auth_login_account': '10/hour',
+        'auth_login': '120/hour',
+        'auth_register': '60/hour',
         'password_reset_request': '5/hour',
         'password_reset_verify': '15/hour',
         'password_reset_confirm': '10/hour',
