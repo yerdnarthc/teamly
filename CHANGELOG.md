@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add forgot password Maestro & Jest E2E suite and fix UX edge cases
+- Add `.planning/` in .gitignore and update CHANGELOG
 - Add Reanimated 4 motion system and UI polish to Account Recovery flow
 - Add Account Recovery glossary terms and ADR-0011
 - Add GitButler rule and skill
@@ -28,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add application ERD by @yerdnarthc
 
 ### Changed
+- Harden Celery TLS, Resend delivery logging, and test isolation
 - Implement Account Recovery Step 3 password reset and session revocation
 - Implement Account Recovery Step 2 verify code and resend flow
 - Implement Account Recovery Step 1 request code API and mobile screen
@@ -78,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial commit: Teamly Django auth foundation by @yerdnarthc
 
 ### Fixed
+- Preserve auth 401 errors and map Sign In status messages
 - Prevent Step 2 guard from hijacking Step 3 redirect to Sign In
 - Harden app variant config, preview OTA trigger, and dev scripts
 - Install react-native-worklets directly for expo-doctor
