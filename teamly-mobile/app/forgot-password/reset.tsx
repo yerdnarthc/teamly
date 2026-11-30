@@ -30,6 +30,9 @@ import { usePasswordResetStore } from "@/stores/passwordResetStore";
 export default function ForgotPasswordResetScreen() {
   const router = useRouter();
   const resetToken = usePasswordResetStore((state) => state.resetToken);
+  const resetSuccessMessage = usePasswordResetStore(
+    (state) => state.resetSuccessMessage
+  );
   const completeResetFlow = usePasswordResetStore(
     (state) => state.completeResetFlow
   );
@@ -53,10 +56,10 @@ export default function ForgotPasswordResetScreen() {
   });
 
   useEffect(() => {
-    if (!resetToken && !completedRef.current) {
+    if (!resetToken && !resetSuccessMessage && !completedRef.current) {
       router.replace("/forgot-password");
     }
-  }, [resetToken, router]);
+  }, [resetToken, resetSuccessMessage, router]);
 
   if (!resetToken) {
     return null;
@@ -72,10 +75,11 @@ export default function ForgotPasswordResetScreen() {
       );
       completedRef.current = true;
       completeResetFlow(response.detail);
-      if (typeof router.dismissAll === "function") {
-        router.dismissAll();
+      if (typeof router.dismissTo === "function") {
+        router.dismissTo("/login");
+      } else {
+        router.replace("/login");
       }
-      router.replace("/login");
     } catch (err: any) {
       const statusCode = err.response?.status;
       const data = err.response?.data;

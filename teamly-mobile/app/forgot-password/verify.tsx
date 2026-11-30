@@ -40,6 +40,9 @@ function computeRemainingSeconds(
 export default function ForgotPasswordVerifyScreen() {
   const router = useRouter();
   const identifier = usePasswordResetStore((state) => state.identifier);
+  const resetSuccessMessage = usePasswordResetStore(
+    (state) => state.resetSuccessMessage
+  );
   const resendAvailableAt = usePasswordResetStore(
     (state) => state.resendAvailableAt
   );
@@ -72,10 +75,10 @@ export default function ForgotPasswordVerifyScreen() {
   });
 
   useEffect(() => {
-    if (!identifier) {
+    if (!identifier && !resetSuccessMessage) {
       router.replace("/forgot-password");
     }
-  }, [identifier, router]);
+  }, [identifier, resetSuccessMessage, router]);
 
   useEffect(() => {
     if (!resendAvailableAt) return;

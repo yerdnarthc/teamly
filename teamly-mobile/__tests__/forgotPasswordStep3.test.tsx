@@ -7,6 +7,7 @@ import {
   act,
 } from "@testing-library/react-native";
 import ForgotPasswordResetScreen from "../app/forgot-password/reset";
+import ForgotPasswordVerifyScreen from "../app/forgot-password/verify";
 import LoginScreen from "../app/login";
 import { apiClient } from "../src/services/apiClient";
 import { useAuthStore } from "../src/stores/authStore";
@@ -14,13 +15,13 @@ import { usePasswordResetStore } from "../src/stores/passwordResetStore";
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
-const mockDismissAll = jest.fn();
+const mockDismissTo = jest.fn();
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
     push: mockPush,
     replace: mockReplace,
-    dismissAll: mockDismissAll,
+    dismissTo: mockDismissTo,
   }),
 }));
 
@@ -38,6 +39,7 @@ jest.mock("lucide-react-native", () => {
     AlertCircle: IconStub,
     Eye: IconStub,
     EyeOff: IconStub,
+    RotateCcw: IconStub,
     X: IconStub,
   };
 });
@@ -174,8 +176,7 @@ describe("Account Recovery Step 3 & Sign In success banner", () => {
     });
 
     await waitFor(() => {
-      expect(mockDismissAll).toHaveBeenCalled();
-      expect(mockReplace).toHaveBeenCalledWith("/login");
+      expect(mockDismissTo).toHaveBeenCalledWith("/login");
     });
 
     expect(mockReplace).not.toHaveBeenCalledWith("/forgot-password");
@@ -295,5 +296,39 @@ describe("Account Recovery Step 3 & Sign In success banner", () => {
       expect(mockLogin).toHaveBeenCalled();
     });
     expect(usePasswordResetStore.getState().resetSuccessMessage).toBeNull();
+  });
+
+  it("does not redirect to /forgot-password from mounted Step 2 when Step 3 completes", async () => {
+    mockedPost.mockResolvedValueOnce({
+      data: {
+        detail:
+          "Your password has been reset. Please sign in with your new password.",
+      },
+    });
+
+    await render(
+      <>
+        <ForgotPasswordVerifyScreen />
+        <ForgotPasswordResetScreen />
+      </>
+    );
+
+    await fireEvent.changeText(
+      screen.getByLabelText("New Password"),
+      "StrongerPass2026!"
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirm Password"),
+      "StrongerPass2026!"
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Update Password" })
+    );
+
+    await waitFor(() => {
+      expect(mockDismissTo).toHaveBeenCalledWith("/login");
+    });
+
+    expect(mockReplace).not.toHaveBeenCalledWith("/forgot-password");
   });
 });
