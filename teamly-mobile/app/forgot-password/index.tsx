@@ -15,6 +15,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail, ArrowRight } from "lucide-react-native";
 import { AuthField, AuthErrorBanner } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
+import { PressableScale } from "@/components/PressableScale";
 import { TeamlyLogo } from "@/components/TeamlyLogo";
 import {
   forgotPasswordRequestSchema,
@@ -150,12 +151,11 @@ export default function ForgotPasswordRequestScreen() {
               )}
             />
 
-            <TouchableOpacity
+            <PressableScale
               onPress={() => {
                 void handleSubmit(onSubmit)();
               }}
               disabled={loading}
-              accessibilityRole="button"
               className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
                 loading ? "opacity-70" : ""
               }`}
@@ -172,7 +172,7 @@ export default function ForgotPasswordRequestScreen() {
                   <ArrowRight size={18} color="#ffffff" />
                 </View>
               )}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
 
           <View className="flex-row justify-center items-center pt-6 mt-8">

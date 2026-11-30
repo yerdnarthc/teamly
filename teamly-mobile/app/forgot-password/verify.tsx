@@ -17,6 +17,7 @@ import { useColorScheme } from "nativewind";
 import { AuthErrorBanner } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
 import { OtpCodeInput } from "@/components/OtpCodeInput";
+import { PressableScale } from "@/components/PressableScale";
 import { TeamlyLogo } from "@/components/TeamlyLogo";
 import {
   forgotPasswordVerifySchema,
@@ -226,12 +227,11 @@ export default function ForgotPasswordVerifyScreen() {
               )}
             />
 
-            <TouchableOpacity
+            <PressableScale
               onPress={() => {
                 void handleSubmit(onSubmit)();
               }}
               disabled={loading || resending}
-              accessibilityRole="button"
               accessibilityLabel="Verify Code"
               className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
                 loading || resending ? "opacity-70" : ""
@@ -249,14 +249,13 @@ export default function ForgotPasswordVerifyScreen() {
                   <ArrowRight size={18} color="#ffffff" />
                 </View>
               )}
-            </TouchableOpacity>
+            </PressableScale>
 
-            <TouchableOpacity
+            <PressableScale
               onPress={() => {
                 void handleResend();
               }}
               disabled={remainingSeconds > 0 || resending || loading}
-              accessibilityRole="button"
               className={`w-full min-h-[48px] bg-slate-200 dark:bg-slate-800 py-3.5 px-5 rounded-xl items-center flex-row justify-center mt-3 ${
                 remainingSeconds > 0 || resending || loading ? "opacity-60" : ""
               }`}
@@ -280,7 +279,7 @@ export default function ForgotPasswordVerifyScreen() {
                   </Text>
                 </>
               )}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
 
           <View className="flex-row justify-center items-center pt-6 mt-8">

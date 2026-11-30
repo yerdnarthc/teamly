@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -19,6 +18,7 @@ import {
   type AuthFieldRef,
 } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
+import { PressableScale } from "@/components/PressableScale";
 import { TeamlyLogo } from "@/components/TeamlyLogo";
 import {
   forgotPasswordResetSchema,
@@ -208,12 +208,11 @@ export default function ForgotPasswordResetScreen() {
               )}
             />
 
-            <TouchableOpacity
+            <PressableScale
               onPress={() => {
                 void handleSubmit(onSubmit)();
               }}
               disabled={loading}
-              accessibilityRole="button"
               accessibilityLabel="Update Password"
               className={`w-full min-h-[48px] bg-brand-600 py-4 px-6 rounded-xl items-center flex-row justify-center mt-2 ${
                 loading ? "opacity-70" : ""
@@ -231,7 +230,7 @@ export default function ForgotPasswordResetScreen() {
                   <ArrowRight size={18} color="#ffffff" />
                 </View>
               )}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
