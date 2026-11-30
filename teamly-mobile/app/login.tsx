@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { User, Lock, ArrowRight } from "lucide-react-native";
 import { useAuthStore } from "../src/stores/authStore";
 import { usePasswordResetStore } from "../src/stores/passwordResetStore";
+import { resolveLoginError } from "@/utils/auth-errors";
 import {
   AuthField,
   AuthErrorBanner,
@@ -76,17 +77,13 @@ export default function LoginScreen() {
     try {
       await login(cleanUsername, password);
       router.replace("/(tabs)");
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
-      if (detail) {
-        setFormError(detail);
-      } else if (err.response) {
-        setFormError("Invalid username or password. Please try again.");
-      } else {
-        setFormError(
-          "Unable to reach the server. Check your connection and try again."
-        );
+    } catch (err: unknown) {
+      const { formError: nextFormError, fieldErrors: nextFieldErrors } =
+        resolveLoginError(err);
+      if (Object.keys(nextFieldErrors).length > 0) {
+        setFieldErrors(nextFieldErrors);
       }
+      setFormError(nextFormError);
     } finally {
       setLoading(false);
     }
