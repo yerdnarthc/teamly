@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
 import { useAssignmentFilterStore } from "../../src/stores/assignmentFilterStore";
+import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
 import { useThemeStore } from "../../src/stores/themeStore";
 import { STATUS_LABELS, PRIORITY_LABELS } from "../../src/constants/assignmentLabels";
 
@@ -125,6 +126,14 @@ export default function AssignmentsFeedScreen() {
       return res.data;
     },
   });
+
+  useEffect(() => {
+    if (!isLoading) {
+      const overlay = useLoadingOverlayStore.getState();
+      overlay.markReady("sign-in");
+      overlay.markReady("launch");
+    }
+  }, [isLoading]);
 
   // Sync Mutation: Calls POST /api/v1/sync/teams/
   const syncMutation = useMutation({
@@ -443,7 +452,7 @@ export default function AssignmentsFeedScreen() {
             No assignments yet
           </Text>
           <Text className="text-sm text-slate-500 dark:text-slate-400 text-center mt-1">
-            Tap "Sync from Teams" above to retrieve your enrolled coursework.
+            Tap &ldquo;Sync from Teams&rdquo; above to retrieve your enrolled coursework.
           </Text>
         </View>
       )}

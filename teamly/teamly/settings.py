@@ -13,27 +13,62 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 
 import os
+import ssl
+import sys
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Secrets (DATABASE_URL) live in teamly/.env — never hard-code them here.
+# Secrets (DATABASE_URL, SECRET_KEY) live in teamly/.env — never hard-code them here.
 load_dotenv(BASE_DIR / ".env")
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+def parse_bool_env(raw_value: str) -> bool:
+    return (raw_value or "").strip().lower() in {"1", "true", "yes"}
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-b&acvms*=n)^2*$daz)7ks8@*ot&nh6)&%ebo4b+)m3p7rq+df'
+
+def build_secret_key(*, raw_secret_key: str, debug: bool, testing: bool) -> str:
+    cleaned = (raw_secret_key or "").strip()
+    if cleaned:
+        return cleaned
+    if debug or testing:
+        return "django-insecure-dev-only-not-for-production"
+    raise ImproperlyConfigured(
+        "SECRET_KEY environment variable is required when DEBUG is False."
+    )
+
+
+def build_allowed_hosts(*, raw_hosts: str, debug: bool, testing: bool) -> list[str]:
+    hosts = [h.strip() for h in (raw_hosts or "").split(",") if h.strip()]
+    if hosts:
+        return hosts
+    if debug or testing:
+        return ["localhost", "127.0.0.1", "10.0.2.2", "testserver"]
+    return []
+
+
+TESTING = "test" in sys.argv
+TEST_USE_POSTGRES = parse_bool_env(os.environ.get("TEST_USE_POSTGRES", ""))
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = parse_bool_env(os.environ.get("DEBUG", ""))
 
-ALLOWED_HOSTS = ['*']
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = build_secret_key(
+    raw_secret_key=os.environ.get("SECRET_KEY", ""),
+    debug=DEBUG,
+    testing=TESTING,
+)
+
+ALLOWED_HOSTS = build_allowed_hosts(
+    raw_hosts=os.environ.get("ALLOWED_HOSTS", ""),
+    debug=DEBUG,
+    testing=TESTING,
+)
 
 
 # Application definition
@@ -46,6 +81,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     # Third-party applications
+    'anymail',
     'rest_framework',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
@@ -103,21 +139,37 @@ WSGI_APPLICATION = 'teamly.wsgi.application'
 # falls back to local SQLite so the project still runs before Supabase is
 # configured.
 
-if os.environ.get("DATABASE_URL"):
-    DATABASES = {
-        'default': dj_database_url.parse(
-            os.environ["DATABASE_URL"],
-            conn_max_age=600,
-            ssl_require=True,
-        )
-    }
-else:
-    DATABASES = {
-        'default': {
+def build_database_config(
+    *,
+    database_url: str,
+    testing: bool,
+    test_use_postgres: bool,
+    base_dir: Path,
+) -> dict:
+    """Select SQLite for fast local tests unless TEST_USE_POSTGRES is enabled."""
+    cleaned_url = (database_url or "").strip()
+    if not cleaned_url or (testing and not test_use_postgres):
+        return {
             'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
+            'NAME': base_dir / 'db.sqlite3',
         }
-    }
+
+    is_postgres = cleaned_url.startswith(("postgres://", "postgresql://", "postgis://"))
+    return dj_database_url.parse(
+        cleaned_url,
+        conn_max_age=600,
+        ssl_require=is_postgres,
+    )
+
+
+DATABASES = {
+    'default': build_database_config(
+        database_url=os.environ.get("DATABASE_URL", ""),
+        testing=TESTING,
+        test_use_postgres=TEST_USE_POSTGRES,
+        base_dir=BASE_DIR,
+    )
+}
 
 
 # Password validation
@@ -167,10 +219,54 @@ LOGIN_REDIRECT_URL = 'home:home'
 LOGOUT_REDIRECT_URL = 'login:login'
 
 
-# Email
+# Email (Resend via django-anymail when RESEND_API_KEY is set; console fallback in dev/tests)
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+DEFAULT_FROM_EMAIL = (
+    os.environ.get("DEFAULT_FROM_EMAIL", "").strip()
+    or "Teamly <noreply@teamly.local>"
+)
+ANYMAIL = {
+    "RESEND_API_KEY": RESEND_API_KEY,
+}
+if RESEND_API_KEY:
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI/tests)
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
+CELERY_TASK_ALWAYS_EAGER = TESTING or not bool(CELERY_BROKER_URL)
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+if (
+    CELERY_BROKER_URL.startswith("rediss://")
+    and "ssl_cert_reqs" not in CELERY_BROKER_URL
+):
+    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+
+
+def build_cache_config(*, broker_url: str, testing: bool) -> dict:
+    """Share rate-limit and app cache counters via Redis when configured."""
+    cleaned_url = (broker_url or "").strip()
+    if testing or not cleaned_url:
+        return {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+
+    config: dict = {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": cleaned_url,
+    }
+    if cleaned_url.startswith("rediss://") and "ssl_cert_reqs" not in cleaned_url:
+        config["OPTIONS"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+    return config
+
+
+CACHES = {
+    "default": build_cache_config(
+        broker_url=CELERY_BROKER_URL,
+        testing=TESTING,
+    )
+}
 
 # Django REST Framework & SimpleJWT Configuration
 from datetime import timedelta
@@ -183,6 +279,15 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'NUM_PROXIES': int(os.environ.get("DRF_NUM_PROXIES", "").strip() or "0"),
+    'DEFAULT_THROTTLE_RATES': {
+        'auth_login_account': '10/hour',
+        'auth_login': '120/hour',
+        'auth_register': '60/hour',
+        'password_reset_request': '5/hour',
+        'password_reset_verify': '15/hour',
+        'password_reset_confirm': '10/hour',
+    },
 }
 
 SIMPLE_JWT = {
@@ -193,3 +298,5 @@ SIMPLE_JWT = {
     'UPDATE_LAST_LOGIN': True,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
+
+TEST_RUNNER = "teamly.test_runner.PostgresPoolerSafeTestRunner"

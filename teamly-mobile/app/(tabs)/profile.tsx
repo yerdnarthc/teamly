@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   Appearance,
   View,
@@ -32,6 +32,7 @@ import {
 import { apiClient } from "../../src/services/apiClient";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
+import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
 import { useThemeStore, ThemeMode } from "../../src/stores/themeStore";
 
 interface ProfileData {
@@ -70,10 +71,10 @@ export default function ProfileScreen() {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark" || theme === "DARK";
 
-  // Local form state for academic profile
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [bio, setBio] = useState("");
+  // Draft overrides for academic profile; fall back to fetched server values when untouched
+  const [draftFirstName, setDraftFirstName] = useState<string | null>(null);
+  const [draftLastName, setDraftLastName] = useState<string | null>(null);
+  const [draftBio, setDraftBio] = useState<string | null>(null);
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
 
   // 1. Fetch Academic Profile & Connected Account Details
@@ -85,14 +86,9 @@ export default function ProfileScreen() {
     },
   });
 
-  // Populate local form fields when profile is fetched
-  useEffect(() => {
-    if (profile) {
-      setFirstName(profile.first_name || "");
-      setLastName(profile.last_name || "");
-      setBio(profile.bio || "");
-    }
-  }, [profile]);
+  const firstName = draftFirstName ?? profile?.first_name ?? "";
+  const lastName = draftLastName ?? profile?.last_name ?? "";
+  const bio = draftBio ?? profile?.bio ?? "";
 
   // Mutation to update academic profile
   const profileMutation = useMutation({
@@ -102,6 +98,9 @@ export default function ProfileScreen() {
     },
     onSuccess: (data: ProfileData) => {
       queryClient.setQueryData(["user-profile"], data);
+      setDraftFirstName(null);
+      setDraftLastName(null);
+      setDraftBio(null);
       setProfileSuccessMsg("Academic profile saved successfully!");
       setTimeout(() => setProfileSuccessMsg(null), 4000);
     },
@@ -155,11 +154,12 @@ export default function ProfileScreen() {
           text: "Log Out",
           style: "destructive",
           onPress: async () => {
+            useLoadingOverlayStore.getState().show("sign-out");
             try {
               await logout();
             } finally {
-              queryClient.clear();
               router.replace("/login");
+              useLoadingOverlayStore.getState().markReady("sign-out");
             }
           },
         },
@@ -207,7 +207,7 @@ export default function ProfileScreen() {
           </Text>
           {profile?.bio ? (
             <Text className="text-xs text-slate-600 dark:text-slate-400 text-center mt-2 px-4 leading-4">
-              "{profile.bio}"
+              &ldquo;{profile.bio}&rdquo;
             </Text>
           ) : null}
         </View>
@@ -241,7 +241,7 @@ export default function ProfileScreen() {
               </Text>
               <TextInput
                 value={firstName}
-                onChangeText={setFirstName}
+                onChangeText={setDraftFirstName}
                 placeholder="First Name"
                 placeholderTextColor="#94a3b8"
                 className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-none px-3 py-2.5 text-sm text-slate-900 dark:text-white"
@@ -253,7 +253,7 @@ export default function ProfileScreen() {
               </Text>
               <TextInput
                 value={lastName}
-                onChangeText={setLastName}
+                onChangeText={setDraftLastName}
                 placeholder="Last Name"
                 placeholderTextColor="#94a3b8"
                 className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-none px-3 py-2.5 text-sm text-slate-900 dark:text-white"
@@ -268,7 +268,7 @@ export default function ProfileScreen() {
             </Text>
             <TextInput
               value={bio}
-              onChangeText={setBio}
+              onChangeText={setDraftBio}
               placeholder="e.g. BS Computer Science · Class of 2026"
               placeholderTextColor="#94a3b8"
               multiline

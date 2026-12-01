@@ -1,119 +1,116 @@
 # Teamly — Your Timely Academic Assignment Assistant
 
-Django web foundation for Teamly, an academic assignment manager that will
-eventually pull assignments from Microsoft Teams (Graph API), summarize them
-with AI, and present them in a React Native app. Right now this repo is only
-the **Django web foundation**: auth + three screens.
+Teamly is an academic assignment management platform that centralizes coursework from Microsoft Teams Education and manual entries into a single student-controlled workspace, with AI-assisted instruction summaries, adoptable study subtasks, and customizable deadline reminders.
 
-## Demo flow
+## Architecture (Coexisting Hybrid)
+
+- **Mobile Client (`teamly-mobile/`)**: Expo React Native Android app built with Expo Router, TypeScript, NativeWind v4, TanStack Query, Zustand, and FlashList, authenticating via SimpleJWT (`expo-secure-store`).
+- **Backend API & SSR Showcase (`teamly/`)**: Django 6 + Django REST Framework serving versioned REST endpoints under `/api/v1/` alongside coexisting Django template views (`/home/`, `/assignments/`, `/accounts/`, `/admin/`) over shared domain services (`teamly/apps/*`).
+- **Async Workers & Email**: Celery + Redis (`CELERY_BROKER_URL`, eager in-process fallback locally/CI) and `django-anymail[resend]` (`RESEND_API_KEY`, console email fallback locally/CI).
+- **Database**: Supabase PostgreSQL via `DATABASE_URL` in `teamly/.env`, with local SQLite fallback (`teamly/db.sqlite3`).
+
+## Repository Layout
 
 ```text
-Login → Register → Login → Home (+ Profile, Settings)
+teamly/                   # Repo root
+  teamly/                 # Django + DRF backend (run manage.py from here)
+    apps/                 # Vertical domain slices (accounts, academic, assignments, ai_assistant, notifications, profile, sync)
+    teamly/               # settings.py, urls.py, celery.py, wsgi.py
+    templates/            # Shared base.html + SSR feature templates
+    static/               # Feature-scoped static assets
+    .env.example          # Backend env template (copy to teamly/.env)
+  teamly-mobile/          # Expo React Native client
+    app/                  # Expo Router screens and layouts
+    src/                  # Components, constants, hooks, schemas, services, stores (@/*)
+    __tests__/            # Jest + RNTL test suites
+    .maestro/             # Maestro Android E2E flows
+    .env.example          # Mobile env template (copy to teamly-mobile/.env)
+  docs/                   # PROJECT_CONTEXT.md, TECH_STACK.md, adr/, agents/, diagrams/
+  DESIGN.md               # Authoritative Soft Minimalist visual design tokens & rules
+  PRODUCT.md              # Product positioning, capabilities, and constraints
+  GLOSSARY.md             # Canonical domain vocabulary
+  CHANGELOG.md            # Generated release changelog (cliff.toml)
 ```
 
-Register creates the account and redirects to **Login** (no auto-login, so the
-full sequence is demoable). `Home`, `Profile`, and `Settings` require login —
-anonymous visits redirect to `/login/?next=...`.
+## Setup & Run
 
-## Prerequisites
+### Backend (`teamly/`)
 
-- Python 3.14
-- The `.venv/` at the repo root (Django 6.1.1 installed there)
-
-## Setup & run
+Prerequisites: Python 3.13+, root `.venv/`.
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-cd teamly              # manage.py lives one level down — this step matters
+cd teamly
 pip install -r requirements.txt
-Copy-Item .env.example .env   # then paste your Supabase DATABASE_URL into .env (optional for local dev)
+Copy-Item .env.example .env   # Configure DATABASE_URL, RESEND_API_KEY, CELERY_BROKER_URL (optional for local dev)
+python manage.py check
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 0.0.0.0:8000
 ```
 
-Without `DATABASE_URL` in `.env`, Django falls back to local SQLite
-(`db.sqlite3`). With it, Django uses Supabase PostgreSQL — see
-“Supabase hookup” below.
+Optional separate terminal on Windows when `CELERY_BROKER_URL` is configured:
 
-| Check | Command (from `teamly/`) |
-|---|---|
-| Sanity check | `python manage.py check` |
-| Tests | `python manage.py test` |
-| Shell | `python manage.py shell` |
-
-## Routes
-
-| URL | View | Notes |
-|---|---|---|
-| `/` | redirect → `home:home` | |
-| `/home/` | `apps.home.views.home_view` | `@login_required`, renders `HOME SCREEN` |
-| `/register/` | `apps.register.views.register_view` | `UserCreationForm`, redirects to login |
-| `/login/` | `apps.login.views.login_view` | `AuthenticationForm`, validates `next` URLs |
-| `/login/logout/` | `apps.login.views.logout_view` | POST-only, then confirm page |
-| `/profile/` | `apps.profile.views.profile_view` | `@login_required`, `Profile` form (full name, bio) |
-| `/settings/` | `apps.user_settings.views.settings_view` | `@login_required`, `UserSettings` form (dark mode, email notifications) |
-| `/admin/` | Django admin | `Profile` + `UserSettings` registered |
-
-## Project structure (vertical slicing)
-
-One Django app per business capability under `apps/`; each feature owns its
-`templates/<feature>/` HTML and `static/{css,js,images}/<feature>/` assets.
-Shared layout only: `templates/base.html` (tokens from `docs/DESIGN.md`).
-
-```text
-teamly/                  # repo root: .venv/, docs/, AGENTS.md, README.md
-  teamly/                # Django project (run manage.py from here)
-    manage.py
-    requirements.txt     # Django + psycopg + dj-database-url + python-dotenv
-    .env.example         # copy to .env, paste Supabase DATABASE_URL (git-ignored)
-    teamly/              # settings.py, urls.py, wsgi.py (project config)
-    apps/
-      login/             # login + logout views/urls/tests
-      register/          # registration view/urls/tests
-      home/              # authenticated landing view/urls/tests
-      profile/           # Profile model/form/view/urls/tests
-      user_settings/     # UserSettings model/form/view/urls/tests
-    templates/
-      base.html          # shared layout (only shared template)
-      login/ register/ home/ profile/ user_settings/
-    static/
-      css/<feature>/ js/<feature>/ images/<feature>/
-    db.sqlite3           # local dev DB fallback (git-ignored)
-  docs/
-    PROJECT_CONTEXT.md   # full product spec & roadmap
-    DESIGN.md            # palette, typography, component rules
+```powershell
+.\.venv\Scripts\Activate.ps1
+cd teamly
+celery -A teamly worker --pool=solo -l info
 ```
 
-## Supabase hookup (you do this in the Supabase dashboard)
+Run backend tests (from `teamly/`, defaults to fast local SQLite even when `DATABASE_URL` is set; set `TEST_USE_POSTGRES=1` to run against PostgreSQL):
 
-Code is ready — Django reads `DATABASE_URL` from `teamly/.env` and uses
-Supabase PostgreSQL when present. What remains is yours:
+```powershell
+python manage.py test
+```
 
-1. Create/open account at supabase.com → Dashboard → **New project**
-   (name it, set a strong database password, wait for provisioning).
-2. Project dashboard → **Connect** → copy the **Session Pooler**
-   PostgreSQL connection string (use it verbatim — host/user/port vary by
-   mode; Session Pooler suits IPv4-only classroom networks).
-3. `Copy-Item .env.example .env`, paste the string as `DATABASE_URL=...`
-   (URL-encode special chars in the password). Never commit `.env`.
-4. From `teamly/`: `python manage.py check`, then
-   `python manage.py migrate` (creates tables **in Supabase**),
-   `python manage.py createsuperuser`, `python manage.py runserver`.
-5. Verify: Supabase Dashboard → **Table Editor** → `auth_user`,
-   `profile_profile`, `user_settings_usersettings` show your data.
+### Mobile (`teamly-mobile/`)
 
-Styling is a single token block in `templates/base.html` taken from `docs/DESIGN.md` — monochrome +
-one blue accent, sharp corners, borders over shadows, light/dark via
-`prefers-color-scheme`. No CSS framework.
+Prerequisites: Node.js 22+, Android emulator or dev client.
 
-## What's deliberately not here yet
+```powershell
+cd teamly-mobile
+npm install
+Copy-Item .env.example .env   # Set EXPO_PUBLIC_API_URL (default: http://10.0.2.2:8000/api/v1)
+npx expo start --dev-client
+```
 
-Microsoft Graph / Teams sync, AI summarization, notifications, and React
-Native are Stage 2 per `docs/PROJECT_CONTEXT.md`. The data model is kept
-clean so those can be added without a rewrite.
+Run mobile quality checks & tests (from `teamly-mobile/`):
 
-## Dev notes
+```powershell
+npm run lint
+npm run typecheck
+npm test
+npx expo-doctor
+```
 
-- `SECRET_KEY` is hardcoded with `DEBUG=True` — local dev only, move to `.env` before any deploy.
-- Email uses the console backend (`EMAIL_BACKEND` in settings).
-- See `AGENTS.md` for agent working conventions (nested layout, skills, gotchas).
+## Environment & Supabase Setup
+
+All backend and mobile configuration templates live in `.env.example` files (never commit `.env`):
+
+- **`teamly/.env.example`**:
+  - `DATABASE_URL`: Supabase Session Pooler PostgreSQL connection string (`postgresql://...`; omit for local SQLite fallback).
+  - `RESEND_API_KEY` & `DEFAULT_FROM_EMAIL`: Resend transactional email delivery for Account Recovery OTPs (falls back to console backend when unset).
+  - `CELERY_BROKER_URL`: Redis / Upstash TLS URL for background task execution (falls back to eager in-process execution when unset).
+- **`teamly-mobile/.env.example`**:
+  - `EXPO_PUBLIC_API_URL`: Django `/api/v1` base URL (`http://10.0.2.2:8000/api/v1` for Android emulator, LAN IP for physical devices).
+
+After setting `DATABASE_URL` in `teamly/.env`, run `python manage.py check` and `python manage.py migrate` from `teamly/` to provision tables in Supabase PostgreSQL.
+
+## API & Web Surfaces
+
+- **REST API (`/api/v1/`)**:
+  - `/api/v1/auth/` — SimpleJWT token obtain/refresh/blacklist, registration, account preferences (`ThemeMode`), and 3-step OTP **Account Recovery**.
+  - `/api/v1/profile/` — Student academic profile and connected Microsoft account status.
+  - `/api/v1/assignments/` — Assignment CRUD, filtering/sorting, workload metrics, subtask toggling, and AI subtask adoption.
+  - `/api/v1/academic/` — Enrolled **Subjects** and **Academic Terms**.
+  - `/api/v1/assistant/` — AI study workspace, analysis triggers, and feedback ratings.
+  - `/api/v1/sync/` — Microsoft Teams synchronization trigger and sync diagnostics/event stream.
+  - `/api/v1/notifications/` — **Notification Preferences**, scheduled **Deadline Reminders**, and delivery logs.
+- **SSR Web Views**: `/home/`, `/assignments/`, `/academic/`, `/assistant/`, `/sync/`, `/notifications/`, `/profile/`, `/accounts/`, `/login/`, `/register/`, `/settings/`, and `/admin/`.
+
+## Design & Documentation Pointers
+
+- **Design System**: [DESIGN.md](DESIGN.md) (Teamly — Soft Minimalist; `docs/DESIGN.md` redirects here)
+- **Product Rules**: [PRODUCT.md](PRODUCT.md) & [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md)
+- **Tech Stack & ADRs**: [docs/TECH_STACK.md](docs/TECH_STACK.md) & `docs/adr/`
+- **Domain Glossary**: [GLOSSARY.md](GLOSSARY.md)
+- **Agent Conventions**: [AGENTS.md](AGENTS.md) & [teamly-mobile/AGENTS.md](teamly-mobile/AGENTS.md)

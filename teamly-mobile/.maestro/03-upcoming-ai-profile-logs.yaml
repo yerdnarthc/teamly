@@ -1,4 +1,4 @@
-appId: host.exp.exponent
+appId: com.yerdnarthc.teamly.dev
 ---
 # Flow 3: Upcoming, AI Study (with rapid feedback spam test), Profile (with rapid notification/theme spam test), & History Logs
 - tapOn: "Upcoming"

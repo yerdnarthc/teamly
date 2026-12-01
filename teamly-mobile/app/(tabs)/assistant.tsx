@@ -263,23 +263,25 @@ export default function AiAssistantWorkspaceScreen() {
     },
   });
 
+  const summaries = workspace?.summaries;
+
   const uniqueSubjects = useMemo(() => {
     const map = new Map<number, SubjectBrief>();
-    workspace?.summaries.forEach((s) => {
+    summaries?.forEach((s) => {
       if (s.assignment.subject) {
         map.set(s.assignment.subject.id, s.assignment.subject);
       }
     });
     return Array.from(map.values());
-  }, [workspace?.summaries]);
+  }, [summaries]);
 
   const filteredSummaries = useMemo(() => {
-    if (!workspace?.summaries) return [];
-    if (selectedSubjectId === null) return workspace.summaries;
-    return workspace.summaries.filter(
+    if (!summaries) return [];
+    if (selectedSubjectId === null) return summaries;
+    return summaries.filter(
       (s) => s.assignment.subject?.id === selectedSubjectId
     );
-  }, [workspace?.summaries, selectedSubjectId]);
+  }, [summaries, selectedSubjectId]);
 
   if (isLoading) {
     return (

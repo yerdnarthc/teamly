@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.academic.models import AcademicTerm, Subject
-from apps.assignments.models import Assignment, Priority, Status, Subtask
+from apps.assignments.models import Assignment, PersonalNote, Priority, Status, Subtask
 from apps.notifications.models import NotificationPreference, Reminder
 from apps.sync.ingestion import SyncReport, ingest_subject_assignments
 from .models import AssignmentEvent, SyncCursor, SyncRun
@@ -221,4 +221,90 @@ class AssignmentIngestionTests(TestCase):
 
         # SyncRun records exist
         self.assertEqual(SyncRun.objects.filter(user=self.user).count(), 2)
+
+    def test_ingest_isolates_shared_teams_id_and_managed_data_across_users(self):
+        classmate = User.objects.create_user(username="classmate_user", password="Pw!")
+        classmate_subject = Subject.objects.create(
+            user=classmate,
+            term=self.term,
+            name="CSIT321 - Applications Dev",
+            teams_group_id="teams-group-321",
+        )
+        due = timezone.now() + datetime.timedelta(days=4)
+        payload_a = [
+            {
+                "id": "teams-shared-201",
+                "displayName": "Shared Lab 1",
+                "instructions": {"content": "User A instructions"},
+                "dueDateTime": due.isoformat(),
+                "webUrl": "https://teams.microsoft.com/shared-201",
+            }
+        ]
+        ingest_subject_assignments(
+            self.user, self.subject, payload_a, delta_token="delta-user-a"
+        )
+        asg_a = Assignment.objects.get(user=self.user, teams_id="teams-shared-201")
+        asg_a.status = self.status_in_progress
+        asg_a.priority = self.priority_urgent
+        asg_a.save()
+        Subtask.objects.create(assignment=asg_a, title="A subtask", is_done=False)
+        PersonalNote.objects.create(assignment=asg_a, body="A private note")
+        user_a_events_before = AssignmentEvent.objects.filter(user=self.user).count()
+        cursor_a = SyncCursor.objects.get(subject=self.subject)
+        cursor_a_last_ok_before = cursor_a.last_ok_at
+
+        # Classmate ingests the identical teams_id into their own subject
+        payload_b = [
+            {
+                "id": "teams-shared-201",
+                "displayName": "Shared Lab 1 (B view)",
+                "instructions": {"content": "User B instructions"},
+                "dueDateTime": due.isoformat(),
+                "webUrl": "https://teams.microsoft.com/shared-201",
+            }
+        ]
+        report_b = ingest_subject_assignments(
+            classmate, classmate_subject, payload_b, delta_token="delta-user-b"
+        )
+        self.assertEqual(report_b.created_count, 1)
+        self.assertEqual(report_b.updated_count, 0)
+
+        asg_b = Assignment.objects.get(user=classmate, teams_id="teams-shared-201")
+        self.assertNotEqual(asg_a.id, asg_b.id)
+        self.assertEqual(asg_b.subject, classmate_subject)
+        self.assertEqual(asg_b.status, self.status_not_started)
+        self.assertEqual(asg_b.priority, self.priority_medium)
+        self.assertEqual(
+            AssignmentEvent.objects.filter(
+                user=classmate, assignment=asg_b, kind="ASSIGNMENT_CREATED"
+            ).count(),
+            1,
+        )
+
+        # User A's subject, cursor, assignment, managed state, and event stream are untouched
+        self.subject.refresh_from_db()
+        cursor_a.refresh_from_db()
+        self.assertEqual(self.subject.teams_group_id, "teams-group-321")
+        self.assertEqual(self.subject.name, "CSIT321 - Applications Dev")
+        self.assertEqual(cursor_a.delta_link_ref, "delta-user-a")
+        self.assertEqual(cursor_a.last_ok_at, cursor_a_last_ok_before)
+        asg_a.refresh_from_db()
+        self.assertEqual(asg_a.user, self.user)
+        self.assertEqual(asg_a.subject, self.subject)
+        self.assertEqual(asg_a.title, "Shared Lab 1")
+        self.assertEqual(asg_a.status, self.status_in_progress)
+        self.assertEqual(asg_a.priority, self.priority_urgent)
+        self.assertEqual(asg_a.subtasks.count(), 1)
+        self.assertEqual(asg_a.notes.count(), 1)
+        self.assertEqual(
+            AssignmentEvent.objects.filter(user=self.user).count(),
+            user_a_events_before,
+        )
+
+        # Repeated sync remains idempotent for both users
+        repeat_a = ingest_subject_assignments(self.user, self.subject, payload_a)
+        repeat_b = ingest_subject_assignments(classmate, classmate_subject, payload_b)
+        self.assertEqual((repeat_a.created_count, repeat_a.updated_count, repeat_a.unchanged_count), (0, 0, 1))
+        self.assertEqual((repeat_b.created_count, repeat_b.updated_count, repeat_b.unchanged_count), (0, 0, 1))
+        self.assertEqual(Assignment.objects.filter(teams_id="teams-shared-201").count(), 2)
 

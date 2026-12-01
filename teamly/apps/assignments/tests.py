@@ -1,6 +1,7 @@
 import datetime
 
 from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -307,6 +308,70 @@ class SQLShowcaseTests(TestCase):
 
         self.assertIn("JOIN", response.context["join_sql"])
         self.assertIn("subtask", response.context["subquery_sql"])
+
+
+class AssignmentTeamsIdIsolationTests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user(username="asg_iso_a", password="Testpass123!")
+        self.user_b = User.objects.create_user(username="asg_iso_b", password="Testpass123!")
+        self.status = Status.objects.create(code="NOT_STARTED", label="Not Started")
+        self.priority = Priority.objects.create(code="MEDIUM", rank=2)
+
+    def test_two_users_can_share_teams_id(self):
+        asg_a = Assignment.objects.create(
+            user=self.user_a,
+            status=self.status,
+            priority=self.priority,
+            title="Shared Teams Asg",
+            source=Assignment.Source.TEAMS,
+            teams_id="shared-teams-asg-1",
+        )
+        asg_b = Assignment.objects.create(
+            user=self.user_b,
+            status=self.status,
+            priority=self.priority,
+            title="Shared Teams Asg",
+            source=Assignment.Source.TEAMS,
+            teams_id="shared-teams-asg-1",
+        )
+        self.assertNotEqual(asg_a.id, asg_b.id)
+        self.assertEqual(Assignment.objects.filter(teams_id="shared-teams-asg-1").count(), 2)
+
+    def test_same_user_cannot_duplicate_non_empty_teams_id(self):
+        Assignment.objects.create(
+            user=self.user_a,
+            status=self.status,
+            priority=self.priority,
+            title="First",
+            source=Assignment.Source.TEAMS,
+            teams_id="dup-teams-asg-1",
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Assignment.objects.create(
+                    user=self.user_a,
+                    status=self.status,
+                    priority=self.priority,
+                    title="Duplicate",
+                    source=Assignment.Source.TEAMS,
+                    teams_id="dup-teams-asg-1",
+                )
+
+    def test_same_user_allows_multiple_null_or_empty_teams_id(self):
+        for title, teams_id in [
+            ("Manual Null 1", None),
+            ("Manual Null 2", None),
+            ("Manual Empty 1", ""),
+            ("Manual Empty 2", ""),
+        ]:
+            Assignment.objects.create(
+                user=self.user_a,
+                status=self.status,
+                priority=self.priority,
+                title=title,
+                teams_id=teams_id,
+            )
+        self.assertEqual(Assignment.objects.filter(user=self.user_a).count(), 4)
 
 
 

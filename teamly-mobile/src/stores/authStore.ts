@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { tokenStorage } from "../services/tokenStorage";
 import { apiClient, registerUnauthorizedHandler } from "../services/apiClient";
+import { queryClient } from "../services/queryClient";
+
+function clearSessionState() {
+  queryClient.clear();
+  useAuthStore.setState({ user: null, isAuthenticated: false });
+}
 
 export interface User {
   id: number;
@@ -54,7 +60,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
     }
     await tokenStorage.clearTokens();
-    set({ user: null, isAuthenticated: false });
+    clearSessionState();
   },
 
   checkAuth: async () => {
@@ -64,5 +70,5 @@ export const useAuthStore = create<AuthState>((set) => ({
 }));
 
 registerUnauthorizedHandler(() => {
-  useAuthStore.setState({ user: null, isAuthenticated: false });
+  clearSessionState();
 });

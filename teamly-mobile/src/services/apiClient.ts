@@ -1,17 +1,24 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError, create, InternalAxiosRequestConfig } from "axios";
 import { tokenStorage } from "./tokenStorage";
 
 // Android emulator uses 10.0.2.2, iOS simulator uses localhost, or LAN IP for physical device
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:8000/api/v1";
 
-export const apiClient = axios.create({
+export const apiClient = create({
   baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
   timeout: 10000,
 });
+
+const PUBLIC_AUTH_PATH_RE =
+  /(?:^|\/)auth\/(?:token\/(?:(?:refresh|blacklist)\/)?(?:$|\?)|register\/(?:$|\?)|password-reset\/)/;
+
+export function isPublicAuthRequest(url?: string): boolean {
+  return Boolean(url && PUBLIC_AUTH_PATH_RE.test(url));
+}
 
 let unauthorizedHandler: (() => void) | null = null;
 
@@ -22,9 +29,11 @@ export function registerUnauthorizedHandler(handler: () => void) {
 // Request interceptor: Attach JWT Bearer Access Token
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
-    const token = await tokenStorage.getAccessToken();
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (!isPublicAuthRequest(config.url)) {
+      const token = await tokenStorage.getAccessToken();
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
     return config;
   },
@@ -33,10 +42,10 @@ apiClient.interceptors.request.use(
 
 // Response interceptor: Transparent token refresh on 401
 let isRefreshing = false;
-let failedQueue: Array<{
+let failedQueue: {
   resolve: (token: string) => void;
   reject: (err: unknown) => void;
-}> = [];
+}[] = [];
 
 const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue.forEach((prom) => {
@@ -56,7 +65,12 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isPublicAuthRequest(originalRequest.url)
+    ) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });

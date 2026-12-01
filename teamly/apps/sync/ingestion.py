@@ -58,7 +58,7 @@ def ingest_subject_assignments(
     Ingests external Microsoft Teams assignment payloads for an academic subject.
     
     Invariants enforced:
-    1. Deduplication via `teams_id`.
+    1. Deduplication via `(user, teams_id)`.
     2. External source data is updated, but student-managed state (status, priority,
        personal notes, subtasks, tags) is strictly preserved.
     3. Deadline changes automatically re-align scheduled notification reminders.
@@ -93,7 +93,7 @@ def ingest_subject_assignments(
             due_at = _parse_due_date(item.get("dueDateTime") or item.get("due_at"))
             teams_url = item.get("webUrl") or item.get("teams_url") or ""
 
-            assignment = Assignment.objects.filter(teams_id=teams_id).first()
+            assignment = Assignment.objects.filter(user=user, teams_id=teams_id).first()
 
             if assignment is None:
                 # 1. New Assignment detected

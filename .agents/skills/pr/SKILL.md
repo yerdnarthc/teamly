@@ -16,10 +16,22 @@ Use this template for writing the PR body:
 
 <diagram, diff-sketch, or tree>
 
+Closes #<n>
+
 ## Evidence
 
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
+
+## Doc Sync
+
+### Updated Docs
+
+- `path/to/doc.md` — <why this doc changed>
+
+### Needs Human Decision
+
+- `path/to/human-owned.md` — <flag and suggested text>
 
 ## Merge Danger
 
@@ -39,6 +51,8 @@ Skip all preambles and keep prose brief. Use the user's domain language from `GL
 ### Summary
 
 Pick the smallest view that makes the key point clear.
+
+Add `Closes #<n>` as the last line of `## Summary` when the PR resolves an issue; use one line per issue and omit it otherwise.
 
 - Show logic or an algorithm as pseudocode:
 
@@ -162,6 +176,14 @@ Concrete evidence that the change works. Show a before and after.
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
+
+### Doc Sync
+
+Mandatory. Paste the block returned by the `doc-sync` skill; see `docs/agents/pr-workflow.md` for the canonical ownership matrix and micro-format.
+
+- With doc changes, list every edited doc under `### Updated Docs`. Each bullet starts with a backticked repo-relative path, then a concise reason.
+- With no doc changes, replace the section body with exactly `No doc updates required: <concrete reason tied to the diff>`. `### Updated Docs` and `No doc updates required:` are mutually exclusive.
+- `### Needs Human Decision` is optional and may accompany either form. Use it for human-owned docs (`GLOSSARY.md`, `DESIGN.md`, `docs/PROJECT_CONTEXT.md`, `docs/adr/*`, `CHANGELOG.md`) and for any claim the branch cannot prove. Never edit those files to avoid a flag.
 
 ### Merge Danger
 
