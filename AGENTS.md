@@ -45,6 +45,11 @@ No backend lint/typecheck configured yet; mobile E2E lives in `teamly-mobile/.ma
 - If a rule or doc contradicts live code or tests, repair the doc on sight rather than coding around it.
 - Do not create shadow agent memory caches (e.g., `.serena/memories/`); Serena runs in `no-memories` mode and these committed docs are the only source of truth.
 
+## Pull Requests & Remote Writes
+
+- Never push a branch or open, edit, ready, or merge a pull request unless the maintainer explicitly asks in the current session. Local commits and checks are fine; remote writes are human-authorized.
+- Pre-PR doc audit, the 4-tier doc ownership matrix, the `## Doc Sync` contract, and the `but push` + `gh pr create --draft --base <base>` convention → `docs/agents/pr-workflow.md` (skills: `doc-sync`, human-invoked `open-pr`). `code-review` stays read-only and `GLOSSARY.md` stays untouched.
+
 ## Pointers
 
 - Mobile app commands & layout → `teamly-mobile/AGENTS.md` (stack rules auto-load via `.agents/rules/expo-mobile.md`).
