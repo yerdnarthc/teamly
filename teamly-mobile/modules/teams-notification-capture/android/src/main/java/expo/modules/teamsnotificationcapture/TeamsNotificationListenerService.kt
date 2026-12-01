@@ -1,0 +1,65 @@
+package expo.modules.teamsnotificationcapture
+
+import android.app.Notification
+import android.os.Build
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+
+class TeamsNotificationListenerService : NotificationListenerService() {
+  override fun onNotificationPosted(sbn: StatusBarNotification?) {
+    if (sbn == null) return
+    if (sbn.packageName != TeamsNotificationFilter.TEAMS_PACKAGE_NAME) return
+
+    val store = NotificationQueueStore(applicationContext)
+    if (!store.isCaptureEnabled()) return
+
+    val notification = sbn.notification ?: return
+    val extras = notification.extras
+    val flags = notification.flags
+    val isOngoing = (flags and Notification.FLAG_ONGOING_EVENT) != 0
+    val isGroupSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0
+
+    val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+    val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+    val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+    val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
+    val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      notification.channelId
+    } else {
+      null
+    }
+    val category = notification.category
+
+    val allowed = TeamsNotificationFilter.isTeamsAssignmentNotification(
+      packageName = sbn.packageName,
+      title = title,
+      text = text,
+      bigText = bigText,
+      subText = subText,
+      channelId = channelId,
+      category = category,
+      isOngoing = isOngoing,
+      isGroupSummary = isGroupSummary
+    )
+    if (!allowed) return
+
+    val captured = CapturedNotification(
+      id = "${sbn.key}:${sbn.postTime}",
+      packageName = sbn.packageName,
+      title = title.orEmpty(),
+      text = bigText?.takeIf { it.isNotBlank() } ?: text.orEmpty(),
+      subText = subText?.takeIf { it.isNotBlank() },
+      channelId = channelId?.takeIf { it.isNotBlank() },
+      postedAt = sbn.postTime,
+      capturedAt = System.currentTimeMillis()
+    )
+
+    store.enqueue(captured)
+    onNotificationCaptured?.invoke(captured)
+  }
+
+  companion object {
+    @Volatile
+    var onNotificationCaptured: ((CapturedNotification) -> Unit)? = null
+  }
+}
