@@ -85,6 +85,9 @@ class SyncApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
         self.assertIn("summary", response.data)
+        self.assertIn("microsoft_account", response.data)
+        self.assertIn("is_connected", response.data["microsoft_account"])
+        self.assertIn("needs_reconnect", response.data["microsoft_account"])
         self.assertIn("cursors", response.data)
         self.assertIn("runs", response.data)
         self.assertIn("events", response.data)

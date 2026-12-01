@@ -15,7 +15,7 @@ from .graph_client import (
     MicrosoftReconnectRequiredError,
 )
 from .ingestion import ingest_subject_assignments
-from .microsoft_oauth import HttpTransport
+from .microsoft_oauth import HttpTransport, serialize_microsoft_account_status
 from .models import AssignmentEvent, SyncCursor, SyncRun
 
 
@@ -368,12 +368,15 @@ def get_sync_diagnostics(user) -> dict:
         for evt in events_qs[:30]
     ]
 
+    ms_account = MicrosoftAccount.objects.filter(user=user).first()
+
     return {
         "summary": {
             "total_runs": total_runs,
             "total_events": total_events,
             "last_sync_at": runs[0]["started_at"] if runs else None,
         },
+        "microsoft_account": serialize_microsoft_account_status(ms_account),
         "cursors": cursors,
         "runs": runs,
         "events": events,
