@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 
+import base64
+import hashlib
 import os
 import ssl
 import sys
@@ -49,6 +51,19 @@ def build_allowed_hosts(*, raw_hosts: str, debug: bool, testing: bool) -> list[s
     if debug or testing:
         return ["localhost", "127.0.0.1", "10.0.2.2", "testserver"]
     return []
+
+
+def build_encryption_secret_key(
+    *, raw_key: str, secret_key: str, debug: bool, testing: bool
+) -> str:
+    """Return configured Fernet key, or derive a deterministic dev/test key."""
+    cleaned = (raw_key or "").strip()
+    if cleaned:
+        return cleaned
+    if debug or testing:
+        digest = hashlib.sha256(secret_key.encode("utf-8")).digest()
+        return base64.urlsafe_b64encode(digest).decode("ascii")
+    return ""
 
 
 TESTING = "test" in sys.argv
@@ -300,3 +315,32 @@ SIMPLE_JWT = {
 }
 
 TEST_RUNNER = "teamly.test_runner.PostgresPoolerSafeTestRunner"
+
+# Microsoft Entra ID OAuth2 PKCE & Token Encryption (ADR-0012)
+ENCRYPTION_SECRET_KEY = build_encryption_secret_key(
+    raw_key=os.environ.get("ENCRYPTION_SECRET_KEY", ""),
+    secret_key=SECRET_KEY,
+    debug=DEBUG,
+    testing=TESTING,
+)
+MICROSOFT_CLIENT_ID = os.environ.get("MICROSOFT_CLIENT_ID", "").strip()
+MICROSOFT_CLIENT_SECRET = os.environ.get("MICROSOFT_CLIENT_SECRET", "").strip()
+MICROSOFT_TENANT_ID = os.environ.get("MICROSOFT_TENANT_ID", "").strip() or "organizations"
+MICROSOFT_REDIRECT_URI = (
+    os.environ.get("MICROSOFT_REDIRECT_URI", "").strip() or "teamly-dev://auth/microsoft"
+)
+MICROSOFT_ALLOWED_REDIRECT_URIS = [
+    u.strip()
+    for u in os.environ.get(
+        "MICROSOFT_ALLOWED_REDIRECT_URIS",
+        "teamly-dev://auth/microsoft,teamly-preview://auth/microsoft,teamly://auth/microsoft",
+    ).split(",")
+    if u.strip()
+]
+MICROSOFT_OAUTH_SCOPES = (
+    "openid",
+    "offline_access",
+    "User.Read",
+    "EduRoster.ReadBasic",
+    "EduAssignments.ReadBasic",
+)

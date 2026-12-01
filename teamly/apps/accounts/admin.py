@@ -1,6 +1,27 @@
 from django.contrib import admin
 
-from .models import PasswordResetChallenge
+from .models import MicrosoftAccount, PasswordResetChallenge
+
+
+@admin.register(MicrosoftAccount)
+class MicrosoftAccountAdmin(admin.ModelAdmin):
+    exclude = ("encrypted_access_token", "encrypted_refresh_token")
+    list_display = (
+        "id",
+        "user",
+        "tenant_id",
+        "needs_reconnect",
+        "token_expires_at",
+        "connected_at",
+    )
+    readonly_fields = (
+        "user",
+        "teams_user_id",
+        "tenant_id",
+        "scopes_granted",
+        "token_expires_at",
+        "connected_at",
+    )
 
 
 @admin.register(PasswordResetChallenge)
