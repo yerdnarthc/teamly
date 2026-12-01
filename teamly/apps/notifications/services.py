@@ -1,7 +1,24 @@
 import datetime
 from django.db import IntegrityError, transaction
 
-from .models import NotificationPreference, Reminder
+from .models import NotificationLog, NotificationPreference, Reminder
+
+NOTIFICATION_KIND_NEW_ASSIGNMENT = "NEW_ASSIGNMENT"
+
+
+def record_new_assignment_notification(assignment) -> NotificationLog | None:
+    """
+    Records a NEW_ASSIGNMENT NotificationLog entry when the student has
+    new_assignment notifications enabled; returns None otherwise.
+    """
+    pref, _ = NotificationPreference.objects.get_or_create(user=assignment.user)
+    if not pref.new_assignment:
+        return None
+    return NotificationLog.objects.create(
+        user=assignment.user,
+        assignment=assignment,
+        kind=NOTIFICATION_KIND_NEW_ASSIGNMENT,
+    )
 
 
 def schedule_deadline_reminder(assignment):
@@ -84,7 +101,6 @@ def get_notification_history(user) -> dict:
     scoped to `user`.
     """
     from apps.assignments.querysets import serialize_assignment_brief
-    from .models import NotificationLog
 
     pref, _ = NotificationPreference.objects.get_or_create(user=user)
 

@@ -25,11 +25,11 @@ import {
   Bell,
   GraduationCap,
   CheckCircle2,
-  Share2,
   BookOpen,
   ChevronRight,
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
+import { MicrosoftAccountCard } from "../../src/components/MicrosoftAccountCard";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
 import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
@@ -47,6 +47,7 @@ interface ProfileData {
     teams_user_id: string;
     tenant_id: string;
     connected_at: string | null;
+    needs_reconnect: boolean;
   };
 }
 
@@ -468,50 +469,16 @@ export default function ProfileScreen() {
           <ChevronRight size={18} color="#94a3b8" />
         </TouchableOpacity>
 
-        {/* 5. Microsoft Teams Education Connection Card */}
-        <View className="bg-white dark:bg-slate-800 rounded-none p-5 border border-slate-100 dark:border-slate-700 mb-5">
-          <View className="flex-row items-center justify-between mb-2">
-            <View className="flex-row items-center">
-              <Share2 size={18} color={isDark ? "#60a5fa" : "#2563eb"} />
-              <Text className="text-base font-bold text-slate-900 dark:text-white ml-2">
-                Microsoft Teams Education
-              </Text>
-            </View>
-            <View
-              className={`px-2 py-0.5 rounded-none ${
-                profile?.microsoft_account?.is_connected
-                  ? "bg-emerald-100 dark:bg-emerald-950/70"
-                  : "bg-amber-100 dark:bg-amber-950/70"
-              }`}
-            >
-              <Text
-                className={`text-[10px] font-bold uppercase tracking-wider ${
-                  profile?.microsoft_account?.is_connected
-                    ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-amber-700 dark:text-amber-300"
-                }`}
-              >
-                {profile?.microsoft_account?.is_connected ? "Connected" : "Demo Mode"}
-              </Text>
-            </View>
-          </View>
-
-          <Text className="text-xs text-slate-500 leading-4 mb-3.5">
-            {profile?.microsoft_account?.is_connected
-              ? `Linked with Tenant: ${profile.microsoft_account.tenant_id}. Sync is operational.`
-              : "No live Microsoft Graph OAuth session linked. The mobile client is currently utilizing the authorized development seed for sync simulations."}
-          </Text>
-
-          <TouchableOpacity
-            onPress={() => router.push("/sync/history")}
-            className="pt-3 border-t border-slate-100 dark:border-slate-700 flex-row items-center justify-between"
-          >
-            <Text className="text-xs font-bold text-brand-600 dark:text-brand-400">
-              View Sync Diagnostics & Event Stream
-            </Text>
-            <ChevronRight size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
-          </TouchableOpacity>
-        </View>
+        {/* 5. Microsoft Teams Education Connection Card (Soft Minimalist · Institutional Mode) */}
+        <MicrosoftAccountCard
+          account={profile?.microsoft_account}
+          isDark={isDark}
+          onStatusChanged={() => {
+            void queryClient.invalidateQueries({ queryKey: ["profile"] });
+            void queryClient.invalidateQueries({ queryKey: ["sync-history"] });
+          }}
+          onOpenDiagnostics={() => router.push("/sync/history")}
+        />
 
         {/* 5. Security & Hardware Keystore Info */}
         <View className="bg-white dark:bg-slate-800 rounded-none p-4 border border-slate-100 dark:border-slate-700 mb-6">

@@ -1,14 +1,37 @@
 import datetime
+import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Any, Callable
 
+from django.conf import settings
 from django.db import transaction
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.module_loading import import_string
 
-from apps.assignments.models import Assignment, Priority, Status
-from apps.notifications.services import schedule_deadline_reminder
+from apps.ai_assistant.models import DeadlineHistory
+from apps.assignments.models import Assignment, Attachment, Priority, Status
+from apps.notifications.services import (
+    record_new_assignment_notification,
+    schedule_deadline_reminder,
+)
 from .models import AssignmentEvent, SyncCursor, SyncRun
+
+logger = logging.getLogger(__name__)
+
+EVENT_CREATED = "ASSIGNMENT_CREATED"
+EVENT_UPDATED = "ASSIGNMENT_UPDATED"
+EVENT_DEADLINE_CHANGED = "DEADLINE_CHANGED"
+DEADLINE_SOURCE_GRAPH = "GRAPH"
+
+
+@dataclass(frozen=True)
+class NormalizedResource:
+    label: str
+    url_or_drive_id: str
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -47,12 +70,181 @@ def _parse_due_date(raw_due) -> datetime.datetime | None:
     return dt
 
 
+def _find_notification_captured_assignment(user, subject, title: str):
+    """
+    ADR-0012 Graph-authoritative precedence: locate an existing notification-captured
+    Assignment for `user` matching the same title (preferring the same subject) so
+    live Graph ingestion can upgrade its External Source Data in-place without
+    duplicating the record or hijacking manual student assignments.
+    """
+    cleaned_title = title.strip()
+    if not cleaned_title:
+        return None
+    notif_marker = (
+        Q(teams_id__startswith="notif:")
+        | Q(teams_id__startswith="notif-")
+        | (Q(source=Assignment.Source.TEAMS) & (Q(teams_id__isnull=True) | Q(teams_id="")))
+    )
+    return (
+        Assignment.objects.filter(
+            user=user,
+            title__iexact=cleaned_title,
+        )
+        .filter(Q(subject=subject) | Q(subject__isnull=True))
+        .filter(notif_marker)
+        .annotate(
+            subject_priority=Case(
+                When(subject=subject, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("subject_priority", "id")
+        .first()
+    )
+
+
+def normalize_graph_resource(raw_wrapper: dict[str, Any]) -> NormalizedResource | None:
+    """
+    Polymorphically extracts attachment metadata from a Microsoft Graph
+    educationAssignmentResource payload (or unwrapped resource dict).
+    """
+    if not isinstance(raw_wrapper, dict):
+        return None
+    resource = (
+        raw_wrapper.get("resource")
+        if isinstance(raw_wrapper.get("resource"), dict)
+        else raw_wrapper
+    )
+    odata_type = str(resource.get("@odata.type") or "").lower()
+
+    if "linkresource" in odata_type:
+        raw_url = resource.get("link") or resource.get("webUrl") or ""
+    else:
+        raw_url = (
+            resource.get("fileUrl")
+            or resource.get("link")
+            or resource.get("webUrl")
+            or ""
+        )
+
+    url = str(raw_url).strip()
+    if not url:
+        return None
+
+    label = (
+        str(resource.get("displayName") or raw_wrapper.get("displayName") or url)
+        .strip()[:120]
+        or url[:120]
+    )
+    lower_label = label.lower()
+
+    if "linkresource" in odata_type:
+        kind = Attachment.Kind.LINK
+    elif "rubric" in lower_label:
+        kind = Attachment.Kind.RUBRIC
+    elif "template" in lower_label:
+        kind = Attachment.Kind.TEMPLATE
+    elif any(
+        token in odata_type
+        for token in ("file", "media", "word", "excel", "powerpoint")
+    ) or any(
+        token in lower_label
+        for token in ("spec", "instruction", "guideline", "brief")
+    ):
+        kind = Attachment.Kind.SPEC
+    else:
+        kind = Attachment.Kind.LINK
+
+    return NormalizedResource(
+        label=label,
+        url_or_drive_id=url,
+        kind=kind,
+    )
+
+
+def _sync_teams_attachments(
+    assignment: Assignment, raw_resources: list[dict] | None
+) -> bool:
+    """
+    Idempotently upserts Teams-sourced Attachments (added_by=TEAMS) from Graph
+    assignment resources while never touching student-added Attachments (added_by=USER).
+    """
+    if raw_resources is None:
+        return False
+
+    changed = False
+    seen_urls: set[str] = set()
+    for raw in raw_resources:
+        normalized = normalize_graph_resource(raw)
+        if normalized is None:
+            continue
+        if normalized.url_or_drive_id in seen_urls:
+            continue
+        seen_urls.add(normalized.url_or_drive_id)
+
+        existing = Attachment.objects.filter(
+            assignment=assignment,
+            added_by=Attachment.AddedBy.TEAMS,
+            url_or_drive_id=normalized.url_or_drive_id,
+        ).first()
+        if existing is None:
+            Attachment.objects.create(
+                assignment=assignment,
+                label=normalized.label,
+                url_or_drive_id=normalized.url_or_drive_id,
+                kind=normalized.kind,
+                added_by=Attachment.AddedBy.TEAMS,
+            )
+            changed = True
+        elif existing.label != normalized.label or existing.kind != normalized.kind:
+            existing.label = normalized.label
+            existing.kind = normalized.kind
+            existing.save(update_fields=["label", "kind"])
+            changed = True
+
+    return changed
+
+
+def _invoke_post_ingestion_ai_hook(
+    assignment_ids: list[int],
+    *,
+    hook: Callable[[list[int]], Any] | None = None,
+) -> None:
+    """
+    Optional, non-blocking hook to enqueue downstream AI analysis for newly
+    ingested assignments. Failures are logged and never break sync.
+    """
+    if not assignment_ids:
+        return
+
+    resolved = hook if hook is not None else getattr(settings, "SYNC_POST_INGESTION_AI_HOOK", None)
+    if not resolved:
+        return
+
+    try:
+        if isinstance(resolved, str):
+            resolved = import_string(resolved)
+        if callable(resolved):
+            resolved(list(assignment_ids))
+    except Exception:
+        logger.warning(
+            "Post-ingestion AI hook failed for assignment_ids=%s",
+            assignment_ids,
+            exc_info=True,
+        )
+
+
 def ingest_subject_assignments(
     user,
     subject,
     raw_assignments: list[dict],
     delta_token: str = "",
     now: datetime.datetime | None = None,
+    *,
+    record_sync_run: bool = True,
+    resources_by_assignment: dict[str, list[dict]] | None = None,
+    post_ingestion_hook: Callable[[list[int]], Any] | None = None,
 ) -> SyncReport:
     """
     Ingests external Microsoft Teams assignment payloads for an academic subject.
@@ -72,6 +264,7 @@ def ingest_subject_assignments(
     unchanged_count = 0
     events_emitted = 0
     errors: list[str] = []
+    created_assignment_ids: list[int] = []
 
     # Ensure default status and priority exist
     default_status, _ = Status.objects.get_or_create(
@@ -83,17 +276,24 @@ def ingest_subject_assignments(
 
     with transaction.atomic():
         for item in raw_assignments:
-            teams_id = item.get("id")
-            if not teams_id:
+            raw_teams_id = item.get("id")
+            if not raw_teams_id or not str(raw_teams_id).strip():
                 errors.append(f"Assignment item missing 'id': {item}")
                 continue
 
-            title = item.get("displayName") or item.get("title") or "Untitled Assignment"
+            teams_id = str(raw_teams_id).strip()[:64]
+            title = (
+                str(item.get("displayName") or item.get("title") or "Untitled Assignment")
+                .strip()[:200]
+                or "Untitled Assignment"
+            )
             instructions = _extract_instructions(item.get("instructions", ""))
             due_at = _parse_due_date(item.get("dueDateTime") or item.get("due_at"))
-            teams_url = item.get("webUrl") or item.get("teams_url") or ""
+            teams_url = str(item.get("webUrl") or item.get("teams_url") or "").strip()
 
             assignment = Assignment.objects.filter(user=user, teams_id=teams_id).first()
+            if assignment is None:
+                assignment = _find_notification_captured_assignment(user, subject, title)
 
             if assignment is None:
                 # 1. New Assignment detected
@@ -114,17 +314,34 @@ def ingest_subject_assignments(
                 AssignmentEvent.objects.create(
                     user=user,
                     assignment=assignment,
-                    kind="ASSIGNMENT_CREATED",
+                    kind=EVENT_CREATED,
                 )
                 events_emitted += 1
 
-                # Schedule initial deadline reminder per student preference
+                # Schedule initial deadline reminder and emit new-assignment notification
                 schedule_deadline_reminder(assignment)
+                record_new_assignment_notification(assignment)
+                created_assignment_ids.append(assignment.id)
+                raw_resources = (
+                    resources_by_assignment.get(teams_id)
+                    if resources_by_assignment is not None
+                    else item.get("resources")
+                )
+                _sync_teams_attachments(assignment, raw_resources)
 
             else:
                 # 2. Existing Assignment: reconcile external source data
                 changed = False
                 deadline_shifted = False
+                previous_due = assignment.due_at
+
+                if assignment.teams_id != teams_id:
+                    assignment.teams_id = teams_id
+                    changed = True
+
+                if assignment.source != Assignment.Source.TEAMS:
+                    assignment.source = Assignment.Source.TEAMS
+                    changed = True
 
                 if assignment.title != title:
                     assignment.title = title
@@ -147,29 +364,52 @@ def ingest_subject_assignments(
                     assignment.subject = subject
                     changed = True
 
-                if changed:
-                    # Note: status, priority, subtasks, notes, tags are UNTOUCHED
-                    assignment.save(
-                        update_fields=[
-                            "title",
-                            "instructions",
-                            "due_at",
-                            "teams_url",
-                            "subject",
-                            "updated_at",
-                        ]
-                    )
+                raw_resources = (
+                    resources_by_assignment.get(teams_id)
+                    if resources_by_assignment is not None
+                    else item.get("resources")
+                )
+                attachments_changed = _sync_teams_attachments(
+                    assignment, raw_resources
+                )
+
+                if changed or attachments_changed:
+                    if changed:
+                        # Note: status, priority, subtasks, notes, tags are UNTOUCHED
+                        assignment.save(
+                            update_fields=[
+                                "teams_id",
+                                "source",
+                                "title",
+                                "instructions",
+                                "due_at",
+                                "teams_url",
+                                "subject",
+                                "updated_at",
+                            ]
+                        )
                     updated_count += 1
 
-                    AssignmentEvent.objects.create(
-                        user=user,
-                        assignment=assignment,
-                        kind="ASSIGNMENT_UPDATED",
-                    )
-                    events_emitted += 1
-
                     if deadline_shifted:
+                        DeadlineHistory.objects.create(
+                            assignment=assignment,
+                            old_due=previous_due,
+                            new_due=due_at,
+                            source=DEADLINE_SOURCE_GRAPH,
+                        )
+                        AssignmentEvent.objects.create(
+                            user=user,
+                            assignment=assignment,
+                            kind=EVENT_DEADLINE_CHANGED,
+                        )
                         schedule_deadline_reminder(assignment)
+                    else:
+                        AssignmentEvent.objects.create(
+                            user=user,
+                            assignment=assignment,
+                            kind=EVENT_UPDATED,
+                        )
+                    events_emitted += 1
                 else:
                     unchanged_count += 1
 
@@ -181,15 +421,18 @@ def ingest_subject_assignments(
         cursor.last_error = ""
         cursor.save()
 
-        # 4. Record SyncRun
-        SyncRun.objects.create(
-            user=user,
-            started_at=now,
-            finished_at=now,
-            new_count=created_count,
-            updated_count=updated_count,
-            result=SyncRun.Result.SUCCESS,
-        )
+        # 4. Record SyncRun (optional when orchestrated across multiple subjects)
+        if record_sync_run:
+            SyncRun.objects.create(
+                user=user,
+                started_at=now,
+                finished_at=now,
+                new_count=created_count,
+                updated_count=updated_count,
+                result=SyncRun.Result.SUCCESS,
+            )
+
+    _invoke_post_ingestion_ai_hook(created_assignment_ids, hook=post_ingestion_hook)
 
     return SyncReport(
         created_count=created_count,

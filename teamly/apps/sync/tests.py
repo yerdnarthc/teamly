@@ -1,7 +1,7 @@
 import datetime
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -32,6 +32,7 @@ class SyncSliceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "sync/sync.html")
 
+    @override_settings(TEAMS_DEMO_FALLBACK=True)
     def test_sync_trigger_post_executes_ingestion(self):
         term = AcademicTerm.objects.create(
             name="2026-Term-Sync",

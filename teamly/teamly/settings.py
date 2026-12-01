@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 
+import base64
+import hashlib
 import os
 import ssl
 import sys
@@ -49,6 +51,19 @@ def build_allowed_hosts(*, raw_hosts: str, debug: bool, testing: bool) -> list[s
     if debug or testing:
         return ["localhost", "127.0.0.1", "10.0.2.2", "testserver"]
     return []
+
+
+def build_encryption_secret_key(
+    *, raw_key: str, secret_key: str, debug: bool, testing: bool
+) -> str:
+    """Return configured Fernet key, or derive a deterministic dev/test key."""
+    cleaned = (raw_key or "").strip()
+    if cleaned:
+        return cleaned
+    if debug or testing:
+        digest = hashlib.sha256(secret_key.encode("utf-8")).digest()
+        return base64.urlsafe_b64encode(digest).decode("ascii")
+    return ""
 
 
 TESTING = "test" in sys.argv
@@ -238,7 +253,28 @@ else:
 # Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI/tests)
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
 CELERY_TASK_ALWAYS_EAGER = TESTING or not bool(CELERY_BROKER_URL)
+def build_sync_interval_minutes(raw_value: str, *, default: int = 15) -> int:
+    """Parse periodic sync interval in minutes, clamping to >= 1 with safe fallback."""
+    cleaned = (raw_value or "").strip()
+    if not cleaned:
+        return default
+    try:
+        return max(1, int(cleaned))
+    except ValueError:
+        return default
+
+
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+SYNC_PERIODIC_INTERVAL_MINUTES = build_sync_interval_minutes(
+    os.environ.get("SYNC_PERIODIC_INTERVAL_MINUTES", "")
+)
+CELERY_BEAT_SCHEDULE = {
+    "periodic-teams-assignment-sync": {
+        "task": "apps.sync.tasks.dispatch_periodic_teams_sync",
+        "schedule": SYNC_PERIODIC_INTERVAL_MINUTES * 60.0,
+    },
+}
+SYNC_POST_INGESTION_AI_HOOK = os.environ.get("SYNC_POST_INGESTION_AI_HOOK", "").strip()
 if (
     CELERY_BROKER_URL.startswith("rediss://")
     and "ssl_cert_reqs" not in CELERY_BROKER_URL
@@ -300,3 +336,33 @@ SIMPLE_JWT = {
 }
 
 TEST_RUNNER = "teamly.test_runner.PostgresPoolerSafeTestRunner"
+
+# Microsoft Entra ID OAuth2 PKCE & Token Encryption (ADR-0012)
+ENCRYPTION_SECRET_KEY = build_encryption_secret_key(
+    raw_key=os.environ.get("ENCRYPTION_SECRET_KEY", ""),
+    secret_key=SECRET_KEY,
+    debug=DEBUG,
+    testing=TESTING,
+)
+MICROSOFT_CLIENT_ID = os.environ.get("MICROSOFT_CLIENT_ID", "").strip()
+MICROSOFT_CLIENT_SECRET = os.environ.get("MICROSOFT_CLIENT_SECRET", "").strip()
+MICROSOFT_TENANT_ID = os.environ.get("MICROSOFT_TENANT_ID", "").strip() or "organizations"
+MICROSOFT_REDIRECT_URI = (
+    os.environ.get("MICROSOFT_REDIRECT_URI", "").strip() or "teamly-dev://auth/microsoft"
+)
+MICROSOFT_ALLOWED_REDIRECT_URIS = [
+    u.strip()
+    for u in os.environ.get(
+        "MICROSOFT_ALLOWED_REDIRECT_URIS",
+        "teamly-dev://auth/microsoft,teamly-preview://auth/microsoft,teamly://auth/microsoft",
+    ).split(",")
+    if u.strip()
+]
+MICROSOFT_OAUTH_SCOPES = (
+    "openid",
+    "offline_access",
+    "User.Read",
+    "EduRoster.ReadBasic",
+    "EduAssignments.ReadBasic",
+)
+TEAMS_DEMO_FALLBACK = parse_bool_env(os.environ.get("TEAMS_DEMO_FALLBACK", ""))
