@@ -1,6 +1,7 @@
 import datetime
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Any
 
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
@@ -10,8 +11,19 @@ from django.utils.dateparse import parse_datetime
 from apps.ai_assistant.models import DeadlineHistory
 from apps.assignments.models import Assignment, Attachment, Priority, Status
 from apps.notifications.services import schedule_deadline_reminder
-from .graph_client import normalize_graph_resource
 from .models import AssignmentEvent, SyncCursor, SyncRun
+
+EVENT_CREATED = "ASSIGNMENT_CREATED"
+EVENT_UPDATED = "ASSIGNMENT_UPDATED"
+EVENT_DEADLINE_CHANGED = "DEADLINE_CHANGED"
+DEADLINE_SOURCE_GRAPH = "GRAPH"
+
+
+@dataclass(frozen=True)
+class NormalizedResource:
+    label: str
+    url_or_drive_id: str
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -84,6 +96,65 @@ def _find_notification_captured_assignment(user, subject, title: str):
     )
 
 
+def normalize_graph_resource(raw_wrapper: dict[str, Any]) -> NormalizedResource | None:
+    """
+    Polymorphically extracts attachment metadata from a Microsoft Graph
+    educationAssignmentResource payload (or unwrapped resource dict).
+    """
+    if not isinstance(raw_wrapper, dict):
+        return None
+    resource = (
+        raw_wrapper.get("resource")
+        if isinstance(raw_wrapper.get("resource"), dict)
+        else raw_wrapper
+    )
+    odata_type = str(resource.get("@odata.type") or "").lower()
+
+    if "linkresource" in odata_type:
+        raw_url = resource.get("link") or resource.get("webUrl") or ""
+    else:
+        raw_url = (
+            resource.get("fileUrl")
+            or resource.get("link")
+            or resource.get("webUrl")
+            or ""
+        )
+
+    url = str(raw_url).strip()
+    if not url:
+        return None
+
+    label = (
+        str(resource.get("displayName") or raw_wrapper.get("displayName") or url)
+        .strip()[:120]
+        or url[:120]
+    )
+    lower_label = label.lower()
+
+    if "linkresource" in odata_type:
+        kind = Attachment.Kind.LINK
+    elif "rubric" in lower_label:
+        kind = Attachment.Kind.RUBRIC
+    elif "template" in lower_label:
+        kind = Attachment.Kind.TEMPLATE
+    elif any(
+        token in odata_type
+        for token in ("file", "media", "word", "excel", "powerpoint")
+    ) or any(
+        token in lower_label
+        for token in ("spec", "instruction", "guideline", "brief")
+    ):
+        kind = Attachment.Kind.SPEC
+    else:
+        kind = Attachment.Kind.LINK
+
+    return NormalizedResource(
+        label=label,
+        url_or_drive_id=url,
+        kind=kind,
+    )
+
+
 def _sync_teams_attachments(
     assignment: Assignment, raw_resources: list[dict] | None
 ) -> bool:
@@ -100,28 +171,27 @@ def _sync_teams_attachments(
         normalized = normalize_graph_resource(raw)
         if normalized is None:
             continue
-        url = normalized["url_or_drive_id"]
-        if url in seen_urls:
+        if normalized.url_or_drive_id in seen_urls:
             continue
-        seen_urls.add(url)
+        seen_urls.add(normalized.url_or_drive_id)
 
         existing = Attachment.objects.filter(
             assignment=assignment,
             added_by=Attachment.AddedBy.TEAMS,
-            url_or_drive_id=url,
+            url_or_drive_id=normalized.url_or_drive_id,
         ).first()
         if existing is None:
             Attachment.objects.create(
                 assignment=assignment,
-                label=normalized["label"],
-                url_or_drive_id=url,
-                kind=normalized["kind"],
+                label=normalized.label,
+                url_or_drive_id=normalized.url_or_drive_id,
+                kind=normalized.kind,
                 added_by=Attachment.AddedBy.TEAMS,
             )
             changed = True
-        elif existing.label != normalized["label"] or existing.kind != normalized["kind"]:
-            existing.label = normalized["label"]
-            existing.kind = normalized["kind"]
+        elif existing.label != normalized.label or existing.kind != normalized.kind:
+            existing.label = normalized.label
+            existing.kind = normalized.kind
             existing.save(update_fields=["label", "kind"])
             changed = True
 
@@ -136,6 +206,7 @@ def ingest_subject_assignments(
     now: datetime.datetime | None = None,
     *,
     record_sync_run: bool = True,
+    resources_by_assignment: dict[str, list[dict]] | None = None,
 ) -> SyncReport:
     """
     Ingests external Microsoft Teams assignment payloads for an academic subject.
@@ -204,13 +275,18 @@ def ingest_subject_assignments(
                 AssignmentEvent.objects.create(
                     user=user,
                     assignment=assignment,
-                    kind="ASSIGNMENT_CREATED",
+                    kind=EVENT_CREATED,
                 )
                 events_emitted += 1
 
                 # Schedule initial deadline reminder per student preference
                 schedule_deadline_reminder(assignment)
-                _sync_teams_attachments(assignment, item.get("resources"))
+                raw_resources = (
+                    resources_by_assignment.get(teams_id)
+                    if resources_by_assignment is not None
+                    else item.get("resources")
+                )
+                _sync_teams_attachments(assignment, raw_resources)
 
             else:
                 # 2. Existing Assignment: reconcile external source data
@@ -247,8 +323,13 @@ def ingest_subject_assignments(
                     assignment.subject = subject
                     changed = True
 
+                raw_resources = (
+                    resources_by_assignment.get(teams_id)
+                    if resources_by_assignment is not None
+                    else item.get("resources")
+                )
                 attachments_changed = _sync_teams_attachments(
-                    assignment, item.get("resources")
+                    assignment, raw_resources
                 )
 
                 if changed or attachments_changed:
@@ -273,19 +354,19 @@ def ingest_subject_assignments(
                             assignment=assignment,
                             old_due=previous_due,
                             new_due=due_at,
-                            source="GRAPH",
+                            source=DEADLINE_SOURCE_GRAPH,
                         )
                         AssignmentEvent.objects.create(
                             user=user,
                             assignment=assignment,
-                            kind="DEADLINE_CHANGED",
+                            kind=EVENT_DEADLINE_CHANGED,
                         )
                         schedule_deadline_reminder(assignment)
                     else:
                         AssignmentEvent.objects.create(
                             user=user,
                             assignment=assignment,
-                            kind="ASSIGNMENT_UPDATED",
+                            kind=EVENT_UPDATED,
                         )
                     events_emitted += 1
                 else:

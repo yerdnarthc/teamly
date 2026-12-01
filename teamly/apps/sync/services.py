@@ -175,16 +175,21 @@ def sync_teams_for_user(
             failed_count += 1
             continue
 
+        resources_by_assignment: dict[str, list[dict]] = {}
         for item in raw_assignments:
-            asg_id = str(item.get("id") or "").strip()
-            if asg_id and "resources" not in item:
-                try:
-                    item["resources"] = client.fetch_assignment_resources(
-                        subj.teams_group_id, asg_id
-                    )
-                except GraphApiError:
-                    # Preserve assignment sync even if a single assignment's resources call fails.
-                    pass
+            asg_id = str(item.get("id") or "").strip()[:64]
+            if not asg_id:
+                continue
+            if "resources" in item and isinstance(item["resources"], list):
+                resources_by_assignment[asg_id] = item["resources"]
+                continue
+            try:
+                resources_by_assignment[asg_id] = client.fetch_assignment_resources(
+                    subj.teams_group_id, asg_id
+                )
+            except GraphApiError:
+                # Preserve assignment sync even if a single assignment's resources call fails.
+                pass
 
         report = ingest_subject_assignments(
             user=user,
@@ -193,6 +198,7 @@ def sync_teams_for_user(
             delta_token=new_delta_link,
             now=current_now,
             record_sync_run=False,
+            resources_by_assignment=resources_by_assignment,
         )
         total_created += report.created_count
         total_updated += report.updated_count
