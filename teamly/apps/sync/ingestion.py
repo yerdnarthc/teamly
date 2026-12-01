@@ -1,17 +1,25 @@
 import datetime
+import logging
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.module_loading import import_string
 
 from apps.ai_assistant.models import DeadlineHistory
 from apps.assignments.models import Assignment, Attachment, Priority, Status
-from apps.notifications.services import schedule_deadline_reminder
+from apps.notifications.services import (
+    record_new_assignment_notification,
+    schedule_deadline_reminder,
+)
 from .models import AssignmentEvent, SyncCursor, SyncRun
+
+logger = logging.getLogger(__name__)
 
 EVENT_CREATED = "ASSIGNMENT_CREATED"
 EVENT_UPDATED = "ASSIGNMENT_UPDATED"
@@ -198,6 +206,35 @@ def _sync_teams_attachments(
     return changed
 
 
+def _invoke_post_ingestion_ai_hook(
+    assignment_ids: list[int],
+    *,
+    hook: Callable[[list[int]], Any] | None = None,
+) -> None:
+    """
+    Optional, non-blocking hook to enqueue downstream AI analysis for newly
+    ingested assignments. Failures are logged and never break sync.
+    """
+    if not assignment_ids:
+        return
+
+    resolved = hook if hook is not None else getattr(settings, "SYNC_POST_INGESTION_AI_HOOK", None)
+    if not resolved:
+        return
+
+    try:
+        if isinstance(resolved, str):
+            resolved = import_string(resolved)
+        if callable(resolved):
+            resolved(list(assignment_ids))
+    except Exception:
+        logger.warning(
+            "Post-ingestion AI hook failed for assignment_ids=%s",
+            assignment_ids,
+            exc_info=True,
+        )
+
+
 def ingest_subject_assignments(
     user,
     subject,
@@ -207,6 +244,7 @@ def ingest_subject_assignments(
     *,
     record_sync_run: bool = True,
     resources_by_assignment: dict[str, list[dict]] | None = None,
+    post_ingestion_hook: Callable[[list[int]], Any] | None = None,
 ) -> SyncReport:
     """
     Ingests external Microsoft Teams assignment payloads for an academic subject.
@@ -226,6 +264,7 @@ def ingest_subject_assignments(
     unchanged_count = 0
     events_emitted = 0
     errors: list[str] = []
+    created_assignment_ids: list[int] = []
 
     # Ensure default status and priority exist
     default_status, _ = Status.objects.get_or_create(
@@ -279,8 +318,10 @@ def ingest_subject_assignments(
                 )
                 events_emitted += 1
 
-                # Schedule initial deadline reminder per student preference
+                # Schedule initial deadline reminder and emit new-assignment notification
                 schedule_deadline_reminder(assignment)
+                record_new_assignment_notification(assignment)
+                created_assignment_ids.append(assignment.id)
                 raw_resources = (
                     resources_by_assignment.get(teams_id)
                     if resources_by_assignment is not None
@@ -390,6 +431,8 @@ def ingest_subject_assignments(
                 updated_count=updated_count,
                 result=SyncRun.Result.SUCCESS,
             )
+
+    _invoke_post_ingestion_ai_hook(created_assignment_ids, hook=post_ingestion_hook)
 
     return SyncReport(
         created_count=created_count,

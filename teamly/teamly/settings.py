@@ -253,7 +253,28 @@ else:
 # Celery (broker-backed async when CELERY_BROKER_URL is set; eager fallback in local dev/CI/tests)
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "").strip()
 CELERY_TASK_ALWAYS_EAGER = TESTING or not bool(CELERY_BROKER_URL)
+def build_sync_interval_minutes(raw_value: str, *, default: int = 15) -> int:
+    """Parse periodic sync interval in minutes, clamping to >= 1 with safe fallback."""
+    cleaned = (raw_value or "").strip()
+    if not cleaned:
+        return default
+    try:
+        return max(1, int(cleaned))
+    except ValueError:
+        return default
+
+
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+SYNC_PERIODIC_INTERVAL_MINUTES = build_sync_interval_minutes(
+    os.environ.get("SYNC_PERIODIC_INTERVAL_MINUTES", "")
+)
+CELERY_BEAT_SCHEDULE = {
+    "periodic-teams-assignment-sync": {
+        "task": "apps.sync.tasks.dispatch_periodic_teams_sync",
+        "schedule": SYNC_PERIODIC_INTERVAL_MINUTES * 60.0,
+    },
+}
+SYNC_POST_INGESTION_AI_HOOK = os.environ.get("SYNC_POST_INGESTION_AI_HOOK", "").strip()
 if (
     CELERY_BROKER_URL.startswith("rediss://")
     and "ssl_cert_reqs" not in CELERY_BROKER_URL
