@@ -38,6 +38,13 @@ No backend lint/typecheck configured yet; mobile E2E lives in `teamly-mobile/.ma
 - Preserve the **External Source Data** (Microsoft Teams Graph) vs **Teamly-Managed Data** (status, priority, subtasks, notes, reminders, AI breakdowns) boundary: sync never overwrites student fields; local edits never mutate Teams source fields.
 - AI features stay assistive only with an explicit disclaimer (never submit/grade in Teams or replace professor instructions).
 
+## Documentation Precedence & Drift Hygiene
+
+- **Authority order:** live code and tests > canonical docs (`AGENTS.md`, `teamly-mobile/AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`, `PRODUCT.md`, `docs/TECH_STACK.md`, `docs/adr/`, `docs/agents/`) > stack rules (`.agents/rules/*`).
+- When behavior changes, update every affected rule/doc in the same PR.
+- If a rule or doc contradicts live code or tests, repair the doc on sight rather than coding around it.
+- Do not create shadow agent memory caches (e.g., `.serena/memories/`); Serena runs in `no-memories` mode and these committed docs are the only source of truth.
+
 ## Pointers
 
 - Mobile app commands & layout → `teamly-mobile/AGENTS.md` (stack rules auto-load via `.agents/rules/expo-mobile.md`).
