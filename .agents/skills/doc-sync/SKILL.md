@@ -14,7 +14,7 @@ Read `docs/agents/pr-workflow.md` for the canonical ownership matrix and micro-f
 - **Base** — the fixed point the user names; default `develop` for feature branches, `main` when `HEAD` is `develop`.
 - **Head** — the branch under audit; default the current `HEAD`.
 
-Before auditing, confirm `git rev-parse <base>` succeeds and `git diff <base>...HEAD` is non-empty. For an empty diff, return `No doc updates required: the branch has no changes against <base>.`
+Before auditing, confirm `git rev-parse <base>` and `git rev-parse <head>` succeed and `git diff <base>...<head>` is non-empty. For an empty diff, return the full `## Doc Sync` block with `No doc updates required: the branch has no changes against <base>.`
 
 ## Rule 1 — Cold diff first
 
@@ -22,17 +22,17 @@ Run the audit in a fresh sub-agent when the host supports sub-agents. Give it on
 
 On a single-agent host, do a strict cold pass:
 
-1. Run `git diff <base>...HEAD --stat`, then the full diff.
+1. Run `git diff <base>...<head> --stat`, then the full diff.
 2. Read the live touched files, not only the hunks.
 3. Never infer a doc change from chat history, commit-message claims, or the issue text alone.
 
 ## Rule 2 — Code-proven claims only
 
-Every statement you add or edit must trace to something live on the branch: a symbol, setting, route, migration, command, test, or file that exists at `HEAD`.
+Every statement you add or edit must trace to something live on the branch: a symbol, setting, route, migration, command, test, or file that exists at `<head>`.
 
 - Verify each cited path with a read or `rg`; verify each command in its config or source.
 - Never promote planned work from an ADR or open spec (for example #23, #24) into runtime docs before it is implemented.
-- Never churn volatile version tables; point at the manifest or lockfile (`package.json`, `teamly/requirements.txt`) instead.
+- Never churn volatile version tables; point at the manifest or lockfile (`teamly-mobile/package.json`, `teamly/requirements.txt`) instead.
 - If a doc statement is already true, leave it alone. Do not rewrite for style.
 
 ## Rule 3 — Structured ledger
@@ -62,7 +62,7 @@ No doc updates required: <concrete reason tied to the diff>
 ```
 
 - Each `### Updated Docs` bullet starts with a backticked repo-relative path (no leading `/`, no `./`), then a concise reason.
-- Every listed path must exist on the branch and appear in `git diff --name-only <base>...HEAD`.
+- Every listed path must exist on the branch and appear in `git diff --name-only <base>...<head>` once committed before opening the PR.
 - `No doc updates required:` needs a concrete justification tied to the diff, not "small change" or "docs unchanged".
 - `### Updated Docs` and `No doc updates required:` are mutually exclusive.
 - `### Needs Human Decision` is optional and may accompany either form.

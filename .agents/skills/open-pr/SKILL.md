@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: "Open a Draft PR only when the maintainer explicitly asks. Resolves the base branch, runs touched-stack checks, read-only code-review, and doc-sync, then pushes with `but push` and creates a Draft PR with `gh pr create --draft --base`."
+description: "Run pre-PR checks, review, and doc-sync, then push and open a Draft PR on explicit maintainer request."
 disable-model-invocation: true
 ---
 
@@ -21,9 +21,9 @@ Human-invoked only. Never start this skill on your own, and never push a branch,
 
 Use `git diff --name-only <base>...<head>` to decide what to run. Skip stacks with no touched files and say which were skipped.
 
-- **Backend (`teamly/`):** from `teamly/`, run `python manage.py check`. Also run `python manage.py test` when the diff touches `teamly/apps/**/tests/**`, migrations, models, serializers, services, or settings.
+- **Backend (`teamly/`):** from `teamly/`, run `python manage.py check` and `python manage.py test` (uses fast local SQLite by default).
 - **Mobile (`teamly-mobile/`):** from `teamly-mobile/`, run `npm run lint`, `npm run typecheck`, and `npm test`.
-- **PR gate (`.github/scripts/`, `.github/workflows/`):** when the PR-gate validator from #38 exists, run the test command documented in `.github/workflows/pr-gate.yml` or the script's own README. If none is documented, run `python -m unittest discover -s .github/scripts -p "test_*.py"` when that path exists.
+- **PR gate (`.github/scripts/`):** when `.github/scripts/` exists and has touched files, run `python -m unittest discover -s .github/scripts -p "test_*.py"`.
 - **Docs-only diff:** no stack checks; note that the change is docs-only.
 
 A non-zero exit or a failing test is a hard failure: stop, report the command and its output, and do not push.
@@ -56,8 +56,9 @@ Never write the body inside the repo: the next `but commit` would capture it.
 
 ## 6. Push and open the Draft PR
 
-1. `but push <head>`
-2. `gh pr create --draft --base <base> --head <head> --title "<title>" --body-file <scratch-file>`
+1. Confirm target repo is `yerdnarthc/teamly` (`gh repo view --json nameWithOwner --jq .nameWithOwner`).
+2. `but push <head>`
+3. `gh pr create --draft --base <base> --head <head> --title "<title>" --body-file <scratch-file>`
 
 Do not use `but pr new`: `refs/heads/gitbutler/target` currently points at `main`'s commit, so it would target the wrong base for feature PRs.
 

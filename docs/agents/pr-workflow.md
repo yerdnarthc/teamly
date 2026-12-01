@@ -22,7 +22,7 @@ The maintainer owns every remote write and every PR state change. An agent must 
 | explicit override                | what the maintainer names, unless `head == base` or head is `main` |
 
 - Push with `but push <branch>` (pushes that branch and its ancestors).
-- Open with `gh pr create --draft --base <base> --head <branch> --body-file <scratch-file>`.
+- Open with `gh pr create --draft --base <base> --head <branch> --title "<title>" --body-file <scratch-file>`.
 - **Do not use `but pr new` for feature PRs.** `refs/heads/gitbutler/target` currently points at `main`'s commit, so `but pr new` would target `main` instead of `develop`. Passing `--base` to `gh pr create` states the base explicitly.
 - Write the PR body to an out-of-repo scratch file (for example `$env:TEMP/teamly-pr-<branch-slug>.md` on Windows or `/tmp/teamly-pr-<branch-slug>.md` on POSIX, where `<branch-slug>` replaces `/` with `-`). A body file inside the repo would be captured by the next `but commit`.
 - Refuse to open a PR when `head == base`, when head is `main`, or when the branch has no commits ahead of base.
@@ -41,7 +41,7 @@ Four tiers decide what an agent may rewrite while syncing docs.
 Tier 1 guardrails:
 
 - Never promote planned work from an accepted ADR or an open spec (for example #23, #24) into runtime docs before it is implemented.
-- Never churn volatile version tables; point at the manifest or lockfile (`package.json`, `teamly/requirements.txt`) instead.
+- Never churn volatile version tables; point at the manifest or lockfile (`teamly-mobile/package.json`, `teamly/requirements.txt`) instead.
 - If a doc statement is already true, leave it alone. Do not rewrite for style.
 
 Repo-local skills under `.agents/skills/` are agent instructions too. When a skill contradicts this contract, the contract wins; update the skill in the same change that owns the behavior. Vendored skills (for example the GitButler `but` skill) are overridden by the matching repo rule instead of being edited.
@@ -84,7 +84,7 @@ No doc updates required: the diff only adds coverage in `teamly/apps/assignments
 Rules:
 
 - Every `### Updated Docs` bullet starts with a backticked repo-relative path (no leading `/`, no `./`).
-- The path must exist on the branch and appear in `git diff --name-only <base>...HEAD`.
+- The path must exist on the branch and appear in `git diff --name-only <base>...HEAD` once committed before opening the PR.
 - `No doc updates required:` needs a concrete reason tied to the diff, not "small change".
 - `### Updated Docs` and `No doc updates required:` are mutually exclusive.
 - `### Needs Human Decision` may accompany either form and must name the path plus a concrete suggestion.
