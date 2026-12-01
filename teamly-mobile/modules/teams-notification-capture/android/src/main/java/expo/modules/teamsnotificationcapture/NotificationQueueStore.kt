@@ -46,16 +46,15 @@ class NotificationQueueStore(context: Context) {
     Context.MODE_PRIVATE
   )
 
-  @Synchronized
-  fun isCaptureEnabled(): Boolean = prefs.getBoolean(KEY_CAPTURE_ENABLED, false)
+  fun isCaptureEnabled(): Boolean = synchronized(LOCK) {
+    prefs.getBoolean(KEY_CAPTURE_ENABLED, false)
+  }
 
-  @Synchronized
-  fun setCaptureEnabled(enabled: Boolean) {
+  fun setCaptureEnabled(enabled: Boolean) = synchronized(LOCK) {
     prefs.edit().putBoolean(KEY_CAPTURE_ENABLED, enabled).apply()
   }
 
-  @Synchronized
-  fun enqueue(item: CapturedNotification) {
+  fun enqueue(item: CapturedNotification) = synchronized(LOCK) {
     val updated = NotificationQueueCodec.append(
       prefs.getString(KEY_PENDING_QUEUE, null),
       item
@@ -63,16 +62,16 @@ class NotificationQueueStore(context: Context) {
     prefs.edit().putString(KEY_PENDING_QUEUE, updated).apply()
   }
 
-  @Synchronized
-  fun drainAll(): List<CapturedNotification> {
+  fun drainAll(): List<CapturedNotification> = synchronized(LOCK) {
     val items = NotificationQueueCodec.parse(prefs.getString(KEY_PENDING_QUEUE, null))
     if (items.isNotEmpty() || prefs.contains(KEY_PENDING_QUEUE)) {
       prefs.edit().remove(KEY_PENDING_QUEUE).apply()
     }
-    return items
+    items
   }
 
   companion object {
+    private val LOCK = Any()
     private const val PREFS_NAME = "teamly_notification_capture"
     private const val KEY_CAPTURE_ENABLED = "capture_enabled"
     private const val KEY_PENDING_QUEUE = "pending_notifications"
