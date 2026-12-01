@@ -344,3 +344,4 @@ MICROSOFT_OAUTH_SCOPES = (
     "EduRoster.ReadBasic",
     "EduAssignments.ReadBasic",
 )
+TEAMS_DEMO_FALLBACK = parse_bool_env(os.environ.get("TEAMS_DEMO_FALLBACK", ""))

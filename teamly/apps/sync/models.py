@@ -34,7 +34,7 @@ class SyncCursor(models.Model):
     subject = models.OneToOneField(
         "academic.Subject", on_delete=models.CASCADE, related_name="sync_cursor"
     )
-    delta_link_ref = models.CharField(max_length=256, blank=True)
+    delta_link_ref = models.TextField(blank=True)
     last_ok_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True)
 

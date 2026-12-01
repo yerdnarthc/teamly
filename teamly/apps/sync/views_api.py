@@ -2,6 +2,11 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .graph_client import (
+    GraphApiError,
+    MicrosoftAccountNotConnectedError,
+    MicrosoftReconnectRequiredError,
+)
 from .microsoft_oauth import (
     MicrosoftAccountConflictError,
     OAuthConfigurationError,
@@ -12,7 +17,7 @@ from .microsoft_oauth import (
     disconnect_microsoft_account,
     serialize_microsoft_account_status,
 )
-from .services import get_sync_diagnostics, sync_demo_teams_for_user
+from .services import get_sync_diagnostics, sync_teams_for_user
 
 
 class SyncTeamsApiView(APIView):
@@ -23,7 +28,33 @@ class SyncTeamsApiView(APIView):
         Deep Service Seam: Ingests external Microsoft Teams assignments for all enrolled subjects
         and returns a structured SyncReport.
         """
-        report = sync_demo_teams_for_user(request.user)
+        try:
+            report = sync_teams_for_user(request.user)
+        except MicrosoftAccountNotConnectedError as exc:
+            return Response(
+                {"error_code": "microsoft_not_connected", "detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except MicrosoftReconnectRequiredError as exc:
+            # Never return 401 here: mobile apiClient treats 401 as Teamly JWT expiry.
+            return Response(
+                {
+                    "error_code": "microsoft_reconnect_required",
+                    "needs_reconnect": True,
+                    "detail": exc.message,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except OAuthConfigurationError as exc:
+            return Response(
+                {"error_code": "oauth_not_configured", "detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except GraphApiError as exc:
+            return Response(
+                {"error_code": exc.code, "detail": exc.message},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
         return Response(report, status=status.HTTP_200_OK)
 
 

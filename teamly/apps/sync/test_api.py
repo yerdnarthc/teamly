@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -8,6 +8,7 @@ from apps.assignments.models import Assignment, Priority, Status
 from apps.sync.models import AssignmentEvent
 
 
+@override_settings(TEAMS_DEMO_FALLBACK=True)
 class SyncApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()

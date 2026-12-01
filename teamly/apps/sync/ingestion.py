@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass, field
 
 from django.db import transaction
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -47,12 +48,48 @@ def _parse_due_date(raw_due) -> datetime.datetime | None:
     return dt
 
 
+def _find_notification_captured_assignment(user, subject, title: str):
+    """
+    ADR-0012 Graph-authoritative precedence: locate an existing notification-captured
+    Assignment for `user` matching the same title (preferring the same subject) so
+    live Graph ingestion can upgrade its External Source Data in-place without
+    duplicating the record or hijacking manual student assignments.
+    """
+    cleaned_title = title.strip()
+    if not cleaned_title:
+        return None
+    notif_marker = (
+        Q(teams_id__startswith="notif:")
+        | Q(teams_id__startswith="notif-")
+        | (Q(source=Assignment.Source.TEAMS) & (Q(teams_id__isnull=True) | Q(teams_id="")))
+    )
+    return (
+        Assignment.objects.filter(
+            user=user,
+            title__iexact=cleaned_title,
+        )
+        .filter(Q(subject=subject) | Q(subject__isnull=True))
+        .filter(notif_marker)
+        .annotate(
+            subject_priority=Case(
+                When(subject=subject, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("subject_priority", "id")
+        .first()
+    )
+
+
 def ingest_subject_assignments(
     user,
     subject,
     raw_assignments: list[dict],
     delta_token: str = "",
     now: datetime.datetime | None = None,
+    *,
+    record_sync_run: bool = True,
 ) -> SyncReport:
     """
     Ingests external Microsoft Teams assignment payloads for an academic subject.
@@ -83,17 +120,24 @@ def ingest_subject_assignments(
 
     with transaction.atomic():
         for item in raw_assignments:
-            teams_id = item.get("id")
-            if not teams_id:
+            raw_teams_id = item.get("id")
+            if not raw_teams_id or not str(raw_teams_id).strip():
                 errors.append(f"Assignment item missing 'id': {item}")
                 continue
 
-            title = item.get("displayName") or item.get("title") or "Untitled Assignment"
+            teams_id = str(raw_teams_id).strip()[:64]
+            title = (
+                str(item.get("displayName") or item.get("title") or "Untitled Assignment")
+                .strip()[:200]
+                or "Untitled Assignment"
+            )
             instructions = _extract_instructions(item.get("instructions", ""))
             due_at = _parse_due_date(item.get("dueDateTime") or item.get("due_at"))
-            teams_url = item.get("webUrl") or item.get("teams_url") or ""
+            teams_url = str(item.get("webUrl") or item.get("teams_url") or "").strip()
 
             assignment = Assignment.objects.filter(user=user, teams_id=teams_id).first()
+            if assignment is None:
+                assignment = _find_notification_captured_assignment(user, subject, title)
 
             if assignment is None:
                 # 1. New Assignment detected
@@ -126,6 +170,14 @@ def ingest_subject_assignments(
                 changed = False
                 deadline_shifted = False
 
+                if assignment.teams_id != teams_id:
+                    assignment.teams_id = teams_id
+                    changed = True
+
+                if assignment.source != Assignment.Source.TEAMS:
+                    assignment.source = Assignment.Source.TEAMS
+                    changed = True
+
                 if assignment.title != title:
                     assignment.title = title
                     changed = True
@@ -151,6 +203,8 @@ def ingest_subject_assignments(
                     # Note: status, priority, subtasks, notes, tags are UNTOUCHED
                     assignment.save(
                         update_fields=[
+                            "teams_id",
+                            "source",
                             "title",
                             "instructions",
                             "due_at",
@@ -181,15 +235,16 @@ def ingest_subject_assignments(
         cursor.last_error = ""
         cursor.save()
 
-        # 4. Record SyncRun
-        SyncRun.objects.create(
-            user=user,
-            started_at=now,
-            finished_at=now,
-            new_count=created_count,
-            updated_count=updated_count,
-            result=SyncRun.Result.SUCCESS,
-        )
+        # 4. Record SyncRun (optional when orchestrated across multiple subjects)
+        if record_sync_run:
+            SyncRun.objects.create(
+                user=user,
+                started_at=now,
+                finished_at=now,
+                new_count=created_count,
+                updated_count=updated_count,
+                result=SyncRun.Result.SUCCESS,
+            )
 
     return SyncReport(
         created_count=created_count,
