@@ -8,14 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Add logo-only brand loading overlay and direct auth launch
-- Add forgot password Maestro & Jest E2E suite and fix UX edge cases
-- Add `.planning/` in .gitignore and update CHANGELOG
-- Add Reanimated 4 motion system and UI polish to Account Recovery flow
-- Add Account Recovery glossary terms and ADR-0011
-- Add GitButler rule and skill
-- Add gh CLI issue-write rule and align issue-tracker docs
-- Add git-cliff config and generate CHANGELOG.md
+- Add deterministic pr-gate workflow, PR template, and tests by @yerdnarthc
+- Address code-review and doc-sync findings for #37 by @yerdnarthc
+- Add doc-sync gate and human-only Draft PR workflow by @yerdnarthc
+- Address code-review cleanup notes for #32 by @yerdnarthc
+- Add per-account login throttle and campus-NAT IP ceilings by @yerdnarthc
+- Add logo-only brand loading overlay and direct auth launch by @yerdnarthc
+- Add forgot password Maestro & Jest E2E suite and fix UX edge cases by @yerdnarthc
+- Add `.planning/` in .gitignore and update CHANGELOG by @yerdnarthc
+- Add Reanimated 4 motion system and UI polish to Account Recovery flow by @yerdnarthc
+- Add Account Recovery glossary terms and ADR-0011 by @yerdnarthc
+- Add GitButler rule and skill by @yerdnarthc
+- Add gh CLI issue-write rule and align issue-tracker docs by @yerdnarthc
+- Add git-cliff config and generate CHANGELOG.md by @yerdnarthc
 - Add user-selectable sorting in API and mobile filter modal by @yerdnarthc
 - Add AI assistance disclaimers and deadline hint extraction by @yerdnarthc
 - Add client-side coalescing railguards, fix reminder duplicates, and add Maestro E2E suite by @yerdnarthc
@@ -31,22 +36,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add application ERD by @yerdnarthc
 
 ### Changed
-- Merge pull request #20 from yerdnarthc/feat/forgot-password-slice
-- Update CHANGELOG
-- Harden Celery TLS, Resend delivery logging, and test isolation
-- Implement Account Recovery Step 3 password reset and session revocation
-- Implement Account Recovery Step 2 verify code and resend flow
-- Implement Account Recovery Step 1 request code API and mobile screen
-- Enforce unique registration email and bootstrap Celery + Resend
-- Switch preview OTA workflow to manual dispatch
-- Switch Maestro appId to com.yerdnarthc.teamly.dev and update ADR-0010
-- Merge pull request #13 from yerdnarthc/chore/eas-ci-quality-gates
-- Streamline AGENTS.md, add stack rules, and configure Serena/RTK
-- Configure EAS variants, CI/CD workflows, ESLint, Jest, and ADR-0010
-- Merge pull request #12 from yerdnarthc/feat/auth-slice
-- Adopt Soft Minimalist design, brand logos, and auth UX fixes
-- Align auth slice to Swiss Timetable
-- Initialize Impeccable PRODUCT.md and Swiss Timetable DESIGN.md
+- Merge pull request #42 from yerdnarthc/develop by @yerdnarthc in [#42](https://github.com/yerdnarthc/teamly/pull/42)
+- Merge pull request #41 from yerdnarthc/feat/ci-pr-gate by @yerdnarthc in [#41](https://github.com/yerdnarthc/teamly/pull/41)
+- Document CI pr-gate enforcement for #38 by @yerdnarthc
+- Merge pull request #40 from yerdnarthc/chore/agent-pr-workflow by @yerdnarthc in [#40](https://github.com/yerdnarthc/teamly/pull/40)
+- Single-source guidance and disable Serena memories by @yerdnarthc
+- Harden auth registration/login and batch JWT revocation by @yerdnarthc
+- Load Django security settings from env and use Redis cache by @yerdnarthc
+- Default manage.py test to local SQLite with TEST_USE_POSTGRES opt-in by @yerdnarthc
+- Align README and PRODUCT.md with Soft Minimalist DESIGN.md and hybrid stack by @yerdnarthc
+- Merge pull request #21 from yerdnarthc/ui-ux-polish/auth-slice by @yerdnarthc in [#21](https://github.com/yerdnarthc/teamly/pull/21)
+- Update CHANGELOG by @yerdnarthc
+- Merge pull request #20 from yerdnarthc/feat/forgot-password-slice by @yerdnarthc in [#20](https://github.com/yerdnarthc/teamly/pull/20)
+- Update CHANGELOG by @yerdnarthc
+- Harden Celery TLS, Resend delivery logging, and test isolation by @yerdnarthc
+- Implement Account Recovery Step 3 password reset and session revocation by @yerdnarthc
+- Implement Account Recovery Step 2 verify code and resend flow by @yerdnarthc
+- Implement Account Recovery Step 1 request code API and mobile screen by @yerdnarthc
+- Enforce unique registration email and bootstrap Celery + Resend by @yerdnarthc
+- Switch preview OTA workflow to manual dispatch by @yerdnarthc
+- Switch Maestro appId to com.yerdnarthc.teamly.dev and update ADR-0010 by @yerdnarthc
+- Merge pull request #13 from yerdnarthc/chore/eas-ci-quality-gates by @yerdnarthc in [#13](https://github.com/yerdnarthc/teamly/pull/13)
+- Streamline AGENTS.md, add stack rules, and configure Serena/RTK by @yerdnarthc
+- Configure EAS variants, CI/CD workflows, ESLint, Jest, and ADR-0010 by @yerdnarthc
+- Merge pull request #12 from yerdnarthc/feat/auth-slice by @yerdnarthc in [#12](https://github.com/yerdnarthc/teamly/pull/12)
+- Adopt Soft Minimalist design, brand logos, and auth UX fixes by @yerdnarthc
+- Align auth slice to Swiss Timetable by @yerdnarthc
+- Initialize Impeccable PRODUCT.md and Swiss Timetable DESIGN.md by @yerdnarthc
 - Merge pull request #10 from yerdnarthc/develop by @yerdnarthc in [#10](https://github.com/yerdnarthc/teamly/pull/10)
 - Align GLOSSARY.md terms and apply Sharp Geometry to mobile by @yerdnarthc
 - Configure workspace typescript.tsdk for teamly-mobile by @yerdnarthc
@@ -84,11 +100,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial commit: Teamly Django auth foundation by @yerdnarthc
 
 ### Fixed
-- Preserve auth 401 errors and map Sign In status messages
-- Prevent Step 2 guard from hijacking Step 3 redirect to Sign In
-- Harden app variant config, preview OTA trigger, and dev scripts
-- Install react-native-worklets directly for expo-doctor
-- Import AiFeedback at module level for Python 3.13 compatibility
+- Harden pr-gate fence, path, and field validation by @yerdnarthc
+- Force-drop Postgres test DB when Supavisor holds idle session by @yerdnarthc
+- Isolate expired-token logout, clear cache on forced 401, and fix root lint warnings by @yerdnarthc
+- Isolate Teams subject and assignment IDs per student by @yerdnarthc
+- Preserve auth 401 errors and map Sign In status messages by @yerdnarthc
+- Prevent Step 2 guard from hijacking Step 3 redirect to Sign In by @yerdnarthc
+- Harden app variant config, preview OTA trigger, and dev scripts by @yerdnarthc
+- Install react-native-worklets directly for expo-doctor by @yerdnarthc
+- Import AiFeedback at module level for Python 3.13 compatibility by @yerdnarthc
 - Roll back useThemeStore on non-abort API errors by @yerdnarthc
 - Protect TEAMS external source fields from overwrite by @yerdnarthc
 - Resolve reminder sync, ordering, auth state, and detail UI gaps by @yerdnarthc
@@ -111,7 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove dynamic shadow utility to prevent CssInterop remount warning by @yerdnarthc
 
 ### New Contributors
-* @yerdnarthc made their first contribution in [#10](https://github.com/yerdnarthc/teamly/pull/10)
+* @yerdnarthc made their first contribution in [#42](https://github.com/yerdnarthc/teamly/pull/42)
 
 
 <!-- generated by git-cliff -->
