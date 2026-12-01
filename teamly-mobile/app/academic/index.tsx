@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
+  Pressable,
   RefreshControl,
+  ScrollView,
+  Text,
+  View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,9 +19,9 @@ import {
   GraduationCap,
   Layers,
 } from "lucide-react-native";
-import { apiClient } from "../../src/services/apiClient";
-import { useAssignmentFilterStore } from "../../src/stores/assignmentFilterStore";
-import { useThemeStore } from "../../src/stores/themeStore";
+import { apiClient } from "@/services/apiClient";
+import { useAssignmentFilterStore } from "@/stores/assignmentFilterStore";
+import { useThemeStore } from "@/stores/themeStore";
 
 interface AcademicTermItem {
   id: number;
@@ -112,25 +112,25 @@ export default function AcademicSubjectsScreen() {
   return (
     <SafeAreaView
       edges={["top", "bottom", "left", "right"]}
-      className="flex-1 bg-slate-50 dark:bg-slate-900"
+      className="flex-1 bg-slate-50 dark:bg-slate-950"
     >
       {/* Header Bar */}
-      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 bg-slate-50 dark:bg-slate-950">
         <View className="flex-row items-center">
-          <TouchableOpacity
+          <Pressable
             onPress={() => router.back()}
+            accessibilityRole="button"
             accessibilityLabel="Go back"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            className="w-11 h-11 rounded-none bg-white dark:bg-slate-800 justify-center items-center border border-slate-200 dark:border-slate-700 mr-3"
+            className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center mr-3"
           >
             <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#0f172a"} />
-          </TouchableOpacity>
+          </Pressable>
           <View>
             <Text className="text-xl font-bold text-slate-900 dark:text-white">
               Subjects & Terms
             </Text>
-            <Text className="text-xs text-slate-500 dark:text-slate-400">
-              {subjects?.length || 0} enrolled courses
+            <Text className="text-xs font-mono text-slate-500 dark:text-slate-400">
+              {subjects?.length ?? 0} enrolled courses
             </Text>
           </View>
         </View>
@@ -145,44 +145,101 @@ export default function AcademicSubjectsScreen() {
         </View>
       ) : (
         <ScrollView
-          className="flex-1 px-5 pt-4"
+          className="flex-1 px-5 pt-3"
           contentContainerStyle={{ paddingBottom: 48 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+            />
           }
         >
+          {/* Term Filter Chips */}
+          {terms && terms.length > 0 && (
+            <View className="mb-5">
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8 }}
+              >
+                <Pressable
+                  testID="term-filter-all"
+                  onPress={() => setSelectedTermId(null)}
+                  accessibilityRole="button"
+                  className={`min-h-[48px] px-4 rounded-[8px] justify-center items-center ${
+                    selectedTermId === null
+                      ? "bg-brand-600"
+                      : "bg-white dark:bg-slate-900"
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      selectedTermId === null
+                        ? "text-white"
+                        : "text-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    All Terms
+                  </Text>
+                </Pressable>
+
+                {terms.map((term) => {
+                  const isSelected = selectedTermId === term.id;
+                  return (
+                    <Pressable
+                      key={`chip-${term.id}`}
+                      testID={`term-filter-${term.id}`}
+                      onPress={() =>
+                        setSelectedTermId(isSelected ? null : term.id)
+                      }
+                      accessibilityRole="button"
+                      className={`min-h-[48px] px-4 rounded-[8px] justify-center items-center ${
+                        isSelected
+                          ? "bg-brand-600"
+                          : "bg-white dark:bg-slate-900"
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
+                          isSelected
+                            ? "text-white"
+                            : "text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {term.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           {/* Academic Terms Section */}
           {terms && terms.length > 0 && (
             <View className="mb-6">
-              <View className="flex-row items-center justify-between mb-3">
-                <View className="flex-row items-center">
-                  <Calendar size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
-                  <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
-                    Academic Terms
-                  </Text>
-                </View>
-                {selectedTermId !== null && (
-                  <TouchableOpacity onPress={() => setSelectedTermId(null)}>
-                    <Text className="text-xs font-semibold text-brand-600 dark:text-brand-400">
-                      Show all terms
-                    </Text>
-                  </TouchableOpacity>
-                )}
+              <View className="flex-row items-center mb-3">
+                <Calendar size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+                <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
+                  Academic Terms
+                </Text>
               </View>
 
               {terms.map((term) => {
                 const isSelected = selectedTermId === term.id;
                 return (
-                  <TouchableOpacity
+                  <Pressable
                     key={term.id}
+                    testID={`term-card-${term.id}`}
                     onPress={() =>
                       setSelectedTermId(isSelected ? null : term.id)
                     }
-                    className={`p-4 rounded-none mb-2.5 border ${
+                    accessibilityRole="button"
+                    className={`p-4 min-h-[48px] rounded-[16px] mb-2.5 ${
                       isSelected
-                        ? "bg-brand-50 dark:bg-brand-950/60 border-brand-500 dark:border-brand-500"
-                        : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                        ? "bg-brand-50 dark:bg-brand-950/60"
+                        : "bg-white dark:bg-slate-900"
                     }`}
                   >
                     <View className="flex-row items-center justify-between mb-1.5">
@@ -197,10 +254,10 @@ export default function AcademicSubjectsScreen() {
                       </View>
 
                       <View
-                        className={`px-2.5 py-0.5 rounded-none ${
+                        className={`px-2.5 py-1 rounded-[8px] ${
                           term.is_active
-                            ? "bg-emerald-100 dark:bg-emerald-950/70"
-                            : "bg-slate-100 dark:bg-slate-700"
+                            ? "bg-emerald-50 dark:bg-emerald-950/70"
+                            : "bg-slate-100 dark:bg-slate-800"
                         }`}
                       >
                         <Text
@@ -216,15 +273,16 @@ export default function AcademicSubjectsScreen() {
                     </View>
 
                     <View className="flex-row items-center justify-between mt-1">
-                      <Text className="text-xs text-slate-500 dark:text-slate-400">
-                        {formatShortDate(term.starts_on)} – {formatShortDate(term.ends_on)}
+                      <Text className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                        {formatShortDate(term.starts_on)} –{" "}
+                        {formatShortDate(term.ends_on)}
                       </Text>
-                      <Text className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <Text className="text-xs font-semibold font-mono text-slate-600 dark:text-slate-300">
                         {term.subject_count ?? 0}{" "}
                         {(term.subject_count ?? 0) === 1 ? "course" : "courses"}
                       </Text>
                     </View>
-                  </TouchableOpacity>
+                  </Pressable>
                 );
               })}
             </View>
@@ -242,14 +300,16 @@ export default function AcademicSubjectsScreen() {
             filteredSubjects.map((subject) => {
               const accentColor = subject.color || "#3b82f6";
               return (
-                <TouchableOpacity
+                <Pressable
                   key={subject.id}
+                  testID={`subject-card-${subject.id}`}
                   onPress={() => handleOpenCourseAssignments(subject.id)}
-                  className="bg-white dark:bg-slate-800 rounded-none p-4 mb-3 border border-slate-200 dark:border-slate-700 flex-row items-center"
+                  accessibilityRole="button"
+                  className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-3 flex-row items-center min-h-[48px]"
                 >
-                  {/* Color Accent Pill */}
+                  {/* Soft Accent Pill */}
                   <View
-                    className="w-2 self-stretch rounded-none mr-3.5"
+                    className="w-1.5 self-stretch rounded-full mr-3.5"
                     style={{ backgroundColor: accentColor }}
                   />
 
@@ -272,13 +332,13 @@ export default function AcademicSubjectsScreen() {
                     </Text>
 
                     <View className="flex-row items-center gap-2">
-                      <View className="bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1 rounded-none border border-blue-200 dark:border-blue-800">
-                        <Text className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                      <View className="bg-brand-50 dark:bg-brand-950/70 px-2.5 py-1 rounded-[8px]">
+                        <Text className="text-[11px] font-semibold font-mono text-brand-700 dark:text-brand-300">
                           {subject.active_assignment_count} active
                         </Text>
                       </View>
-                      <View className="bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-none">
-                        <Text className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      <View className="bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-[8px]">
+                        <Text className="text-[11px] font-medium font-mono text-slate-600 dark:text-slate-300">
                           {subject.assignment_count} total
                         </Text>
                       </View>
@@ -286,18 +346,37 @@ export default function AcademicSubjectsScreen() {
                   </View>
 
                   <ChevronRight size={18} color="#94a3b8" />
-                </TouchableOpacity>
+                </Pressable>
               );
             })
           ) : (
-            <View className="bg-white dark:bg-slate-800 rounded-none p-8 border border-slate-200 dark:border-slate-700 items-center">
+            <View
+              testID="academic-empty-state"
+              className="bg-white dark:bg-slate-900 rounded-[16px] p-8 items-center"
+            >
               <BookOpen size={40} color="#94a3b8" />
               <Text className="text-base font-bold text-slate-800 dark:text-slate-200 mt-3 text-center">
-                No enrolled subjects found
+                {selectedTermId !== null
+                  ? "No subjects in this term"
+                  : "No enrolled subjects found"}
               </Text>
               <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1 leading-5">
-                Your synced Microsoft Teams courses and academic terms will appear here.
+                {selectedTermId !== null
+                  ? "Switch back to All Terms to view your other enrolled courses."
+                  : "Your synced Microsoft Teams courses and academic terms will appear here."}
               </Text>
+              {selectedTermId !== null && (
+                <Pressable
+                  testID="academic-reset-term-button"
+                  onPress={() => setSelectedTermId(null)}
+                  accessibilityRole="button"
+                  className="mt-4 bg-brand-600 px-5 min-h-[48px] rounded-[12px] justify-center items-center"
+                >
+                  <Text className="text-base font-semibold text-white">
+                    Show All Terms
+                  </Text>
+                </Pressable>
+              )}
             </View>
           )}
         </ScrollView>
