@@ -175,6 +175,17 @@ def sync_teams_for_user(
             failed_count += 1
             continue
 
+        for item in raw_assignments:
+            asg_id = str(item.get("id") or "").strip()
+            if asg_id and "resources" not in item:
+                try:
+                    item["resources"] = client.fetch_assignment_resources(
+                        subj.teams_group_id, asg_id
+                    )
+                except GraphApiError:
+                    # Preserve assignment sync even if a single assignment's resources call fails.
+                    pass
+
         report = ingest_subject_assignments(
             user=user,
             subject=subj,

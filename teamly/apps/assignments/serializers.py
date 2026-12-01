@@ -1,8 +1,8 @@
 from rest_framework import serializers
 
 from apps.academic.models import Subject
-from apps.ai_assistant.models import AiSummary
-from .models import Assignment, Priority, Status, Subtask
+from apps.ai_assistant.models import AiSummary, DeadlineHistory
+from .models import Assignment, Attachment, Priority, Status, Subtask
 from .querysets import expand_priority_codes
 
 
@@ -37,6 +37,20 @@ class AiSummaryBriefSerializer(serializers.ModelSerializer):
         fields = ("summary", "requirements", "deadlines", "suggested_subtasks", "model", "created_at")
 
 
+class AttachmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Attachment
+        fields = ("id", "label", "url_or_drive_id", "kind", "added_by")
+        read_only_fields = fields
+
+
+class DeadlineHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DeadlineHistory
+        fields = ("id", "old_due", "new_due", "detected_at", "source")
+        read_only_fields = fields
+
+
 class AssignmentListSerializer(serializers.ModelSerializer):
     status = StatusSerializer(read_only=True)
     priority = PrioritySerializer(read_only=True)
@@ -69,6 +83,8 @@ class AssignmentDetailSerializer(serializers.ModelSerializer):
     priority = PrioritySerializer(read_only=True)
     subject = SubjectBriefSerializer(read_only=True)
     subtasks = SubtaskSerializer(many=True, read_only=True)
+    attachments = AttachmentSerializer(many=True, read_only=True)
+    deadline_history = serializers.SerializerMethodField()
     ai_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -85,10 +101,19 @@ class AssignmentDetailSerializer(serializers.ModelSerializer):
             "priority",
             "subject",
             "subtasks",
+            "attachments",
+            "deadline_history",
             "ai_summary",
             "created_at",
             "updated_at",
         )
+
+    def get_deadline_history(self, obj):
+        entries = sorted(
+            obj.deadline_history.all(),
+            key=lambda h: (h.detected_at, h.id),
+        )
+        return DeadlineHistorySerializer(entries, many=True).data
 
     def get_ai_summary(self, obj):
         try:

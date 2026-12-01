@@ -9,20 +9,23 @@ from rest_framework.test import APIClient
 
 from apps.academic.models import AcademicTerm, Subject
 from apps.accounts.models import MicrosoftAccount
+from apps.ai_assistant.models import DeadlineHistory
 from apps.assignments.models import (
     Assignment,
+    Attachment,
     PersonalNote,
     Priority,
     Status,
     Subtask,
     Tag,
 )
+from apps.notifications.models import NotificationPreference, Reminder
 from apps.sync.graph_client import (
     GRAPH_EDUCATION_CLASSES_URL,
     MicrosoftReconnectRequiredError,
 )
 from apps.sync.microsoft_oauth import decrypt_token, encrypt_token
-from apps.sync.models import SyncCursor, SyncRun
+from apps.sync.models import AssignmentEvent, SyncCursor, SyncRun
 from apps.sync.services import sync_teams_for_user
 
 
@@ -135,6 +138,8 @@ class LiveGraphSyncTests(TestCase):
                     "value": [],
                     "@odata.deltaLink": "https://graph.microsoft.com/v1.0/education/classes/cls-2/assignments/delta?$deltatoken=cls2-tok",
                 }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
             raise AssertionError(f"Unexpected URL: {url}")
 
         report = sync_teams_for_user(self.user, http_transport=fake_transport)
@@ -174,6 +179,8 @@ class LiveGraphSyncTests(TestCase):
                     ],
                     "@odata.deltaLink": f"{long_delta_link}-v2",
                 }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
             raise AssertionError(f"Unexpected incremental URL: {url}")
 
         report2 = sync_teams_for_user(self.user, http_transport=incremental_transport)
@@ -211,6 +218,8 @@ class LiveGraphSyncTests(TestCase):
                     "value": [{"id": "asg-410", "displayName": "Fresh Assignment"}],
                     "@odata.deltaLink": fresh_delta,
                 }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
             raise AssertionError(f"Unexpected URL: {url}")
 
         report = sync_teams_for_user(self.user, http_transport=fake_transport)
@@ -300,6 +309,8 @@ class LiveGraphSyncTests(TestCase):
                 }
             if url.endswith("/classes/cls-bad/assignments/delta"):
                 return 500, {"error": {"code": "InternalServerError", "message": "Graph hiccup"}}
+            if url.endswith("/resources"):
+                return 200, {"value": []}
             raise AssertionError(f"Unexpected URL: {url}")
 
         report = sync_teams_for_user(self.user, http_transport=fake_transport)
@@ -378,6 +389,8 @@ class LiveGraphSyncTests(TestCase):
                     ],
                     "@odata.deltaLink": "https://graph.microsoft.com/v1.0/delta-se",
                 }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
             raise AssertionError(f"Unexpected URL: {url}")
 
         report = sync_teams_for_user(self.user, http_transport=fake_transport)
@@ -416,3 +429,252 @@ class LiveGraphSyncTests(TestCase):
         ssr_resp = self.client.post(reverse("sync:trigger"))
         self.assertRedirects(ssr_resp, reverse("sync:sync"))
         self.assertEqual(Assignment.objects.filter(user=self.user).count(), 0)
+
+    def test_deadline_shift_records_history_emits_deadline_changed_and_reschedules_reminder(self):
+        self._connect_account()
+        NotificationPreference.objects.create(
+            user=self.user, deadline_enabled=True, lead_hours=24
+        )
+        due_1 = timezone.now().replace(microsecond=0) + datetime.timedelta(days=3)
+        due_2 = due_1 + datetime.timedelta(days=4)
+
+        def initial_transport(method, url, headers, body):
+            if url == GRAPH_EDUCATION_CLASSES_URL:
+                return 200, {"value": [{"id": "cls-dh", "displayName": "Databases", "term": None}]}
+            if url.endswith("/classes/cls-dh/assignments/delta"):
+                return 200, {
+                    "value": [
+                        {
+                            "id": "asg-dh-1",
+                            "displayName": "ER Diagram",
+                            "instructions": {"content": "Submit PDF"},
+                            "dueDateTime": due_1.isoformat(),
+                        }
+                    ],
+                    "@odata.deltaLink": "https://graph.microsoft.com/v1.0/delta-dh-1",
+                }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        sync_teams_for_user(self.user, http_transport=initial_transport)
+        asg = Assignment.objects.get(user=self.user, teams_id="asg-dh-1")
+        self.assertEqual(DeadlineHistory.objects.filter(assignment=asg).count(), 0)
+
+        # Non-deadline edit: title changes, due_at unchanged -> ASSIGNMENT_UPDATED, NO DeadlineHistory
+        def title_only_transport(method, url, headers, body):
+            if url == GRAPH_EDUCATION_CLASSES_URL:
+                return 200, {"value": [{"id": "cls-dh", "displayName": "Databases", "term": None}]}
+            if url == "https://graph.microsoft.com/v1.0/delta-dh-1":
+                return 200, {
+                    "value": [
+                        {
+                            "id": "asg-dh-1",
+                            "displayName": "ER Diagram (Clarified)",
+                            "instructions": {"content": "Submit PDF + SQL"},
+                            "dueDateTime": due_1.isoformat(),
+                        }
+                    ],
+                    "@odata.deltaLink": "https://graph.microsoft.com/v1.0/delta-dh-2",
+                }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        sync_teams_for_user(self.user, http_transport=title_only_transport)
+        self.assertEqual(DeadlineHistory.objects.filter(assignment=asg).count(), 0)
+        self.assertEqual(
+            AssignmentEvent.objects.filter(assignment=asg, kind="DEADLINE_CHANGED").count(),
+            0,
+        )
+        self.assertEqual(
+            AssignmentEvent.objects.filter(assignment=asg, kind="ASSIGNMENT_UPDATED").count(),
+            1,
+        )
+
+        # Deadline shift: due_1 -> due_2 -> DeadlineHistory(source="GRAPH") + DEADLINE_CHANGED + Reminder rescheduled
+        def deadline_shift_transport(method, url, headers, body):
+            if url == GRAPH_EDUCATION_CLASSES_URL:
+                return 200, {"value": [{"id": "cls-dh", "displayName": "Databases", "term": None}]}
+            if url == "https://graph.microsoft.com/v1.0/delta-dh-2":
+                return 200, {
+                    "value": [
+                        {
+                            "id": "asg-dh-1",
+                            "displayName": "ER Diagram (Clarified)",
+                            "instructions": {"content": "Submit PDF + SQL"},
+                            "dueDateTime": due_2.isoformat(),
+                        }
+                    ],
+                    "@odata.deltaLink": "https://graph.microsoft.com/v1.0/delta-dh-3",
+                }
+            if url.endswith("/resources"):
+                return 200, {"value": []}
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        sync_teams_for_user(self.user, http_transport=deadline_shift_transport)
+        history = list(DeadlineHistory.objects.filter(assignment=asg).order_by("detected_at", "id"))
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0].old_due, due_1)
+        self.assertEqual(history[0].new_due, due_2)
+        self.assertEqual(history[0].source, "GRAPH")
+        self.assertEqual(
+            AssignmentEvent.objects.filter(assignment=asg, kind="DEADLINE_CHANGED").count(),
+            1,
+        )
+        reminder = Reminder.objects.get(assignment=asg)
+        self.assertAlmostEqual(
+            reminder.remind_at.timestamp(),
+            (due_2 - datetime.timedelta(hours=24)).timestamp(),
+            delta=5,
+        )
+
+    def test_polymorphic_teams_attachments_idempotent_preserves_user_data_and_detail_api(self):
+        self._connect_account()
+        due_1 = timezone.now().replace(microsecond=0) + datetime.timedelta(days=5)
+        due_2 = due_1 + datetime.timedelta(days=2)
+
+        resources_payload = [
+            {
+                "id": "res-1",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationLinkResource",
+                    "displayName": "Course Reference Site",
+                    "link": "https://docs.example.edu/reference",
+                },
+            },
+            {
+                "id": "res-2",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationFileResource",
+                    "displayName": "Grading Rubric.pdf",
+                    "fileUrl": "https://contoso.sharepoint.com/rubric.pdf",
+                },
+            },
+            {
+                "id": "res-3",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationMediaResource",
+                    "displayName": "Lecture Walkthrough.mp4",
+                    "fileUrl": "https://contoso.sharepoint.com/walkthrough.mp4",
+                },
+            },
+            {
+                "id": "res-4",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationWordResource",
+                    "displayName": "Lab Template.docx",
+                    "fileUrl": "https://contoso.sharepoint.com/template.docx",
+                },
+            },
+        ]
+
+        def make_transport(due_dt, delta_in, delta_out):
+            def _transport(method, url, headers, body):
+                if url == GRAPH_EDUCATION_CLASSES_URL:
+                    return 200, {"value": [{"id": "cls-att", "displayName": "Web Dev", "term": None}]}
+                if url == delta_in:
+                    return 200, {
+                        "value": [
+                            {
+                                "id": "asg-att-1",
+                                "displayName": "Final Project",
+                                "instructions": {"content": "Build web app"},
+                                "dueDateTime": due_dt.isoformat(),
+                            }
+                        ],
+                        "@odata.deltaLink": delta_out,
+                    }
+                if url.endswith("/classes/cls-att/assignments/asg-att-1/resources"):
+                    return 200, {"value": resources_payload}
+                raise AssertionError(f"Unexpected URL: {url}")
+
+            return _transport
+
+        # 1. Initial sync ingests all 4 polymorphic Teams attachments
+        sync_teams_for_user(
+            self.user,
+            http_transport=make_transport(
+                due_1,
+                "https://graph.microsoft.com/v1.0/education/classes/cls-att/assignments/delta",
+                "https://graph.microsoft.com/v1.0/delta-att-1",
+            ),
+        )
+        asg = Assignment.objects.get(user=self.user, teams_id="asg-att-1")
+        teams_atts = list(
+            Attachment.objects.filter(assignment=asg, added_by=Attachment.AddedBy.TEAMS)
+        )
+        self.assertEqual(len(teams_atts), 4)
+        by_url = {a.url_or_drive_id: a for a in teams_atts}
+        self.assertEqual(by_url["https://docs.example.edu/reference"].kind, Attachment.Kind.LINK)
+        self.assertEqual(by_url["https://contoso.sharepoint.com/rubric.pdf"].kind, Attachment.Kind.RUBRIC)
+        self.assertEqual(by_url["https://contoso.sharepoint.com/walkthrough.mp4"].kind, Attachment.Kind.SPEC)
+        self.assertEqual(by_url["https://contoso.sharepoint.com/template.docx"].kind, Attachment.Kind.TEMPLATE)
+
+        # Student adds personal attachment + managed data
+        asg.status = self.status_in_progress
+        asg.priority = self.priority_urgent
+        asg.save(update_fields=["status", "priority"])
+        Subtask.objects.create(assignment=asg, title="Set up repo", is_done=True)
+        PersonalNote.objects.create(assignment=asg, body="Ask prof about rubric")
+        user_att = Attachment.objects.create(
+            assignment=asg,
+            label="My Wireframes",
+            url_or_drive_id="https://figma.com/file/mine",
+            kind=Attachment.Kind.LINK,
+            added_by=Attachment.AddedBy.USER,
+        )
+
+        # 2. Repeated sync with identical resources is idempotent & preserves USER attachment + managed data
+        repeat_report = sync_teams_for_user(
+            self.user,
+            http_transport=make_transport(
+                due_1,
+                "https://graph.microsoft.com/v1.0/delta-att-1",
+                "https://graph.microsoft.com/v1.0/delta-att-2",
+            ),
+        )
+        self.assertEqual(repeat_report["unchanged_count"], 1)
+        self.assertEqual(
+            Attachment.objects.filter(assignment=asg, added_by=Attachment.AddedBy.TEAMS).count(),
+            4,
+        )
+        self.assertTrue(Attachment.objects.filter(id=user_att.id, added_by=Attachment.AddedBy.USER).exists())
+        asg.refresh_from_db()
+        self.assertEqual(asg.status, self.status_in_progress)
+        self.assertEqual(asg.priority, self.priority_urgent)
+        self.assertEqual(asg.subtasks.count(), 1)
+        self.assertEqual(asg.notes.count(), 1)
+
+        # 3. Shift deadline twice to verify chronological deadline_history + attachments in detail API
+        due_3 = due_2 + datetime.timedelta(days=3)
+        sync_teams_for_user(
+            self.user,
+            http_transport=make_transport(
+                due_2,
+                "https://graph.microsoft.com/v1.0/delta-att-2",
+                "https://graph.microsoft.com/v1.0/delta-att-3",
+            ),
+        )
+        sync_teams_for_user(
+            self.user,
+            http_transport=make_transport(
+                due_3,
+                "https://graph.microsoft.com/v1.0/delta-att-3",
+                "https://graph.microsoft.com/v1.0/delta-att-4",
+            ),
+        )
+        detail_resp = self.api_client.get(
+            reverse("api_v1_assignments:assignment-detail", args=[asg.id])
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertEqual(len(detail_resp.data["attachments"]), 5)
+        added_by_values = {a["added_by"] for a in detail_resp.data["attachments"]}
+        self.assertEqual(added_by_values, {Attachment.AddedBy.TEAMS, Attachment.AddedBy.USER})
+
+        self.assertEqual(len(detail_resp.data["deadline_history"]), 2)
+        dh_first, dh_second = detail_resp.data["deadline_history"]
+        self.assertEqual(dh_first["source"], "GRAPH")
+        self.assertEqual(dh_second["source"], "GRAPH")
+        self.assertEqual(dh_first["new_due"], dh_second["old_due"])
+        self.assertLessEqual(dh_first["detected_at"], dh_second["detected_at"])

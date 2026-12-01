@@ -7,8 +7,10 @@ from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from apps.assignments.models import Assignment, Priority, Status
+from apps.ai_assistant.models import DeadlineHistory
+from apps.assignments.models import Assignment, Attachment, Priority, Status
 from apps.notifications.services import schedule_deadline_reminder
+from .graph_client import normalize_graph_resource
 from .models import AssignmentEvent, SyncCursor, SyncRun
 
 
@@ -80,6 +82,50 @@ def _find_notification_captured_assignment(user, subject, title: str):
         .order_by("subject_priority", "id")
         .first()
     )
+
+
+def _sync_teams_attachments(
+    assignment: Assignment, raw_resources: list[dict] | None
+) -> bool:
+    """
+    Idempotently upserts Teams-sourced Attachments (added_by=TEAMS) from Graph
+    assignment resources while never touching student-added Attachments (added_by=USER).
+    """
+    if raw_resources is None:
+        return False
+
+    changed = False
+    seen_urls: set[str] = set()
+    for raw in raw_resources:
+        normalized = normalize_graph_resource(raw)
+        if normalized is None:
+            continue
+        url = normalized["url_or_drive_id"]
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        existing = Attachment.objects.filter(
+            assignment=assignment,
+            added_by=Attachment.AddedBy.TEAMS,
+            url_or_drive_id=url,
+        ).first()
+        if existing is None:
+            Attachment.objects.create(
+                assignment=assignment,
+                label=normalized["label"],
+                url_or_drive_id=url,
+                kind=normalized["kind"],
+                added_by=Attachment.AddedBy.TEAMS,
+            )
+            changed = True
+        elif existing.label != normalized["label"] or existing.kind != normalized["kind"]:
+            existing.label = normalized["label"]
+            existing.kind = normalized["kind"]
+            existing.save(update_fields=["label", "kind"])
+            changed = True
+
+    return changed
 
 
 def ingest_subject_assignments(
@@ -164,11 +210,13 @@ def ingest_subject_assignments(
 
                 # Schedule initial deadline reminder per student preference
                 schedule_deadline_reminder(assignment)
+                _sync_teams_attachments(assignment, item.get("resources"))
 
             else:
                 # 2. Existing Assignment: reconcile external source data
                 changed = False
                 deadline_shifted = False
+                previous_due = assignment.due_at
 
                 if assignment.teams_id != teams_id:
                     assignment.teams_id = teams_id
@@ -199,31 +247,47 @@ def ingest_subject_assignments(
                     assignment.subject = subject
                     changed = True
 
-                if changed:
-                    # Note: status, priority, subtasks, notes, tags are UNTOUCHED
-                    assignment.save(
-                        update_fields=[
-                            "teams_id",
-                            "source",
-                            "title",
-                            "instructions",
-                            "due_at",
-                            "teams_url",
-                            "subject",
-                            "updated_at",
-                        ]
-                    )
+                attachments_changed = _sync_teams_attachments(
+                    assignment, item.get("resources")
+                )
+
+                if changed or attachments_changed:
+                    if changed:
+                        # Note: status, priority, subtasks, notes, tags are UNTOUCHED
+                        assignment.save(
+                            update_fields=[
+                                "teams_id",
+                                "source",
+                                "title",
+                                "instructions",
+                                "due_at",
+                                "teams_url",
+                                "subject",
+                                "updated_at",
+                            ]
+                        )
                     updated_count += 1
 
-                    AssignmentEvent.objects.create(
-                        user=user,
-                        assignment=assignment,
-                        kind="ASSIGNMENT_UPDATED",
-                    )
-                    events_emitted += 1
-
                     if deadline_shifted:
+                        DeadlineHistory.objects.create(
+                            assignment=assignment,
+                            old_due=previous_due,
+                            new_due=due_at,
+                            source="GRAPH",
+                        )
+                        AssignmentEvent.objects.create(
+                            user=user,
+                            assignment=assignment,
+                            kind="DEADLINE_CHANGED",
+                        )
                         schedule_deadline_reminder(assignment)
+                    else:
+                        AssignmentEvent.objects.create(
+                            user=user,
+                            assignment=assignment,
+                            kind="ASSIGNMENT_UPDATED",
+                        )
+                    events_emitted += 1
                 else:
                     unchanged_count += 1
 

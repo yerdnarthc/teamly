@@ -23,7 +23,7 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         return (
             Assignment.objects.for_user(self.request.user)
             .select_related("status", "priority", "subject")
-            .prefetch_related("subtasks")
+            .prefetch_related("subtasks", "attachments", "deadline_history")
             .filter_by_params(
                 upcoming=params.get("upcoming") == "true",
                 search_query=params.get("q") or params.get("search") or "",

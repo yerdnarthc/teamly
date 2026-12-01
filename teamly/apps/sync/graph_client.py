@@ -6,6 +6,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from apps.accounts.models import MicrosoftAccount
+from apps.assignments.models import Attachment
 from .microsoft_oauth import (
     HttpTransport,
     OAuthConfigurationError,
@@ -18,6 +19,9 @@ from .microsoft_oauth import (
 GRAPH_EDUCATION_CLASSES_URL = "https://graph.microsoft.com/v1.0/education/me/classes"
 GRAPH_CLASS_ASSIGNMENTS_DELTA_URL = (
     "https://graph.microsoft.com/v1.0/education/classes/{class_id}/assignments/delta"
+)
+GRAPH_ASSIGNMENT_RESOURCES_URL = (
+    "https://graph.microsoft.com/v1.0/education/classes/{class_id}/assignments/{assignment_id}/resources"
 )
 TOKEN_REFRESH_BUFFER_SECONDS = 120
 UNRECOVERABLE_OAUTH_ERRORS = frozenset(
@@ -68,6 +72,65 @@ def _extract_graph_error(payload: dict[str, Any], default_message: str) -> tuple
     if isinstance(err, str) and err:
         return err, str(payload.get("error_description") or default_message)
     return "graph_error", default_message
+
+
+def normalize_graph_resource(raw_wrapper: dict[str, Any]) -> dict[str, str] | None:
+    """
+    Polymorphically extracts attachment metadata from a Microsoft Graph
+    educationAssignmentResource payload (or unwrapped resource dict).
+    """
+    if not isinstance(raw_wrapper, dict):
+        return None
+    resource = (
+        raw_wrapper.get("resource")
+        if isinstance(raw_wrapper.get("resource"), dict)
+        else raw_wrapper
+    )
+    odata_type = str(resource.get("@odata.type") or "").lower()
+
+    if "linkresource" in odata_type:
+        raw_url = resource.get("link") or resource.get("webUrl") or ""
+    else:
+        raw_url = (
+            resource.get("fileUrl")
+            or resource.get("link")
+            or resource.get("webUrl")
+            or ""
+        )
+
+    url = str(raw_url).strip()
+    if not url:
+        return None
+
+    label = (
+        str(resource.get("displayName") or raw_wrapper.get("displayName") or url)
+        .strip()[:120]
+        or url[:120]
+    )
+    lower_label = label.lower()
+
+    if "linkresource" in odata_type:
+        kind = Attachment.Kind.LINK
+    elif "rubric" in lower_label:
+        kind = Attachment.Kind.RUBRIC
+    elif "template" in lower_label:
+        kind = Attachment.Kind.TEMPLATE
+    elif any(
+        token in odata_type
+        for token in ("file", "media", "word", "excel", "powerpoint")
+    ) or any(
+        token in lower_label
+        for token in ("spec", "instruction", "guideline", "brief")
+    ):
+        kind = Attachment.Kind.SPEC
+    else:
+        kind = Attachment.Kind.LINK
+
+    return {
+        "label": label,
+        "url_or_drive_id": url,
+        "kind": kind,
+    }
 
 
 class MicrosoftGraphClient:
@@ -287,3 +350,26 @@ class MicrosoftGraphClient:
             next_url = str(next_link).strip() if next_link else None
 
         return assignments, new_delta_link
+
+    def fetch_assignment_resources(
+        self, class_id: str, assignment_id: str
+    ) -> list[dict[str, Any]]:
+        resources: list[dict[str, Any]] = []
+        encoded_class_id = urllib.parse.quote(class_id, safe="")
+        encoded_assignment_id = urllib.parse.quote(assignment_id, safe="")
+        next_url: str | None = GRAPH_ASSIGNMENT_RESOURCES_URL.format(
+            class_id=encoded_class_id,
+            assignment_id=encoded_assignment_id,
+        )
+        seen_urls: set[str] = set()
+
+        while next_url and next_url not in seen_urls:
+            seen_urls.add(next_url)
+            payload = self.get_json(next_url)
+            items = payload.get("value")
+            if isinstance(items, list):
+                resources.extend(item for item in items if isinstance(item, dict))
+            next_link = payload.get("@odata.nextLink")
+            next_url = str(next_link).strip() if next_link else None
+
+        return resources
