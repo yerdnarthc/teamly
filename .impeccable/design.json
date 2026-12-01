@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T02:44:00+08:00",
+  "generatedAt": "2026-12-02T00:10:00+08:00",
   "title": "Design System: Teamly — Soft Minimalist",
   "extensions": {
     "colorMeta": {
@@ -22,11 +22,16 @@
       "headline": { "displayName": "Headline", "purpose": "Screen titles." },
       "title": { "displayName": "Title", "purpose": "Card and section titles." },
       "body": { "displayName": "Body", "purpose": "Helper copy, instructions, and form inputs." },
-      "label": { "displayName": "Label", "purpose": "Uppercase tracked field and section labels." }
+      "label": { "displayName": "Label", "purpose": "Uppercase tracked field and section labels." },
+      "mono": { "displayName": "Mono", "purpose": "Due dates, countdowns, subtask ratios, and sync run IDs." }
     },
     "shadows": [],
     "motion": [
-      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default easing for state transitions." }
+      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Primary UI deceleration for press feedback, banners, and micro-transitions." },
+      { "name": "ease-in-out", "value": "cubic-bezier(0.77, 0, 0.175, 1)", "purpose": "On-screen movement for segmented indicators, step transitions, and skeleton pulses." },
+      { "name": "duration-press", "value": "120ms", "purpose": "Immediate button and row press feedback." },
+      { "name": "duration-micro", "value": "180ms", "purpose": "Status banners, filter transitions, and routine state changes." },
+      { "name": "duration-step", "value": "280ms", "purpose": "Multi-step flow progress transitions." }
     ],
     "breakpoints": [
       { "name": "compact", "value": "360px" },
