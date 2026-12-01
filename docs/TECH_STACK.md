@@ -107,7 +107,7 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
   - `expo-web-browser` & `expo-auth-session`: Microsoft Entra ID OAuth2 PKCE browser flow using variant custom redirect schemes (`teamly-dev`, `teamly-preview`, `teamly`).
   - `expo-notifications`: Local and remote push notification scheduling.
   - `expo-haptics`: Tactile feedback on milestone completions (e.g., checking off final subtask).
-  - Local Expo Android Module (`NotificationListenerService` via Expo Modules API + CNG config plugin, `ADR-0012`): Explicit opt-in Android capture filtered strictly to `com.microsoft.teams` assignment notifications for Student Direct Mode.
+  - Local Expo Android Module (`NotificationListenerService` via Expo Modules API + CNG config plugin, planned — `ADR-0012` / `#50`): Explicit opt-in Android capture filtered strictly to `com.microsoft.teams` assignment notifications for Student Direct Mode.
 
 ---
 
@@ -174,7 +174,7 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
   - Never log or expose raw OAuth tokens in error traces or responses.
 - **Offline Fallback**: Explicit `TEAMS_DEMO_FALLBACK=True` opt-in for local development and evaluation without a live Education tenant.
 
-#### Student Direct Mode — Android Teams Notification Capture (Zero-IT-Consent Companion)
+#### Student Direct Mode — Android Teams Notification Capture (Planned — ADR-0012 / #50)
 - **Mechanism**: Official Android `NotificationListenerService` exposed via a local Expo Modules API Kotlin module + CNG config plugin (`ADR-0012`), activated only after explicit student Notification Access opt-in in Android Settings.
 - **On-Device Privacy Filter**: Strictly allowlists `com.microsoft.teams` assignment notifications; drops all other packages, private chats, and calls on-device before JS or network handoff.
 - **Backend Ingestion & Precedence**: Posts normalized previews to `POST /api/v1/sync/notifications/ingest/`, reconciling through `apps.sync` (`ADR-0005`). When both modes are active, Microsoft Graph **External Source Data** is strictly authoritative over notification-captured previews.
