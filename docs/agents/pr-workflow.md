@@ -2,7 +2,7 @@
 
 Canonical contract for every branch that becomes a pull request in `yerdnarthc/teamly`. Skills read this file; do not fork these rules elsewhere.
 
-Related: `docs/agents/issue-tracker.md` (GitHub issues), `docs/agents/domain.md` (glossary/ADRs), `.agents/skills/pr/SKILL.md` (PR body), `.agents/skills/doc-sync/SKILL.md` (cold-diff auditor), `.agents/skills/open-pr/SKILL.md` (human-invoked Draft PR orchestrator).
+Related: `docs/agents/issue-tracker.md` (GitHub issues), `docs/agents/domain.md` (glossary/ADRs), `.agents/skills/pr/SKILL.md` (PR body), `.agents/skills/doc-sync/SKILL.md` (cold-diff auditor), `.agents/skills/open-pr/SKILL.md` (human-invoked Draft PR orchestrator), `.github/pull_request_template.md` (PR template), `.github/workflows/pr-gate.yml` (CI PR gate), `.github/scripts/pr_gate.py` (stdlib PR validator).
 
 ## Human-only PR authority
 
@@ -96,3 +96,5 @@ Rules:
 - Hard check failures and hard `Standards` / `Spec` violations abort the run.
 - Tier 2/3/4 flags do not block; they are carried into `### Needs Human Decision` on the Draft PR.
 - `code-review` stays read-only (`Standards` + `Spec`) and must not edit docs. `doc-sync` owns documentation edits.
+- `.github/workflows/pr-gate.yml` (`PR Gate`, job `pr-gate`) enforces this contract in CI on `pull_request` (`opened`, `edited`, `reopened`, `synchronize`) targeting `main` and `develop`, separate from `.github/workflows/ci.yml` so PR body edits do not re-run `backend` or `mobile`.
+- It runs `python3 -m unittest discover -s .github/scripts -p "test_*.py" -v` and `python3 .github/scripts/pr_gate.py`, validating non-empty, non-duplicate `## Summary`, `## Evidence`, `## Doc Sync`, and `## Merge Danger` (HTML comments stripped outside code fences), `**Door:**` (`one-way`|`two-way`), non-empty `**Blast Radius:**`, and `## Doc Sync` (`### Updated Docs` repo-relative paths verified on disk and in `git diff --name-only <BASE_SHA>...<HEAD_SHA>`, or mutually exclusive `No doc updates required:` >=10 non-whitespace chars).
