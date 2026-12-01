@@ -294,4 +294,59 @@ describe("SyncHistoryScreen", () => {
       ).toBeTruthy();
     });
   });
+
+  it("switches segmented diagnostic tabs and handles query error with retry", async () => {
+    mockedGet.mockRejectedValueOnce(new Error("Network offline"));
+
+    const { getByTestId, getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByTestId("sync-error-state")).toBeTruthy();
+      expect(getByText("Could not load sync diagnostics")).toBeTruthy();
+    });
+
+    mockedGet.mockResolvedValueOnce({
+      data: {
+        summary: { total_runs: 1, total_events: 1, last_sync_at: "2026-12-01T12:00:00Z" },
+        microsoft_account: {
+          is_connected: true,
+          teams_user_id: "ms-1",
+          tenant_id: "cit-1",
+          connected_at: "2026-12-01T10:00:00Z",
+          needs_reconnect: false,
+        },
+        cursors: [],
+        runs: [
+          {
+            id: 77,
+            started_at: "2026-12-01T12:00:00Z",
+            finished_at: "2026-12-01T12:00:02Z",
+            new_count: 1,
+            updated_count: 0,
+            result: "SUCCESS",
+          },
+        ],
+        events: [
+          {
+            id: 201,
+            kind: "ASSIGNMENT_CREATED",
+            created_at: "2026-12-01T12:00:00Z",
+            assignment: { id: 9, title: "Lab 9", subject_name: "CSIT321", subject_color: "#2563eb" },
+          },
+        ],
+      },
+    });
+
+    fireEvent.press(getByTestId("sync-retry-button"));
+
+    await waitFor(() => {
+      expect(getByTestId("sync-tab-events")).toBeTruthy();
+    });
+
+    fireEvent.press(getByTestId("sync-tab-events"));
+
+    await waitFor(() => {
+      expect(getByText("Lab 9")).toBeTruthy();
+    });
+  });
 });

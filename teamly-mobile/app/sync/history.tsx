@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   Text,
   View,
@@ -11,6 +10,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColorScheme } from "nativewind";
+import { useReducedMotion } from "react-native-reanimated";
 import {
   Activity,
   AlertCircle,
@@ -24,6 +24,14 @@ import {
   RefreshCw,
   X,
 } from "lucide-react-native";
+import {
+  AnimatedSegmentedControl,
+  AnimatedSkeletonBlock,
+  AnimatedStatusBanner,
+  PressableRow,
+  SpinningIcon,
+} from "@/components/MotionPrimitives";
+import { PressableScale } from "@/components/PressableScale";
 import { apiClient } from "@/services/apiClient";
 import {
   connectMicrosoftAccount,
@@ -89,6 +97,53 @@ interface SyncBannerState {
   result: "SUCCESS" | "PARTIAL" | "FAILED";
   message: string;
 }
+
+const DIAGNOSTIC_TAB_OPTIONS: {
+  key: DiagnosticTab;
+  label: string;
+  testID: string;
+}[] = [
+  { key: "ALL", label: "All Logs", testID: "sync-tab-all" },
+  { key: "RUNS", label: "Sync Runs", testID: "sync-tab-runs" },
+  { key: "EVENTS", label: "Event Stream", testID: "sync-tab-events" },
+];
+
+const RESULT_TONE_MAP: Record<
+  SyncRunItem["result"],
+  {
+    bannerBg: string;
+    bannerText: string;
+    pillBg: string;
+    pillText: string;
+    iconColor: string;
+    title: string;
+  }
+> = {
+  SUCCESS: {
+    bannerBg: "bg-emerald-50 dark:bg-emerald-950/80",
+    bannerText: "text-emerald-900 dark:text-emerald-200",
+    pillBg: "bg-emerald-50 dark:bg-emerald-950/70",
+    pillText: "text-emerald-700 dark:text-emerald-300",
+    iconColor: "#10b981",
+    title: "Sync Completed",
+  },
+  PARTIAL: {
+    bannerBg: "bg-amber-50 dark:bg-amber-950/80",
+    bannerText: "text-amber-900 dark:text-amber-200",
+    pillBg: "bg-amber-50 dark:bg-amber-950/70",
+    pillText: "text-amber-700 dark:text-amber-300",
+    iconColor: "#d97706",
+    title: "Partial Sync",
+  },
+  FAILED: {
+    bannerBg: "bg-rose-50 dark:bg-rose-950/80",
+    bannerText: "text-rose-900 dark:text-rose-200",
+    pillBg: "bg-rose-50 dark:bg-rose-950/70",
+    pillText: "text-rose-700 dark:text-rose-300",
+    iconColor: "#e11d48",
+    title: "Sync Failed",
+  },
+};
 
 function formatTimestamp(iso: string | null): string {
   if (!iso) return "Never";
@@ -171,7 +226,10 @@ function extractSyncErrorPayload(err: unknown): {
         needsReconnect,
         detail:
           data.detail ||
-          mapMicrosoftOAuthError(errorCode, "Could not execute Microsoft Teams sync."),
+          mapMicrosoftOAuthError(
+            errorCode,
+            "Could not execute Microsoft Teams sync."
+          ),
       };
     }
   }
@@ -190,6 +248,7 @@ export default function SyncHistoryScreen() {
   const { colorScheme } = useColorScheme();
   const theme = useThemeStore((state) => state.theme);
   const isDark = colorScheme === "dark" || theme === "DARK";
+  const reducedMotion = Boolean(useReducedMotion());
 
   const [activeTab, setActiveTab] = useState<DiagnosticTab>("ALL");
   const [syncReportBanner, setSyncReportBanner] =
@@ -204,7 +263,7 @@ export default function SyncHistoryScreen() {
     return () => clearTimeout(timer);
   }, [syncReportBanner]);
 
-  const { data, isLoading, isRefetching, refetch } =
+  const { data, isLoading, isError, isRefetching, refetch } =
     useQuery<SyncHistoryResponse>({
       queryKey: ["sync-history"],
       queryFn: async () => {
@@ -258,7 +317,8 @@ export default function SyncHistoryScreen() {
         queryClient.invalidateQueries({ queryKey: ["profile"] });
         setSyncReportBanner({
           result: "SUCCESS",
-          message: "Microsoft account reconnected. You can sync your classes now.",
+          message:
+            "Microsoft account reconnected. You can sync your classes now.",
         });
       }
     } catch (err) {
@@ -281,6 +341,12 @@ export default function SyncHistoryScreen() {
     latestRun?.result === "PARTIAL" ||
     latestRun?.result === "FAILED" ||
     failingCursors.length > 0;
+
+  const connectionStatus = showReconnectBanner
+    ? { dot: "bg-amber-500", label: "Reconnect Needed" }
+    : data?.microsoft_account?.is_connected
+    ? { dot: "bg-emerald-500", label: "Connected" }
+    : { dot: "bg-slate-400", label: "Not Connected" };
 
   const showRuns = activeTab === "ALL" || activeTab === "RUNS";
   const showEvents = activeTab === "ALL" || activeTab === "EVENTS";
@@ -332,44 +398,24 @@ export default function SyncHistoryScreen() {
     return entries;
   }, [data, showRuns, showEvents]);
 
-  const bannerTone =
-    syncReportBanner?.result === "PARTIAL"
-      ? {
-          bg: "bg-amber-50 dark:bg-amber-950/80",
-          text: "text-amber-900 dark:text-amber-200",
-          iconColor: "#d97706",
-          title: "Partial Sync",
-        }
-      : syncReportBanner?.result === "FAILED"
-      ? {
-          bg: "bg-rose-50 dark:bg-rose-950/80",
-          text: "text-rose-900 dark:text-rose-200",
-          iconColor: "#e11d48",
-          title: "Sync Failed",
-        }
-      : {
-          bg: "bg-emerald-50 dark:bg-emerald-950/80",
-          text: "text-emerald-900 dark:text-emerald-200",
-          iconColor: "#10b981",
-          title: "Sync Completed",
-        };
+  const bannerTone = RESULT_TONE_MAP[syncReportBanner?.result ?? "SUCCESS"];
 
   return (
     <SafeAreaView
       edges={["top", "bottom", "left", "right"]}
-      className="flex-1 bg-slate-50 dark:bg-slate-950"
+      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
       {/* Header Bar */}
-      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 bg-slate-50 dark:bg-slate-950">
+      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 bg-slate-100 dark:bg-[#090d16]">
         <View className="flex-row items-center flex-1 mr-2">
-          <Pressable
+          <PressableScale
             onPress={() => router.back()}
-            accessibilityRole="button"
             accessibilityLabel="Go back"
-            className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center mr-3"
+            containerClassName="mr-3"
+            className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center"
           >
             <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#0f172a"} />
-          </Pressable>
+          </PressableScale>
           <View className="flex-1">
             <Text className="text-xl font-bold text-slate-900 dark:text-white">
               Sync Diagnostics
@@ -380,30 +426,34 @@ export default function SyncHistoryScreen() {
           </View>
         </View>
 
-        <Pressable
+        <PressableScale
           testID="sync-now-button"
           onPress={() => syncMutation.mutate()}
           disabled={syncMutation.isPending}
-          accessibilityRole="button"
           accessibilityLabel="Sync from Teams"
-          className="flex-row items-center justify-center bg-brand-600 px-4 min-h-[48px] rounded-[12px]"
+          className={`flex-row items-center justify-center bg-brand-600 px-4 min-h-[48px] rounded-[12px] ${
+            syncMutation.isPending ? "opacity-80" : ""
+          }`}
         >
-          {syncMutation.isPending ? (
+          {syncMutation.isPending && reducedMotion ? (
             <ActivityIndicator size="small" color="#ffffff" />
           ) : (
-            <RefreshCw size={15} color="#ffffff" />
+            <SpinningIcon spinning={syncMutation.isPending}>
+              <RefreshCw size={15} color="#ffffff" />
+            </SpinningIcon>
           )}
           <Text className="text-xs font-semibold text-white ml-2">
             {syncMutation.isPending ? "Syncing..." : "Sync Now"}
           </Text>
-        </Pressable>
+        </PressableScale>
       </View>
 
       {/* Immediate Sync Report Banner */}
       {syncReportBanner && (
-        <View
+        <AnimatedStatusBanner
           testID="sync-report-banner"
-          className={`mx-5 mt-2 mb-1 flex-row items-center justify-between ${bannerTone.bg} p-4 rounded-[16px]`}
+          transitionKey={`${syncReportBanner.result}:${syncReportBanner.message}`}
+          className={`mx-5 mt-2 mb-1 flex-row items-center justify-between ${bannerTone.bannerBg} p-4 rounded-[16px]`}
         >
           <View className="flex-row items-start flex-1 mr-2">
             {syncReportBanner.result === "SUCCESS" ? (
@@ -412,31 +462,59 @@ export default function SyncHistoryScreen() {
               <AlertTriangle size={18} color={bannerTone.iconColor} />
             )}
             <View className="ml-2.5 flex-1">
-              <Text className={`text-xs font-bold ${bannerTone.text}`}>
+              <Text className={`text-xs font-bold ${bannerTone.bannerText}`}>
                 {bannerTone.title}
               </Text>
-              <Text className={`text-xs mt-0.5 leading-4 ${bannerTone.text}`}>
+              <Text
+                className={`text-xs mt-0.5 leading-4 ${bannerTone.bannerText}`}
+              >
                 {syncReportBanner.message}
               </Text>
             </View>
           </View>
-          <Pressable
+          <PressableScale
             onPress={() => setSyncReportBanner(null)}
-            accessibilityRole="button"
             accessibilityLabel="Dismiss sync report"
             className="w-12 h-12 min-h-[48px] items-center justify-center rounded-[12px]"
           >
             <X size={16} color={bannerTone.iconColor} />
-          </Pressable>
-        </View>
+          </PressableScale>
+        </AnimatedStatusBanner>
       )}
 
       {isLoading ? (
-        <View className="flex-1 justify-center items-center">
-          <ActivityIndicator size="large" color="#2563eb" />
-          <Text className="text-xs text-slate-500 dark:text-slate-400 mt-3">
-            Loading sync diagnostics...
-          </Text>
+        <View testID="sync-loading-skeleton" className="flex-1 px-5 pt-3 gap-3">
+          <AnimatedSkeletonBlock className="h-28" />
+          <AnimatedSkeletonBlock className="h-12 rounded-[12px]" />
+          <AnimatedSkeletonBlock className="h-20" />
+          <AnimatedSkeletonBlock className="h-20" />
+        </View>
+      ) : isError ? (
+        <View className="flex-1 px-5 pt-6">
+          <View
+            testID="sync-error-state"
+            className="bg-white dark:bg-slate-900 rounded-[16px] p-6 items-center"
+          >
+            <AlertCircle size={32} color="#e11d48" />
+            <Text className="text-base font-bold text-slate-900 dark:text-white mt-3 text-center">
+              Could not load sync diagnostics
+            </Text>
+            <Text className="text-xs text-slate-500 dark:text-slate-400 mt-1 text-center leading-5">
+              Check your connection and try refreshing your sync history.
+            </Text>
+            <PressableScale
+              testID="sync-retry-button"
+              onPress={() => {
+                void refetch();
+              }}
+              containerClassName="mt-4"
+              className="bg-brand-600 px-5 min-h-[48px] rounded-[12px] justify-center items-center"
+            >
+              <Text className="text-base font-semibold text-white">
+                Try Again
+              </Text>
+            </PressableScale>
+          </View>
         </View>
       ) : (
         <FlashList
@@ -461,8 +539,9 @@ export default function SyncHistoryScreen() {
             <>
               {/* Reconnect & Admin-Consent Banner */}
               {showReconnectBanner && (
-                <View
+                <AnimatedStatusBanner
                   testID="sync-reconnect-banner"
+                  transitionKey={reconnectMessage || "needs-reconnect"}
                   className="bg-amber-50 dark:bg-amber-950/70 rounded-[16px] p-4 mb-4"
                 >
                   <View className="flex-row items-start">
@@ -476,57 +555,64 @@ export default function SyncHistoryScreen() {
                           "Your Microsoft school session expired or consent was revoked. Reconnect to resume Institutional Graph sync."}
                       </Text>
                       <Text className="text-[11px] text-amber-800/90 dark:text-amber-300/80 mt-1.5 leading-4">
-                        If your school IT admin has not approved Education permissions yet, sign-in may stay pending until admin consent is granted.
+                        If your school IT admin has not approved Education
+                        permissions yet, sign-in may stay pending until admin
+                        consent is granted.
                       </Text>
                     </View>
                   </View>
 
-                  <Pressable
+                  <PressableScale
                     testID="sync-reconnect-button"
                     onPress={() => {
                       void handleReconnect();
                     }}
                     disabled={isReconnecting}
-                    accessibilityRole="button"
                     accessibilityLabel="Reconnect Microsoft Account"
-                    className="mt-3 bg-brand-600 rounded-[12px] min-h-[48px] flex-row items-center justify-center px-4"
+                    containerClassName="mt-3"
+                    className={`bg-brand-600 rounded-[12px] min-h-[48px] flex-row items-center justify-center px-4 ${
+                      isReconnecting ? "opacity-80" : ""
+                    }`}
                   >
                     {isReconnecting ? (
                       <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
                       <Link2 size={15} color="#ffffff" />
                     )}
-                    <Text className="text-xs font-semibold text-white ml-2">
+                    <Text className="text-sm font-semibold text-white ml-2">
                       {isReconnecting
                         ? "Reconnecting..."
                         : "Reconnect Microsoft Account"}
                     </Text>
-                  </Pressable>
-                </View>
+                  </PressableScale>
+                </AnimatedStatusBanner>
               )}
 
               {/* Partial / Failed Run Summary Banner */}
               {showPartialErrorBanner && (
-                <View
+                <AnimatedStatusBanner
                   testID="sync-partial-error-banner"
+                  transitionKey={`${latestRun?.result ?? "cursor"}:${failingCursors.length}`}
                   className={`rounded-[16px] p-4 mb-4 flex-row items-start ${
                     latestRun?.result === "FAILED"
-                      ? "bg-rose-50 dark:bg-rose-950/70"
-                      : "bg-amber-50 dark:bg-amber-950/70"
+                      ? RESULT_TONE_MAP.FAILED.bannerBg
+                      : RESULT_TONE_MAP.PARTIAL.bannerBg
                   }`}
                 >
                   <AlertCircle
                     size={18}
                     color={
-                      latestRun?.result === "FAILED" ? "#e11d48" : "#d97706"
+                      latestRun?.result === "FAILED"
+                        ? RESULT_TONE_MAP.FAILED.iconColor
+                        : RESULT_TONE_MAP.PARTIAL.iconColor
                     }
                   />
                   <View className="ml-2.5 flex-1">
                     <Text
                       className={`text-sm font-bold ${
                         latestRun?.result === "FAILED"
-                          ? "text-rose-900 dark:text-rose-200"
-                          : "text-amber-950 dark:text-amber-200"
+                          ? RESULT_TONE_MAP.FAILED.bannerText
+                          : RESULT_TONE_MAP.PARTIAL.bannerText
                       }`}
                     >
                       {latestRun?.result === "FAILED"
@@ -536,8 +622,8 @@ export default function SyncHistoryScreen() {
                     <Text
                       className={`text-xs mt-0.5 leading-4 ${
                         latestRun?.result === "FAILED"
-                          ? "text-rose-800 dark:text-rose-300"
-                          : "text-amber-900 dark:text-amber-300"
+                          ? RESULT_TONE_MAP.FAILED.bannerText
+                          : RESULT_TONE_MAP.PARTIAL.bannerText
                       }`}
                     >
                       {failingCursors.length > 0
@@ -545,34 +631,50 @@ export default function SyncHistoryScreen() {
                         : "Some courses could not be synced during the latest run."}
                     </Text>
                   </View>
-                </View>
+                </AnimatedStatusBanner>
               )}
 
-              {/* Summary Strip */}
-              <View className="flex-row gap-2.5 mb-5">
-                <View className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-[16px]">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Sync Runs
-                  </Text>
-                  <Text className="text-xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-                    {data?.summary.total_runs ?? 0}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-[16px]">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Events
-                  </Text>
-                  <Text className="text-xl font-bold font-mono text-brand-600 dark:text-brand-400 mt-1">
-                    {data?.summary.total_events ?? 0}
+              {/* Unified Sync Health Card */}
+              <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-5">
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="flex-row items-center">
+                    <View
+                      className={`w-2 h-2 rounded-full mr-2 ${connectionStatus.dot}`}
+                    />
+                    <Text className="text-sm font-bold text-slate-900 dark:text-white">
+                      {connectionStatus.label}
+                    </Text>
+                  </View>
+                  <Text className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    Last: {formatTimestamp(data?.summary.last_sync_at ?? null)}
                   </Text>
                 </View>
-                <View className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-[16px]">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Cursors
-                  </Text>
-                  <Text className="text-xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-                    {data?.cursors.length ?? 0}
-                  </Text>
+
+                <View className="flex-row bg-slate-50 dark:bg-slate-800/70 rounded-[12px] p-3">
+                  <View className="flex-1 items-center">
+                    <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Runs
+                    </Text>
+                    <Text className="text-base font-bold font-mono text-slate-900 dark:text-white mt-0.5">
+                      {data?.summary.total_runs ?? 0}
+                    </Text>
+                  </View>
+                  <View className="flex-1 items-center">
+                    <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Events
+                    </Text>
+                    <Text className="text-base font-bold font-mono text-brand-600 dark:text-brand-400 mt-0.5">
+                      {data?.summary.total_events ?? 0}
+                    </Text>
+                  </View>
+                  <View className="flex-1 items-center">
+                    <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Courses
+                    </Text>
+                    <Text className="text-base font-bold font-mono text-slate-900 dark:text-white mt-0.5">
+                      {data?.cursors.length ?? 0}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
@@ -599,7 +701,8 @@ export default function SyncHistoryScreen() {
                           <View
                             className="w-2.5 h-2.5 rounded-full mr-2 flex-shrink-0"
                             style={{
-                              backgroundColor: cursor.subject_color || "#3b82f6",
+                              backgroundColor:
+                                cursor.subject_color || "#3b82f6",
                             }}
                           />
                           <Text
@@ -653,36 +756,13 @@ export default function SyncHistoryScreen() {
                 </View>
               )}
 
-              {/* Segmented Tab Filter */}
-              <View className="flex-row bg-slate-200/70 dark:bg-slate-900 p-1.5 rounded-[12px] mb-5">
-                {[
-                  { key: "ALL" as DiagnosticTab, label: "All Logs" },
-                  { key: "RUNS" as DiagnosticTab, label: "Sync Runs" },
-                  { key: "EVENTS" as DiagnosticTab, label: "Event Stream" },
-                ].map((tab) => {
-                  const isSelected = activeTab === tab.key;
-                  return (
-                    <Pressable
-                      key={tab.key}
-                      onPress={() => setActiveTab(tab.key)}
-                      accessibilityRole="button"
-                      className={`flex-1 min-h-[48px] justify-center items-center rounded-[12px] ${
-                        isSelected ? "bg-brand-600" : "bg-transparent"
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          isSelected
-                            ? "text-white"
-                            : "text-slate-600 dark:text-slate-300"
-                        }`}
-                      >
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {/* Animated Segmented Tab Filter */}
+              <AnimatedSegmentedControl
+                options={DIAGNOSTIC_TAB_OPTIONS}
+                value={activeTab}
+                onChange={setActiveTab}
+                className="mb-5"
+              />
             </>
           }
           renderItem={({ item }) => {
@@ -731,38 +811,29 @@ export default function SyncHistoryScreen() {
 
             if (item.type === "run") {
               const run = item.item;
-              const isSuccess = run.result === "SUCCESS";
-              const isPartial = run.result === "PARTIAL";
-              const resultPillBg = isSuccess
-                ? "bg-emerald-50 dark:bg-emerald-950/70"
-                : isPartial
-                ? "bg-amber-50 dark:bg-amber-950/70"
-                : "bg-rose-50 dark:bg-rose-950/70";
-              const resultPillText = isSuccess
-                ? "text-emerald-700 dark:text-emerald-300"
-                : isPartial
-                ? "text-amber-700 dark:text-amber-300"
-                : "text-rose-700 dark:text-rose-300";
+              const tone = RESULT_TONE_MAP[run.result];
 
               return (
                 <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-2.5 flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1 mr-2">
-                    {isSuccess ? (
-                      <CheckCircle2 size={18} color="#10b981" />
+                    {run.result === "SUCCESS" ? (
+                      <CheckCircle2 size={18} color={tone.iconColor} />
                     ) : (
-                      <AlertCircle
-                        size={18}
-                        color={isPartial ? "#d97706" : "#e11d48"}
-                      />
+                      <AlertCircle size={18} color={tone.iconColor} />
                     )}
                     <View className="ml-3 flex-1">
                       <View className="flex-row items-center gap-2">
-                        <Text className="text-sm font-bold font-mono text-slate-900 dark:text-white">
+                        <Text
+                          selectable
+                          className="text-sm font-bold font-mono text-slate-900 dark:text-white"
+                        >
                           Run #{run.id}
                         </Text>
-                        <View className={`px-2 py-0.5 rounded-[8px] ${resultPillBg}`}>
+                        <View
+                          className={`px-2 py-0.5 rounded-[8px] ${tone.pillBg}`}
+                        >
                           <Text
-                            className={`text-[10px] font-bold uppercase tracking-wider ${resultPillText}`}
+                            className={`text-[10px] font-bold uppercase tracking-wider ${tone.pillText}`}
                           >
                             {run.result}
                           </Text>
@@ -786,15 +857,15 @@ export default function SyncHistoryScreen() {
             const evt = item.item;
             const style = getEventBadgeStyle(evt.kind);
             return (
-              <Pressable
+              <PressableRow
                 disabled={!evt.assignment}
                 onPress={() => {
                   if (evt.assignment) {
                     router.push(`/assignment/${evt.assignment.id}`);
                   }
                 }}
-                accessibilityRole={evt.assignment ? "button" : undefined}
-                className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-2.5"
+                containerClassName="mb-2.5"
+                className="bg-white dark:bg-slate-900 rounded-[16px] p-4"
               >
                 <View className="flex-row items-center justify-between mb-1.5">
                   <View className={`px-2.5 py-1 rounded-[8px] ${style.bg}`}>
@@ -829,7 +900,7 @@ export default function SyncHistoryScreen() {
                   </View>
                   {evt.assignment && <ChevronRight size={16} color="#94a3b8" />}
                 </View>
-              </Pressable>
+              </PressableRow>
             );
           }}
         />

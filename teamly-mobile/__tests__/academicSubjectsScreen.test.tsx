@@ -22,6 +22,7 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 jest.mock("lucide-react-native", () => ({
+  AlertCircle: () => null,
   ArrowLeft: () => null,
   BookOpen: () => null,
   Calendar: () => null,
@@ -201,5 +202,30 @@ describe("AcademicSubjectsScreen", () => {
 
     expect(useAssignmentFilterStore.getState().subjectId).toBe(10);
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)");
+  });
+
+  it("shows error state with retry button when academic queries fail", async () => {
+    mockedGet.mockRejectedValue(new Error("Server unreachable"));
+
+    const { getByTestId, getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByTestId("academic-error-state")).toBeTruthy();
+      expect(getByText("Could not load academic catalog")).toBeTruthy();
+    });
+
+    mockedGet.mockImplementation((url: string) => {
+      if (url === "/academic/terms/") return Promise.resolve({ data: [TERM_1] });
+      if (url === "/academic/subjects/") {
+        return Promise.resolve({ data: [SUBJECTS[0]] });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    fireEvent.press(getByTestId("academic-retry-button"));
+
+    await waitFor(() => {
+      expect(getByText("CSIT321 - Apps Dev")).toBeTruthy();
+    });
   });
 });
