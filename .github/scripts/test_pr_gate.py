@@ -144,6 +144,44 @@ class PrGateValidationTests(unittest.TestCase):
         errors = pr_gate.validate_pr(missing_blast, {"AGENTS.md"}, self.root)
         self.assertTrue(any('non-empty "**Blast Radius:**"' in e for e in errors))
 
+    def test_backslash_root_and_traversal_paths_rejected(self) -> None:
+        body = _make_body(
+            doc_sync=(
+                "### Updated Docs\n\n"
+                "- `\\etc\\passwd` — backslash root escape.\n"
+                "- `..\\outside.md` — backslash traversal."
+            )
+        )
+        errors = pr_gate.validate_pr(body, {"etc/passwd", "../outside.md"}, self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("repo-relative path" in e for e in errors))
+
+    def test_inline_triple_backticks_and_nested_fences_do_not_hide_headings(self) -> None:
+        summary = (
+            "```code``` inline token at start of line.\n\n"
+            "````markdown\n"
+            "```python\n"
+            "## Fake Heading\n"
+            "```\n"
+            "````"
+        )
+        body = _make_body(summary=summary)
+        errors = pr_gate.validate_pr(body, {"AGENTS.md"}, self.root)
+        self.assertEqual(errors, [])
+
+    def test_hyphenated_or_slashed_door_values_rejected_and_colon_outside_bold_passes(
+        self,
+    ) -> None:
+        for bad in ("one-way-or-two-way", "two-way/one-way"):
+            with self.subTest(bad=bad):
+                body = _make_body(merge_danger=f"**Door:** {bad}\n\n**Blast Radius:** ci")
+                errors = pr_gate.validate_pr(body, {"AGENTS.md"}, self.root)
+                self.assertTrue(any('Invalid "**Door:**"' in e for e in errors))
+
+        body = _make_body(merge_danger="**Door**: two-way\n\n**Blast Radius**: none")
+        errors = pr_gate.validate_pr(body, {"AGENTS.md"}, self.root)
+        self.assertEqual(errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()
