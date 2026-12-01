@@ -49,6 +49,7 @@ No backend lint/typecheck configured yet; mobile E2E lives in `teamly-mobile/.ma
 
 - Never push a branch or open, edit, ready, or merge a pull request unless the maintainer explicitly asks in the current session. Local commits and checks are fine; remote writes are human-authorized.
 - Pre-PR doc audit, the 4-tier doc ownership matrix, the `## Doc Sync` contract, and the `but push` + `gh pr create --draft --base <base>` convention → `docs/agents/pr-workflow.md` (skills: `doc-sync`, human-invoked `open-pr`). `code-review` stays read-only and `GLOSSARY.md` stays untouched.
+- `.github/workflows/pr-gate.yml` (`.github/scripts/pr_gate.py`, tested via `python -m unittest discover -s .github/scripts -p "test_*.py"`) enforces the PR template and `## Doc Sync` contract in CI on PRs to `main` and `develop`.
 
 ## Pointers
 
