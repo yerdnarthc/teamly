@@ -50,11 +50,13 @@ By the end of the semester, the proposed application aims to:
 
 - **Recent Assignment Activity** - Displays recently retrieved, added, or updated assignments.
 
-### 3. Microsoft Teams Integration
+### 3. Microsoft Teams Integration (Dual-Mode per `ADR-0012`)
 
-- **Microsoft Account Connection** - Allows users to authorize the application to connect to their supported Microsoft school account.
+- **Microsoft Account Connection (Institutional Mode)** - Allows users to authorize the application to connect to their supported Microsoft 365 Education school account (`organizations` authority, read-only delegated `EduRoster.ReadBasic` + `EduAssignments.ReadBasic` scopes).
 
-- **Teams Assignment Synchronization** - Retrieves relevant assignment information from the user's Microsoft Teams Education environment through supported Microsoft Graph APIs.
+- **Teams Assignment Synchronization (Institutional Mode)** - Retrieves authoritative enrolled classes, assignments, deadline changes, and read-only resources from Microsoft Teams Education through Microsoft Graph `v1.0` APIs when institutional admin consent is granted (with an explicit `TEAMS_DEMO_FALLBACK=True` opt-in for offline evaluation).
+
+- **Android Teams Notification Capture (Student Direct Mode)** - Optional, explicit student-authorized Android `NotificationListenerService` companion that listens strictly to `com.microsoft.teams` assignment push notifications on-device (discarding private chats, calls, and all other apps) so students on universities without Microsoft Entra ID admin consent can still auto-capture newly posted or updated assignments.
 
 - **New Assignment Detection** - Identifies newly retrieved assignments that have not previously been recorded in the application's database.
 
@@ -102,7 +104,7 @@ By the end of the semester, the proposed application aims to:
 
 1. The application will primarily target students using Microsoft Teams for Education through an authorized school or university Microsoft account.
 
-2. Microsoft Teams integration will depend on the availability of the required Microsoft Graph Education APIs and the permissions granted by the user's Microsoft 365 organization.
+2. Institutional Microsoft Graph Education synchronization depends on an active Microsoft 365 Education tenant (`A1`/`A3`/`A5`) and Microsoft Entra ID tenant or pilot-scoped admin consent for `EduRoster.ReadBasic` and `EduAssignments.ReadBasic`. Where institutional admin consent is unavailable, Android **Notification Capture** provides a zero-IT-consent Student Direct Mode that is Android-only, forward-only (no historical backfill), and limited to notification preview text (students open Teams for full instructions and attachments).
 
 3. The application will not directly modify, submit, grade, or delete assignments within Microsoft Teams unless the required Microsoft Graph permissions and functionality are officially available and included in the project scope.
 
@@ -200,8 +202,8 @@ Responsible for server-side application logic, authentication, authorization, da
 ### Database
 Responsible for persistent application data such as users, profiles, assignments, subjects/classes, statuses, priorities, notification preferences, synchronization records, and other application-owned information.
 
-### Microsoft Graph
-Responsible for retrieving authorized assignment information from supported Microsoft Teams Education services. Teamly should use official APIs and authorization mechanisms rather than attempting to scrape or intercept the Microsoft Teams client.
+### Microsoft Graph & Dual-Mode Ingestion (`ADR-0012`)
+Microsoft Graph (`v1.0` Education APIs) is the authoritative institutional source for classes, assignments, deadline changes, and read-only resources when tenant admin consent is granted. As a zero-IT-consent companion on Android, Teamly may also ingest assignment previews from the official, user-consented Android `NotificationListenerService` OS API filtered strictly to `com.microsoft.teams` assignment notifications (discarding all private chats/calls on-device). Teamly never scrapes, reverse-engineers, or stores credentials for the Microsoft Teams client, and Microsoft Graph always takes precedence over notification-captured previews.
 
 ### AI Services
 Responsible for processing assignment-related content for supported functions such as summarization, requirement extraction, information extraction, and suggested task breakdowns. AI output must be treated as assistive information rather than authoritative source data.

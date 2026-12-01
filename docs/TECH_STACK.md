@@ -104,8 +104,10 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
 - **Icons**: **`lucide-react-native`** (consistent icon family matching modern design standards) with `@expo/vector-icons` as backup.
 - **Device Hardware & System APIs**:
   - `expo-secure-store`: Encrypted keystore/keychain storage for auth tokens.
+  - `expo-web-browser` & `expo-auth-session`: Microsoft Entra ID OAuth2 PKCE browser flow using variant custom redirect schemes (`teamly-dev`, `teamly-preview`, `teamly`).
   - `expo-notifications`: Local and remote push notification scheduling.
   - `expo-haptics`: Tactile feedback on milestone completions (e.g., checking off final subtask).
+  - Local Expo Android Module (`NotificationListenerService` via Expo Modules API + CNG config plugin, `ADR-0012`): Explicit opt-in Android capture filtered strictly to `com.microsoft.teams` assignment notifications for Student Direct Mode.
 
 ---
 
@@ -161,15 +163,24 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
 
 ## 5. Integrations: Microsoft Graph & Google Gemini
 
-### 5.1 Microsoft Graph Integration
-- **Protocol**: OAuth2 Authorization Code Grant with PKCE.
-- **Endpoints**: Microsoft Identity Platform (`https://login.microsoftonline.com/common/oauth2/v2.0`).
-- **Scopes**: `offline_access`, `User.Read`, `EducationAssignment.Read`, `EducationAssignment.ReadBasic`.
+### 5.1 Microsoft Teams Integration (Dual-Mode per `ADR-0012`)
+
+#### Institutional Mode — Microsoft Graph Education API (Primary / Authoritative)
+- **Protocol**: OAuth2 Authorization Code Grant with PKCE (public-client mobile custom-scheme redirect without `client_secret` by default; optional `client_secret` only for confidential web redirect deployments).
+- **Endpoints**: Microsoft Entra ID work/school authority (`https://login.microsoftonline.com/organizations/oauth2/v2.0` or a configured tenant ID; personal Microsoft accounts and commercial SKUs like Business Standard are unsupported by `/education/*`).
+- **Delegated Scopes (Least-Privilege, Read-Only, No Grades)**: `openid`, `offline_access`, `User.Read`, `EduRoster.ReadBasic`, `EduAssignments.ReadBasic`. Both `Edu*` scopes require Entra ID tenant admin consent (full or pilot-scoped). `tenant_id` (`tid`) is read from the OIDC `id_token`.
 - **Token Security**:
   - Microsoft OAuth tokens are **encrypted at rest** in PostgreSQL using symmetric cryptography (`cryptography.fernet.Fernet`) with an encryption key loaded from `ENCRYPTION_SECRET_KEY`.
   - Never log or expose raw OAuth tokens in error traces or responses.
-- **Data Integrity Rule**:
-  - Microsoft Graph assignments are external source data. Sync processes update titles, due dates, and original instructions, but **must never overwrite student-managed state** (subtasks, personal notes, custom priorities, status).
+- **Offline Fallback**: Explicit `TEAMS_DEMO_FALLBACK=True` opt-in for local development and evaluation without a live Education tenant.
+
+#### Student Direct Mode — Android Teams Notification Capture (Zero-IT-Consent Companion)
+- **Mechanism**: Official Android `NotificationListenerService` exposed via a local Expo Modules API Kotlin module + CNG config plugin (`ADR-0012`), activated only after explicit student Notification Access opt-in in Android Settings.
+- **On-Device Privacy Filter**: Strictly allowlists `com.microsoft.teams` assignment notifications; drops all other packages, private chats, and calls on-device before JS or network handoff.
+- **Backend Ingestion & Precedence**: Posts normalized previews to `POST /api/v1/sync/notifications/ingest/`, reconciling through `apps.sync` (`ADR-0005`). When both modes are active, Microsoft Graph **External Source Data** is strictly authoritative over notification-captured previews.
+
+#### Shared Data Integrity Rule
+- External Microsoft Teams assignments (from either Graph or Notification Capture) update external source fields only and **must never overwrite student-managed state** (subtasks, personal notes, custom priorities, status).
 
 ### 5.2 AI Assistant: Google Gemini
 - **SDK**: Official **Google GenAI SDK (`google-genai`)**.
