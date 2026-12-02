@@ -14,7 +14,7 @@ from .graph_client import (
     MicrosoftGraphClient,
     MicrosoftReconnectRequiredError,
 )
-from .ingestion import ingest_subject_assignments
+from .ingestion import ingest_subject_assignments, resolve_active_academic_term
 from .microsoft_oauth import HttpTransport, serialize_microsoft_account_status
 from .models import AssignmentEvent, SyncCursor, SyncRun
 
@@ -39,23 +39,7 @@ def _resolve_academic_term(
             )
             return term
 
-    active_term = (
-        AcademicTerm.objects.filter(is_active=True)
-        .order_by("-starts_on", "-id")
-        .first()
-    )
-    if active_term is not None:
-        return active_term
-
-    default_term, _ = AcademicTerm.objects.get_or_create(
-        name=f"Default Term {now.year}",
-        defaults={
-            "starts_on": datetime.date(now.year, 1, 1),
-            "ends_on": datetime.date(now.year, 12, 31),
-            "is_active": True,
-        },
-    )
-    return default_term
+    return resolve_active_academic_term(now)
 
 
 def _upsert_subject_from_graph(
