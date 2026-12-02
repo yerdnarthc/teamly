@@ -154,12 +154,21 @@ WSGI_APPLICATION = 'teamly.wsgi.application'
 # falls back to local SQLite so the project still runs before Supabase is
 # configured.
 
+def _parse_non_negative_int_env(raw_value: str, default: int = 0) -> int:
+    try:
+        parsed = int((raw_value or "").strip())
+        return max(parsed, 0)
+    except ValueError:
+        return default
+
+
 def build_database_config(
     *,
     database_url: str,
     testing: bool,
     test_use_postgres: bool,
     base_dir: Path,
+    conn_max_age: int = 0,
 ) -> dict:
     """Select SQLite for fast local tests unless TEST_USE_POSTGRES is enabled."""
     cleaned_url = (database_url or "").strip()
@@ -170,11 +179,17 @@ def build_database_config(
         }
 
     is_postgres = cleaned_url.startswith(("postgres://", "postgresql://", "postgis://"))
-    return dj_database_url.parse(
+    config = dj_database_url.parse(
         cleaned_url,
-        conn_max_age=600,
+        conn_max_age=conn_max_age,
         ssl_require=is_postgres,
     )
+    if is_postgres:
+        # Supavisor poolers (session :5432 / transaction :6543) break on server-side cursors
+        # and exhaust Nano's 15-session cap when Django holds idle connections for 10 min.
+        config["DISABLE_SERVER_SIDE_CURSORS"] = True
+        config["CONN_HEALTH_CHECKS"] = True
+    return config
 
 
 DATABASES = {
@@ -183,6 +198,7 @@ DATABASES = {
         testing=TESTING,
         test_use_postgres=TEST_USE_POSTGRES,
         base_dir=BASE_DIR,
+        conn_max_age=_parse_non_negative_int_env(os.environ.get("DB_CONN_MAX_AGE", ""), 0),
     )
 }
 
