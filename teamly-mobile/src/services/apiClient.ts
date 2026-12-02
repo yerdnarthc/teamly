@@ -1,4 +1,5 @@
 import axios, { AxiosError, create, InternalAxiosRequestConfig } from "axios";
+import { onlineManager } from "@tanstack/react-query";
 import { tokenStorage } from "./tokenStorage";
 
 // Android emulator uses 10.0.2.2, iOS simulator uses localhost, or LAN IP for physical device
@@ -49,17 +50,28 @@ let failedQueue: {
 
 const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
+    if (error || !token) {
+      prom.reject(error ?? new Error("Missing refreshed access token"));
+    } else {
       prom.resolve(token);
     }
   });
   failedQueue = [];
 };
 
+function isAuthRefreshRejection(error: unknown): boolean {
+  const status = (error as AxiosError | undefined)?.response?.status;
+  if (status === 400 || status === 401 || status === 403) {
+    return true;
+  }
+  return error instanceof Error && error.message === "No refresh token available";
+}
+
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    onlineManager.setOnline(true);
+    return response;
+  },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
@@ -76,6 +88,7 @@ apiClient.interceptors.response.use(
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
+            originalRequest._retry = true;
             if (originalRequest.headers) {
               originalRequest.headers.Authorization = `Bearer ${token}`;
             }
@@ -93,11 +106,18 @@ apiClient.interceptors.response.use(
           throw new Error("No refresh token available");
         }
 
-        const response = await axios.post(`${API_BASE_URL}/auth/token/refresh/`, {
-          refresh: refreshToken,
-        });
+        const response = await axios.post(
+          `${API_BASE_URL}/auth/token/refresh/`,
+          { refresh: refreshToken },
+          { timeout: 10000 }
+        );
 
-        const { access, refresh: newRefresh } = response.data;
+        const access = response.data?.access;
+        const newRefresh = response.data?.refresh;
+        if (typeof access !== "string" || !access) {
+          throw new Error("Invalid token refresh response");
+        }
+
         await tokenStorage.setAccessToken(access);
         if (newRefresh) {
           await tokenStorage.setRefreshToken(newRefresh);
@@ -110,9 +130,11 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        await tokenStorage.clearTokens();
-        if (unauthorizedHandler) {
-          unauthorizedHandler();
+        if (isAuthRefreshRejection(refreshError)) {
+          await tokenStorage.clearTokens();
+          if (unauthorizedHandler) {
+            unauthorizedHandler();
+          }
         }
         return Promise.reject(refreshError);
       } finally {

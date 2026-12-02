@@ -19,11 +19,18 @@ import {
   Info,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useColorScheme } from "nativewind";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DeadlinePickerCard } from "@/components/DeadlinePickerCard";
 import { PressableScale } from "@/components/PressableScale";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import {
+  optimisticallyRemoveAssignment,
+  reconcileAssignmentMutation,
+  type AssignmentDetail,
+  type SubjectOption,
+} from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import {
   PRIORITY_OPTIONS,
   STATUS_OPTIONS,
@@ -35,24 +42,6 @@ import {
   type AssignmentFormValues,
 } from "@/schemas/assignmentSchema";
 import { apiClient } from "@/services/apiClient";
-import { useThemeStore } from "@/stores/themeStore";
-
-interface SubjectOption {
-  id: number;
-  name: string;
-  color: string;
-}
-
-interface AssignmentDetail {
-  id: number;
-  title: string;
-  instructions: string;
-  due_at: string | null;
-  source: string;
-  status: { id: number; code: string; label: string };
-  priority: { id: number; code: string; rank: number };
-  subject: { id: number; name: string; color: string } | null;
-}
 
 function getDefaultDueDate(): Date {
   const d = new Date();
@@ -85,9 +74,7 @@ export default function EditAssignmentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const initializedForIdRef = useRef<number | null>(null);
 
@@ -118,7 +105,7 @@ export default function EditAssignmentScreen() {
   const formErrorMessage = errors.title?.message || errors.root?.message || null;
 
   const { data: assignment, isLoading: loadingAssignment } = useQuery<AssignmentDetail>({
-    queryKey: ["assignment", id],
+    queryKey: queryKeys.assignments.detail(id),
     queryFn: async () => {
       const res = await apiClient.get(`/assignments/${id}/`);
       return res.data;
@@ -127,7 +114,7 @@ export default function EditAssignmentScreen() {
   });
 
   const { data: subjects, isLoading: loadingSubjects } = useQuery<SubjectOption[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
@@ -172,16 +159,6 @@ export default function EditAssignmentScreen() {
     }
   }, [assignment, reset]);
 
-  const invalidateAssignmentQueries = () => {
-    queryClient.invalidateQueries({ queryKey: ["assignment", id] });
-    queryClient.invalidateQueries({ queryKey: ["assignments"] });
-    queryClient.invalidateQueries({ queryKey: ["assignments", "upcoming"] });
-    queryClient.invalidateQueries({ queryKey: ["workload-metrics"] });
-    queryClient.invalidateQueries({ queryKey: ["subjects"] });
-    queryClient.invalidateQueries({ queryKey: ["ai-workspace"] });
-    queryClient.invalidateQueries({ queryKey: ["notification-history"] });
-  };
-
   const updateMutation = useMutation({
     mutationFn: async (payload: {
       title?: string;
@@ -192,10 +169,10 @@ export default function EditAssignmentScreen() {
       due_at?: string | null;
     }) => {
       const res = await apiClient.patch(`/assignments/${id}/`, payload);
-      return res.data;
+      return res.data as Partial<AssignmentDetail> & { id: number };
     },
-    onSuccess: () => {
-      invalidateAssignmentQueries();
+    onSuccess: (updated) => {
+      reconcileAssignmentMutation(queryClient, updated);
       router.back();
     },
     onError: (err: unknown) => {
@@ -207,14 +184,19 @@ export default function EditAssignmentScreen() {
     mutationFn: async () => {
       await apiClient.delete(`/assignments/${id}/`);
     },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ["assignment", id] });
-      queryClient.invalidateQueries({ queryKey: ["assignments"] });
-      queryClient.invalidateQueries({ queryKey: ["assignments", "upcoming"] });
-      queryClient.invalidateQueries({ queryKey: ["workload-metrics"] });
+    onMutate: () => {
+      const rollback = optimisticallyRemoveAssignment(queryClient, Number(id));
       router.replace("/(tabs)");
+      return { rollback };
     },
-    onError: () => {
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.workloadMetrics });
+      queryClient.invalidateQueries({ queryKey: queryKeys.subjects });
+      queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
+      queryClient.invalidateQueries({ queryKey: queryKeys.notificationHistory });
+    },
+    onError: (_err, _vars, context) => {
+      context?.rollback?.();
       Alert.alert("Delete Failed", "Could not delete this assignment. Please try again.");
     },
   });
@@ -294,7 +276,7 @@ export default function EditAssignmentScreen() {
       className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
       >
         <ScrollView
@@ -321,6 +303,7 @@ export default function EditAssignmentScreen() {
             </View>
 
             <PressableScale
+              haptic="medium"
               onPress={confirmDelete}
               disabled={isBusy}
               accessibilityLabel="Delete assignment"
@@ -622,6 +605,7 @@ export default function EditAssignmentScreen() {
           {/* Primary Save Button */}
           <PressableScale
             testID="edit-save-button"
+            haptic="light"
             onPress={() => handleSubmit(onSubmit)()}
             disabled={isBusy}
             className="w-full bg-blue-600 min-h-[48px] py-3.5 rounded-[12px] items-center flex-row justify-center mb-6"
@@ -645,6 +629,7 @@ export default function EditAssignmentScreen() {
               Deleting an assignment permanently removes its subtasks, notes, and AI summaries from your account.
             </Text>
             <PressableScale
+              haptic="medium"
               onPress={confirmDelete}
               disabled={isBusy}
               className="w-full bg-rose-600 min-h-[48px] py-3.5 rounded-[12px] items-center flex-row justify-center"

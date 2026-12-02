@@ -4,31 +4,33 @@ import {
   Text,
   TextInput,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   ActivityIndicator,
   Alert,
 } from "react-native";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useColorScheme } from "nativewind";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DeadlinePickerCard } from "@/components/DeadlinePickerCard";
 import { PressableScale } from "@/components/PressableScale";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import {
+  reconcileAssignmentMutation,
+  type AssignmentDetail,
+  type SubjectOption,
+} from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import { PRIORITY_OPTIONS } from "@/constants/assignmentLabels";
 import {
   assignmentFormSchema,
   type AssignmentFormValues,
 } from "@/schemas/assignmentSchema";
 import { apiClient } from "@/services/apiClient";
-import { useThemeStore } from "@/stores/themeStore";
-
-interface SubjectOption {
-  id: number;
-  name: string;
-  color: string;
-}
 
 function getTitleError(err: unknown): string {
   if (
@@ -47,9 +49,7 @@ function getTitleError(err: unknown): string {
 export default function NewAssignmentScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const {
     control,
@@ -74,7 +74,7 @@ export default function NewAssignmentScreen() {
   });
 
   const { data: subjects, isLoading: loadingSubjects } = useQuery<SubjectOption[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
@@ -91,25 +91,14 @@ export default function NewAssignmentScreen() {
       due_at: string | null;
     }) => {
       const res = await apiClient.post("/assignments/", payload);
-      return res.data;
+      return res.data as Partial<AssignmentDetail> & { id: number };
     },
     onSuccess: (newAssignment) => {
-      queryClient.invalidateQueries({ queryKey: ["assignments"] });
-      queryClient.invalidateQueries({ queryKey: ["assignments", "upcoming"] });
-      queryClient.invalidateQueries({ queryKey: ["workload-metrics"] });
-      queryClient.invalidateQueries({ queryKey: ["subjects"] });
-      queryClient.invalidateQueries({ queryKey: ["ai-workspace"] });
-      queryClient.invalidateQueries({ queryKey: ["notification-history"] });
-      Alert.alert("Success", "Assignment created successfully!", [
-        {
-          text: "View Assignment",
-          onPress: () => router.replace(`/assignment/${newAssignment.id}`),
-        },
-        {
-          text: "Done",
-          onPress: () => router.back(),
-        },
-      ]);
+      reconcileAssignmentMutation(queryClient, newAssignment);
+      Haptics.notificationAsync?.(
+        Haptics.NotificationFeedbackType.Success
+      )?.catch?.(() => {});
+      router.replace(`/assignment/${newAssignment.id}`);
     },
     onError: (err: unknown) => {
       Alert.alert("Creation Failed", getTitleError(err));
@@ -132,11 +121,16 @@ export default function NewAssignmentScreen() {
       edges={["top", "bottom", "left", "right"]}
       className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
-      <ScrollView
-        className="flex-1 px-5 pt-3"
-        contentContainerStyle={{ paddingBottom: 40 }}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        className="flex-1"
       >
+        <ScrollView
+          className="flex-1 px-5 pt-3"
+          contentContainerStyle={{ paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         {/* Header bar */}
         <View className="flex-row items-center justify-between mb-6">
           <Text className="text-2xl font-bold text-[#090d16] dark:text-[#f8fafc]">
@@ -338,7 +332,8 @@ export default function NewAssignmentScreen() {
             <Text className="text-white font-bold text-base">Create Assignment</Text>
           )}
         </PressableScale>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

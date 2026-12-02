@@ -10,8 +10,13 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
 import { useReducedMotion } from "react-native-reanimated";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import {
+  invalidateAfterSync,
+  prefetchAssignmentDetail,
+} from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import {
   Activity,
   AlertCircle,
@@ -34,6 +39,7 @@ import {
   SpinningIcon,
 } from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
 import { apiClient } from "@/services/apiClient";
 import {
   connectMicrosoftAccount,
@@ -45,7 +51,6 @@ import {
   type NotificationCaptureSnapshot,
   type NotificationCaptureStatus,
 } from "@/services/notificationCaptureService";
-import { useThemeStore } from "@/stores/themeStore";
 
 interface SyncCursorItem {
   subject_id: number;
@@ -120,8 +125,7 @@ const RESULT_TONE_MAP: Record<
   {
     bannerBg: string;
     bannerText: string;
-    pillBg: string;
-    pillText: string;
+    tone: SemanticTone;
     iconColor: string;
     title: string;
   }
@@ -129,24 +133,21 @@ const RESULT_TONE_MAP: Record<
   SUCCESS: {
     bannerBg: "bg-emerald-50 dark:bg-emerald-950/80",
     bannerText: "text-emerald-900 dark:text-emerald-200",
-    pillBg: "bg-emerald-50 dark:bg-emerald-950/70",
-    pillText: "text-emerald-700 dark:text-emerald-300",
+    tone: "success",
     iconColor: "#10b981",
     title: "Sync Completed",
   },
   PARTIAL: {
     bannerBg: "bg-amber-50 dark:bg-amber-950/80",
     bannerText: "text-amber-900 dark:text-amber-200",
-    pillBg: "bg-amber-50 dark:bg-amber-950/70",
-    pillText: "text-amber-700 dark:text-amber-300",
+    tone: "warning",
     iconColor: "#d97706",
     title: "Partial Sync",
   },
   FAILED: {
     bannerBg: "bg-rose-50 dark:bg-rose-950/80",
     bannerText: "text-rose-900 dark:text-rose-200",
-    pillBg: "bg-rose-50 dark:bg-rose-950/70",
-    pillText: "text-rose-700 dark:text-rose-300",
+    tone: "danger",
     iconColor: "#e11d48",
     title: "Sync Failed",
   },
@@ -154,26 +155,22 @@ const RESULT_TONE_MAP: Record<
 
 const DIRECT_MODE_TONE_MAP: Record<
   NotificationCaptureStatus,
-  { bg: string; text: string; label: string }
+  { tone: SemanticTone; label: string }
 > = {
   active: {
-    bg: "bg-emerald-50 dark:bg-emerald-950/70",
-    text: "text-emerald-700 dark:text-emerald-300",
+    tone: "success",
     label: "ACTIVE",
   },
   access_needed: {
-    bg: "bg-amber-50 dark:bg-amber-950/70",
-    text: "text-amber-700 dark:text-amber-300",
+    tone: "warning",
     label: "ACCESS NEEDED",
   },
   paused: {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-300",
+    tone: "neutral",
     label: "PAUSED",
   },
   unavailable: {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-300",
+    tone: "neutral",
     label: "UNAVAILABLE",
   },
 };
@@ -191,41 +188,35 @@ function formatTimestamp(iso: string | null): string {
 }
 
 export function getEventBadgeStyle(kind: string): {
-  bg: string;
-  text: string;
+  tone: SemanticTone;
   label: string;
 } {
   if (kind === "ASSIGNMENT_CREATED" || kind === "CREATED") {
     return {
-      bg: "bg-emerald-50 dark:bg-emerald-950/70",
-      text: "text-emerald-700 dark:text-emerald-300",
+      tone: "success",
       label: "New Task",
     };
   }
   if (kind === "ASSIGNMENT_UPDATED") {
     return {
-      bg: "bg-brand-50 dark:bg-brand-950/70",
-      text: "text-brand-700 dark:text-brand-300",
+      tone: "info",
       label: "Updated",
     };
   }
   if (kind === "DEADLINE_CHANGED" || kind === "DUE_CHANGED") {
     return {
-      bg: "bg-amber-50 dark:bg-amber-950/70",
-      text: "text-amber-700 dark:text-amber-300",
+      tone: "warning",
       label: "Due Changed",
     };
   }
   if (kind === "NOTIFICATION_CAPTURED") {
     return {
-      bg: "bg-sky-50 dark:bg-sky-950/70",
-      text: "text-sky-700 dark:text-sky-300",
+      tone: "info",
       label: "Captured",
     };
   }
   return {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-700 dark:text-slate-300",
+    tone: "neutral",
     label: kind.replace(/_/g, " "),
   };
 }
@@ -278,9 +269,7 @@ function extractSyncErrorPayload(err: unknown): {
 export default function SyncHistoryScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
   const reducedMotion = Boolean(useReducedMotion());
 
   const [activeTab, setActiveTab] = useState<DiagnosticTab>("ALL");
@@ -309,7 +298,7 @@ export default function SyncHistoryScreen() {
 
   const { data, isLoading, isError, isRefetching, refetch } =
     useQuery<SyncHistoryResponse>({
-      queryKey: ["sync-history"],
+      queryKey: queryKeys.syncHistory,
       queryFn: async () => {
         const res = await apiClient.get("/sync/history/");
         return res.data;
@@ -318,18 +307,17 @@ export default function SyncHistoryScreen() {
 
   const syncMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiClient.post<SyncReportResponse>("/sync/teams/");
+      const res = await apiClient.post<SyncReportResponse>(
+        "/sync/teams/",
+        undefined,
+        { timeout: 30000 }
+      );
       return res.data;
     },
-    onSuccess: async (report) => {
+    onSuccess: (report) => {
       setReconnectRequested(false);
       setReconnectMessage(null);
-      await queryClient.invalidateQueries({ queryKey: ["sync-history"] });
-      queryClient.invalidateQueries({ queryKey: ["assignments"] });
-      queryClient.invalidateQueries({ queryKey: ["workload-metrics"] });
-      queryClient.invalidateQueries({ queryKey: ["subjects"] });
-      queryClient.invalidateQueries({ queryKey: ["academic-terms"] });
-      queryClient.invalidateQueries({ queryKey: ["ai-workspace"] });
+      invalidateAfterSync(queryClient);
       setSyncReportBanner({
         result: report.result || "SUCCESS",
         message: report.message,
@@ -357,8 +345,8 @@ export default function SyncHistoryScreen() {
       const result = await connectMicrosoftAccount();
       if (result.status === "connected") {
         setReconnectRequested(false);
-        await queryClient.invalidateQueries({ queryKey: ["sync-history"] });
-        queryClient.invalidateQueries({ queryKey: ["profile"] });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.syncHistory });
+        queryClient.invalidateQueries({ queryKey: queryKeys.userProfile });
         setSyncReportBanner({
           result: "SUCCESS",
           message:
@@ -714,20 +702,13 @@ export default function SyncHistoryScreen() {
                       </Text>
                     </View>
                   </View>
-                  <View
+                  <SemanticBadge
                     testID="sync-direct-mode-badge"
-                    className={`px-2.5 py-1 rounded-[8px] ${
-                      DIRECT_MODE_TONE_MAP[captureSnapshot.status].bg
-                    }`}
-                  >
-                    <Text
-                      className={`font-mono text-[10px] font-bold ${
-                        DIRECT_MODE_TONE_MAP[captureSnapshot.status].text
-                      }`}
-                    >
-                      {DIRECT_MODE_TONE_MAP[captureSnapshot.status].label}
-                    </Text>
-                  </View>
+                    label={DIRECT_MODE_TONE_MAP[captureSnapshot.status].label}
+                    tone={DIRECT_MODE_TONE_MAP[captureSnapshot.status].tone}
+                    showDot
+                    mono
+                  />
                 </View>
 
                 <View className="flex-row bg-slate-50 dark:bg-slate-800/70 rounded-[12px] p-3">
@@ -794,31 +775,23 @@ export default function SyncHistoryScreen() {
                           </Text>
                         </View>
 
-                        <View
-                          className={`px-2.5 py-1 rounded-[8px] flex-shrink-0 ${
+                        <SemanticBadge
+                          label={
                             cursor.last_error
-                              ? "bg-rose-50 dark:bg-rose-950/70"
-                              : cursor.has_delta_token
-                              ? "bg-emerald-50 dark:bg-emerald-950/70"
-                              : "bg-slate-100 dark:bg-slate-800"
-                          }`}
-                        >
-                          <Text
-                            className={`text-[10px] font-bold uppercase tracking-wider ${
-                              cursor.last_error
-                                ? "text-rose-700 dark:text-rose-300"
-                                : cursor.has_delta_token
-                                ? "text-emerald-700 dark:text-emerald-300"
-                                : "text-slate-600 dark:text-slate-300"
-                            }`}
-                          >
-                            {cursor.last_error
                               ? "Error"
                               : cursor.has_delta_token
                               ? "Delta Ready"
-                              : "Idle"}
-                          </Text>
-                        </View>
+                              : "Idle"
+                          }
+                          tone={
+                            cursor.last_error
+                              ? "danger"
+                              : cursor.has_delta_token
+                              ? "success"
+                              : "neutral"
+                          }
+                          className="flex-shrink-0"
+                        />
                       </View>
 
                       <Text className="text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -909,15 +882,11 @@ export default function SyncHistoryScreen() {
                         >
                           Run #{run.id}
                         </Text>
-                        <View
-                          className={`px-2 py-0.5 rounded-[8px] ${tone.pillBg}`}
-                        >
-                          <Text
-                            className={`text-[10px] font-bold uppercase tracking-wider ${tone.pillText}`}
-                          >
-                            {run.result}
-                          </Text>
-                        </View>
+                        <SemanticBadge
+                          label={run.result}
+                          tone={tone.tone}
+                          mono
+                        />
                       </View>
                       <Text className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
                         {formatTimestamp(run.started_at)}
@@ -925,11 +894,10 @@ export default function SyncHistoryScreen() {
                     </View>
                   </View>
 
-                  <View className="bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-[8px]">
-                    <Text className="text-xs font-semibold font-mono text-slate-700 dark:text-slate-200">
-                      +{run.new_count} new · {run.updated_count} upd
-                    </Text>
-                  </View>
+                  <SemanticBadge
+                    label={`+${run.new_count} new · ${run.updated_count} upd`}
+                    mono
+                  />
                 </View>
               );
             }
@@ -944,15 +912,16 @@ export default function SyncHistoryScreen() {
                     router.push(`/assignment/${evt.assignment.id}`);
                   }
                 }}
+                onPressIn={() => {
+                  if (evt.assignment) {
+                    prefetchAssignmentDetail(queryClient, evt.assignment.id);
+                  }
+                }}
                 containerClassName="mb-2.5"
                 className="bg-white dark:bg-slate-900 rounded-[16px] p-4"
               >
                 <View className="flex-row items-center justify-between mb-1.5">
-                  <View className={`px-2.5 py-1 rounded-[8px] ${style.bg}`}>
-                    <Text className={`text-[11px] font-bold ${style.text}`}>
-                      {style.label}
-                    </Text>
-                  </View>
+                  <SemanticBadge label={style.label} tone={style.tone} />
                   <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                     {formatTimestamp(evt.created_at)}
                   </Text>

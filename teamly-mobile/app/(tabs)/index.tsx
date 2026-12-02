@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -9,9 +9,15 @@ import {
   Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { FlashList } from "@shopify/flash-list";
-import { useColorScheme } from "nativewind";
+import { useShallow } from "zustand/react/shallow";
 import {
   BookOpen,
   CheckCircle,
@@ -24,27 +30,25 @@ import {
   X,
 } from "lucide-react-native";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge } from "@/components/SemanticBadge";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import {
+  invalidateAfterSync,
+  prefetchAssignmentDetail,
+  type AssignmentListItem,
+  type SubjectOption,
+} from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "../../src/services/apiClient";
 import { useAssignmentFilterStore } from "../../src/stores/assignmentFilterStore";
 import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
-import { useThemeStore } from "../../src/stores/themeStore";
 import { STATUS_LABELS, PRIORITY_LABELS } from "../../src/constants/assignmentLabels";
 import {
   getNextPageNumber,
   PaginatedResponse,
 } from "@/types/pagination";
 
-export interface AssignmentListItem {
-  id: number;
-  title: string;
-  due_at: string | null;
-  source: string;
-  status: { id: number; code: string; label: string };
-  priority: { id: number; code: string; rank: number };
-  subject: { id: number; name: string; color: string; teams_group_id: string } | null;
-  subtask_count: number;
-  completed_subtask_count: number;
-}
+export type { AssignmentListItem };
 
 interface SyncReport {
   created_count: number;
@@ -54,11 +58,75 @@ interface SyncReport {
   message: string;
 }
 
-interface SubjectOption {
-  id: number;
-  name: string;
-  color: string;
-}
+const AssignmentFeedCard = React.memo(function AssignmentFeedCard({
+  item,
+  isDark,
+  onPress,
+  onPressIn,
+}: {
+  item: AssignmentListItem;
+  isDark: boolean;
+  onPress: (id: number) => void;
+  onPressIn: (id: number) => void;
+}) {
+  const isCompleted = item.status.code === "COMPLETED";
+  const isHighOrUrgent =
+    item.priority.code === "HIGH" || item.priority.code === "URGENT";
+  const subjectColor = item.subject?.color || "#2563eb";
+
+  return (
+    <PressableScale
+      onPress={() => onPress(item.id)}
+      onPressIn={() => onPressIn(item.id)}
+      containerClassName="mb-3"
+      className="bg-white dark:bg-slate-900 p-4 rounded-[16px]"
+    >
+      <View className="flex-row justify-between items-center mb-2.5">
+        <View className="flex-1 mr-2">
+          {item.subject ? (
+            <SemanticBadge
+              label={item.subject.name}
+              dotColor={subjectColor}
+              variant="inline"
+              truncate
+            />
+          ) : (
+            <SemanticBadge label="General" variant="inline" />
+          )}
+        </View>
+
+        <SemanticBadge
+          label={item.status.label}
+          tone={isCompleted ? "success" : isHighOrUrgent ? "danger" : "warning"}
+          className="flex-shrink-0"
+        />
+      </View>
+
+      <Text
+        className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] mb-3"
+        numberOfLines={2}
+      >
+        {item.title}
+      </Text>
+
+      <View className="flex-row items-center justify-between pt-2">
+        <View className="flex-row items-center">
+          <Clock size={14} color={isDark ? "#94a3b8" : "#64748b"} />
+          <Text className="text-xs font-mono text-slate-500 dark:text-slate-400 ml-1.5">
+            {item.due_at ? new Date(item.due_at).toLocaleDateString() : "No deadline"}
+          </Text>
+        </View>
+
+        <View className="flex-row items-center">
+          <CheckCircle size={14} color={isDark ? "#3b82f6" : "#2563eb"} />
+          <Text className="text-xs font-mono text-slate-600 dark:text-slate-300 font-medium ml-1.5">
+            {item.completed_subtask_count}/{item.subtask_count} subtasks
+          </Text>
+        </View>
+      </View>
+    </PressableScale>
+  );
+});
 
 const SORT_LABELS: Record<string, string> = {
   due_desc: "Due Latest",
@@ -83,11 +151,19 @@ function getErrorDetail(err: unknown): string {
 export default function AssignmentsFeedScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const [syncToast, setSyncToast] = useState<string | null>(null);
+  const syncToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (syncToastTimerRef.current) {
+        clearTimeout(syncToastTimerRef.current);
+      }
+    };
+  }, []);
+
   const {
     searchQuery,
     statusCode,
@@ -97,7 +173,18 @@ export default function AssignmentsFeedScreen() {
     setSearchQuery,
     setFilters,
     resetAll,
-  } = useAssignmentFilterStore();
+  } = useAssignmentFilterStore(
+    useShallow((s) => ({
+      searchQuery: s.searchQuery,
+      statusCode: s.statusCode,
+      priorityCode: s.priorityCode,
+      subjectId: s.subjectId,
+      sortBy: s.sortBy,
+      setSearchQuery: s.setSearchQuery,
+      setFilters: s.setFilters,
+      resetAll: s.resetAll,
+    }))
+  );
 
   const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
 
@@ -116,7 +203,7 @@ export default function AssignmentsFeedScreen() {
   const hasAnyFilterOrSearch = activeFilterCount > 0 || debouncedSearch.length > 0;
 
   const { data: subjects } = useQuery<SubjectOption[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
@@ -128,14 +215,22 @@ export default function AssignmentsFeedScreen() {
   const {
     data,
     isLoading,
+    isPlaceholderData,
     isRefetching,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
     refetch,
   } = useInfiniteQuery<PaginatedResponse<AssignmentListItem>>({
-    queryKey: ["assignments", debouncedSearch, statusCode, priorityCode, subjectId, sortBy],
+    queryKey: queryKeys.assignments.list({
+      search: debouncedSearch,
+      statusCode,
+      priorityCode,
+      subjectId,
+      sortBy,
+    }),
     initialPageParam: 1,
+    placeholderData: keepPreviousData,
     queryFn: async ({ pageParam, signal }) => {
       const params: Record<string, string | number> = {
         page: typeof pageParam === "number" ? pageParam : 1,
@@ -172,113 +267,65 @@ export default function AssignmentsFeedScreen() {
 
   const syncMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiClient.post<SyncReport>("/sync/teams/");
+      const res = await apiClient.post<SyncReport>(
+        "/sync/teams/",
+        undefined,
+        { timeout: 30000 }
+      );
       return res.data;
     },
     onSuccess: (report) => {
-      queryClient.invalidateQueries({ queryKey: ["assignments"] });
-      queryClient.invalidateQueries({ queryKey: ["workload-metrics"] });
-      queryClient.invalidateQueries({ queryKey: ["subjects"] });
-      queryClient.invalidateQueries({ queryKey: ["academic-terms"] });
-      queryClient.invalidateQueries({ queryKey: ["ai-workspace"] });
-      queryClient.invalidateQueries({ queryKey: ["sync-history"] });
+      invalidateAfterSync(queryClient);
       setSyncToast(report.message);
-      setTimeout(() => setSyncToast(null), 5000);
+      if (syncToastTimerRef.current) {
+        clearTimeout(syncToastTimerRef.current);
+      }
+      syncToastTimerRef.current = setTimeout(() => {
+        setSyncToast(null);
+      }, 5000);
     },
     onError: (err: unknown) => {
       Alert.alert("Sync Failed", getErrorDetail(err));
     },
   });
 
-  const renderItem = ({ item }: { item: AssignmentListItem }) => {
-    const isCompleted = item.status.code === "COMPLETED";
-    const isHighOrUrgent =
-      item.priority.code === "HIGH" || item.priority.code === "URGENT";
-    const subjectColor = item.subject?.color || "#2563eb";
+  const handleOpenAssignment = useCallback(
+    (id: number) => {
+      router.push(`/assignment/${id}`);
+    },
+    [router]
+  );
 
-    return (
-      <PressableScale
-        onPress={() => router.push(`/assignment/${item.id}`)}
-        containerClassName="mb-3"
-        className="bg-white dark:bg-slate-900 p-4 rounded-[16px]"
-      >
-        <View className="flex-row justify-between items-center mb-2.5">
-          <View className="flex-1 mr-2">
-            {item.subject ? (
-              <View
-                className="px-2.5 py-1 rounded-[8px] flex-row items-center self-start max-w-full"
-                style={{ backgroundColor: `${subjectColor}15` }}
-              >
-                <View
-                  className="w-2 h-2 rounded-full mr-1.5 flex-shrink-0"
-                  style={{ backgroundColor: subjectColor }}
-                />
-                <Text
-                  className="text-xs font-semibold flex-shrink"
-                  style={{ color: subjectColor }}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {item.subject.name}
-                </Text>
-              </View>
-            ) : (
-              <View className="bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-[8px] self-start">
-                <Text className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                  General
-                </Text>
-              </View>
-            )}
-          </View>
+  const handlePrefetchAssignment = useCallback(
+    (id: number) => {
+      prefetchAssignmentDetail(queryClient, id);
+    },
+    [queryClient]
+  );
 
-          <View
-            className={`px-2.5 py-1 rounded-[8px] flex-shrink-0 ${
-              isCompleted
-                ? "bg-emerald-50 dark:bg-emerald-950/60"
-                : isHighOrUrgent
-                ? "bg-rose-50 dark:bg-rose-950/60"
-                : "bg-amber-50 dark:bg-amber-950/60"
-            }`}
-          >
-            <Text
-              className={`text-xs font-semibold ${
-                isCompleted
-                  ? "text-emerald-700 dark:text-emerald-300"
-                  : isHighOrUrgent
-                  ? "text-rose-700 dark:text-rose-300"
-                  : "text-amber-700 dark:text-amber-300"
-              }`}
-            >
-              {item.status.label}
-            </Text>
-          </View>
-        </View>
+  const renderItem = useCallback(
+    ({ item }: { item: AssignmentListItem }) => (
+      <AssignmentFeedCard
+        item={item}
+        isDark={isDark}
+        onPress={handleOpenAssignment}
+        onPressIn={handlePrefetchAssignment}
+      />
+    ),
+    [handleOpenAssignment, handlePrefetchAssignment, isDark]
+  );
 
-        <Text
-          className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] mb-3"
-          numberOfLines={2}
-        >
-          {item.title}
-        </Text>
+  const keyExtractor = useCallback((item: AssignmentListItem) => String(item.id), []);
 
-        <View className="flex-row items-center justify-between pt-2">
-          <View className="flex-row items-center">
-            <Clock size={14} color={isDark ? "#94a3b8" : "#64748b"} />
-            <Text className="text-xs font-mono text-slate-500 dark:text-slate-400 ml-1.5">
-              {item.due_at ? new Date(item.due_at).toLocaleDateString() : "No deadline"}
-            </Text>
-          </View>
+  const handleEndReached = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
-          <View className="flex-row items-center">
-            <CheckCircle size={14} color={isDark ? "#3b82f6" : "#2563eb"} />
-            <Text className="text-xs font-mono text-slate-600 dark:text-slate-300 font-medium ml-1.5">
-              {item.completed_subtask_count}/{item.subtask_count} subtasks
-            </Text>
-          </View>
-        </View>
-      </PressableScale>
-    );
-  };
+  const handleRefresh = useCallback(() => {
+    refetch();
+  }, [refetch]);
 
   return (
     <View className="flex-1 bg-slate-100 dark:bg-[#090d16] px-4 pt-3">
@@ -406,12 +453,18 @@ export default function AssignmentsFeedScreen() {
 
       {/* Top Action Bar with Courses & Sync from Teams Buttons */}
       <View className="flex-row items-center justify-between mb-3 px-1">
-        <Text className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          {totalCount} {hasAnyFilterOrSearch ? "Matching" : "Assignments"}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Text className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {totalCount} {hasAnyFilterOrSearch ? "Matching" : "Assignments"}
+          </Text>
+          {isPlaceholderData && (
+            <ActivityIndicator size="small" color="#2563eb" />
+          )}
+        </View>
 
         <View className="flex-row items-center gap-2">
           <PressableScale
+            haptic="selection"
             onPress={() => router.push("/academic")}
             accessibilityLabel="View enrolled courses and terms"
             className="flex-row items-center bg-white dark:bg-slate-900 px-3.5 min-h-[48px] rounded-[12px]"
@@ -423,6 +476,7 @@ export default function AssignmentsFeedScreen() {
           </PressableScale>
 
           <PressableScale
+            haptic="light"
             onPress={() => {
               if (!syncMutation.isPending) syncMutation.mutate();
             }}
@@ -463,13 +517,10 @@ export default function AssignmentsFeedScreen() {
       ) : assignments.length > 0 ? (
         <FlashList
           data={assignments}
-          keyExtractor={(item) => String(item.id)}
+          keyExtractor={keyExtractor}
           renderItem={renderItem}
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) {
-              fetchNextPage();
-            }
-          }}
+          keyboardShouldPersistTaps="handled"
+          onEndReached={handleEndReached}
           onEndReachedThreshold={0.4}
           ListFooterComponent={
             isFetchingNextPage ? (
@@ -480,10 +531,8 @@ export default function AssignmentsFeedScreen() {
           }
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching && !isFetchingNextPage}
-              onRefresh={() => {
-                refetch();
-              }}
+              refreshing={isRefetching && !isFetchingNextPage && !isPlaceholderData}
+              onRefresh={handleRefresh}
             />
           }
           contentContainerStyle={{ paddingBottom: 96 }}
@@ -518,6 +567,7 @@ export default function AssignmentsFeedScreen() {
 
       {/* Floating Action Button for Manual Assignment Creation */}
       <PressableScale
+        haptic="light"
         onPress={() => router.push("/assignment/new")}
         accessibilityLabel="Create new assignment"
         containerClassName="absolute bottom-8 right-6"

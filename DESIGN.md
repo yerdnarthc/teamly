@@ -129,6 +129,7 @@ Do:
 - Do separate surfaces using tonal stepping and whitespace without borders or drop shadows.
 - Do enforce `48×48 dp` minimum touch targets with at least `8 dp` spacing between interactive controls.
 - Do use the official Teamly SVG/PNG brand assets with Light/Dark ink parity.
+- Do render semantic status, priority, subject, and metadata badges using flat `SemanticBadge` indicators (neutral `bg-slate-100 dark:bg-slate-800` `6px` surface or borderless `inline` dot + label) rather than saturated pill fills or borders.
 Full: .impeccable/design-full.md (read a section when you need its detail)
 
 ## Education Workspace Patterns

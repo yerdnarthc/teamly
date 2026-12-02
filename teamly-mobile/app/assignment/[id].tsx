@@ -1,18 +1,28 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
   TextInput,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   ActivityIndicator,
   Alert,
   Linking,
-  LayoutAnimation,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import {
   Sparkles,
   CheckCircle2,
@@ -31,16 +41,26 @@ import {
   FileText,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useColorScheme } from "nativewind";
 import {
   AnimatedCheckBounce,
   AnimatedContentFade,
   AnimatedProgressBar,
   AnimatedSegmentedControl,
+  AnimatedSkeletonBlock,
+  PressableRow,
+  SpinningIcon,
 } from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
+import { EASE_OUT, SPRING_CHECK, TIMING_MICRO } from "@/constants/motion";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import {
+  findCachedAssignmentPreview,
+  optimisticallyRemoveAssignment,
+  patchAssignmentSubtaskCounts,
+} from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "@/services/apiClient";
-import { useThemeStore } from "@/stores/themeStore";
 
 interface Subtask {
   id: number;
@@ -73,41 +93,127 @@ interface AssignmentDetail {
 
 type DetailTab = "checklist" | "brief" | "ai";
 
-const PRIORITY_BADGE: Record<string, { label: string; bg: string; text: string }> = {
+const PRIORITY_BADGE: Record<string, { label: string; tone: SemanticTone }> = {
   URGENT: {
     label: "Urgent",
-    bg: "bg-rose-50 dark:bg-rose-950/60",
-    text: "text-rose-700 dark:text-rose-300",
+    tone: "danger",
   },
   HIGH: {
     label: "High",
-    bg: "bg-rose-50 dark:bg-rose-950/50",
-    text: "text-rose-700 dark:text-rose-300",
+    tone: "danger",
   },
   MEDIUM: {
     label: "Medium",
-    bg: "bg-amber-50 dark:bg-amber-950/50",
-    text: "text-amber-700 dark:text-amber-300",
+    tone: "warning",
   },
   MED: {
     label: "Medium",
-    bg: "bg-amber-50 dark:bg-amber-950/50",
-    text: "text-amber-700 dark:text-amber-300",
+    tone: "warning",
   },
   LOW: {
     label: "Low",
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-300",
+    tone: "neutral",
   },
 };
+
+function AnimatedMoreTrigger({
+  expanded,
+  onPress,
+  isDark,
+  testID,
+}: {
+  expanded: boolean;
+  onPress: () => void;
+  isDark: boolean;
+  testID: string;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const rotation = useSharedValue(expanded ? 90 : 0);
+
+  useEffect(() => {
+    const target = expanded ? 90 : 0;
+    rotation.set(reducedMotion ? target : withTiming(target, TIMING_MICRO));
+  }, [expanded, reducedMotion, rotation]);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.get()}deg` }],
+  }));
+
+  return (
+    <PressableScale
+      testID={testID}
+      onPress={onPress}
+      accessibilityLabel="Toggle subtask actions"
+      className={`w-12 h-12 min-h-[48px] rounded-full justify-center items-center ${
+        expanded ? "bg-slate-100 dark:bg-slate-800" : "bg-transparent"
+      }`}
+    >
+      <Animated.View style={iconStyle}>
+        <MoreHorizontal
+          size={16}
+          color={expanded ? "#2563eb" : isDark ? "#cbd5e1" : "#475569"}
+        />
+      </Animated.View>
+    </PressableScale>
+  );
+}
+
+function AnimatedValuePop({
+  triggerKey,
+  children,
+}: {
+  triggerKey: string;
+  children: React.ReactNode;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const scale = useSharedValue(1);
+  const isFirstRef = useRef(true);
+
+  useEffect(() => {
+    if (isFirstRef.current) {
+      isFirstRef.current = false;
+      return;
+    }
+    if (!reducedMotion) {
+      scale.set(0.92);
+      scale.set(withSpring(1, SPRING_CHECK));
+    }
+  }, [reducedMotion, scale, triggerKey]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
+
+  return <Animated.View style={animatedStyle}>{children}</Animated.View>;
+}
+
+function AnimatedOpacityButton({
+  disabled,
+  children,
+}: {
+  disabled: boolean;
+  children: React.ReactNode;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const opacity = useSharedValue(disabled ? 0.4 : 1);
+
+  useEffect(() => {
+    const target = disabled ? 0.4 : 1;
+    opacity.set(reducedMotion ? target : withTiming(target, TIMING_MICRO));
+  }, [disabled, opacity, reducedMotion]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.get(),
+  }));
+
+  return <Animated.View style={animatedStyle}>{children}</Animated.View>;
+}
 
 export default function AssignmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
   const reducedMotion = useReducedMotion();
 
   const [activeTab, setActiveTab] = useState<DetailTab>("checklist");
@@ -117,23 +223,27 @@ export default function AssignmentDetailScreen() {
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<number | null>(null);
   const [editingSubtaskTitle, setEditingSubtaskTitle] = useState("");
+  const prevAllDoneRef = useRef(false);
+  const nextTempIdRef = useRef(-1);
 
-  const { data: assignment, isLoading } = useQuery<AssignmentDetail>({
-    queryKey: ["assignment", id],
+  const detailKey = queryKeys.assignments.detail(id);
+  const {
+    data: assignment,
+    isLoading,
+    isPlaceholderData,
+  } = useQuery<AssignmentDetail>({
+    queryKey: detailKey,
     queryFn: async () => {
       const res = await apiClient.get(`/assignments/${id}/`);
       return res.data;
     },
+    placeholderData: () =>
+      findCachedAssignmentPreview(queryClient, id) as AssignmentDetail | undefined,
   });
 
-  const animateChecklistChange = () => {
-    if (!reducedMotion && typeof LayoutAnimation?.configureNext === "function") {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    }
-  };
-
-  const invalidateFeedLists = () => {
-    queryClient.invalidateQueries({ queryKey: ["assignments"] });
+  const syncSubtaskCountsToLists = (subtasks: Subtask[]) => {
+    const completed = subtasks.filter((s) => s.is_done).length;
+    patchAssignmentSubtaskCounts(queryClient, Number(id), subtasks.length, completed);
   };
 
   // Mutation: Toggle subtask completion (optimistic frame-0 + haptic feedback)
@@ -150,36 +260,39 @@ export default function AssignmentDetailScreen() {
       } else {
         Haptics.selectionAsync().catch(() => {});
       }
-      await queryClient.cancelQueries({ queryKey: ["assignment", id] });
-      const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
-      if (previous) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], {
-          ...previous,
-          subtasks: previous.subtasks.map((st) =>
-            st.id === subtask.id ? { ...st, is_done: !st.is_done } : st
-          ),
-        });
-      }
-      return { previous };
+      await queryClient.cancelQueries({ queryKey: detailKey });
+      queryClient.setQueryData<AssignmentDetail>(detailKey, (current) => {
+        if (!current) return current;
+        const nextSubtasks = current.subtasks.map((st) =>
+          st.id === subtask.id ? { ...st, is_done: !st.is_done } : st
+        );
+        syncSubtaskCountsToLists(nextSubtasks);
+        return { ...current, subtasks: nextSubtasks };
+      });
+      return { subtaskId: subtask.id, prevDone: subtask.is_done };
     },
     onSuccess: (updated) => {
       if (updated?.id) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
-          current
-            ? {
-                ...current,
-                subtasks: current.subtasks.map((st) =>
-                  st.id === updated.id ? updated : st
-                ),
-              }
-            : current
-        );
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) => {
+          if (!current) return current;
+          const nextSubtasks = current.subtasks.map((st) =>
+            st.id === updated.id ? updated : st
+          );
+          syncSubtaskCountsToLists(nextSubtasks);
+          return { ...current, subtasks: nextSubtasks };
+        });
       }
-      invalidateFeedLists();
     },
     onError: (_err, _subtask, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(["assignment", id], context.previous);
+      if (context) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) => {
+          if (!current) return current;
+          const nextSubtasks = current.subtasks.map((st) =>
+            st.id === context.subtaskId ? { ...st, is_done: context.prevDone } : st
+          );
+          syncSubtaskCountsToLists(nextSubtasks);
+          return { ...current, subtasks: nextSubtasks };
+        });
       }
       Alert.alert("Error", "Could not toggle subtask status.");
     },
@@ -195,7 +308,6 @@ export default function AssignmentDetailScreen() {
     },
     onMutate: async ({ title, tempId }) => {
       Haptics.selectionAsync().catch(() => {});
-      animateChecklistChange();
       setNewSubtaskTitle("");
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
@@ -221,18 +333,15 @@ export default function AssignmentDetailScreen() {
     },
     onSuccess: (created, _vars, context) => {
       if (created?.id && context) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
-          current
-            ? {
-                ...current,
-                subtasks: current.subtasks.map((st) =>
-                  st.id === context.tempId ? created : st
-                ),
-              }
-            : current
-        );
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) => {
+          if (!current) return current;
+          const nextSubtasks = current.subtasks.map((st) =>
+            st.id === context.tempId ? created : st
+          );
+          syncSubtaskCountsToLists(nextSubtasks);
+          return { ...current, subtasks: nextSubtasks };
+        });
       }
-      invalidateFeedLists();
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) {
@@ -278,7 +387,7 @@ export default function AssignmentDetailScreen() {
     },
     onSuccess: (updated) => {
       if (updated?.id) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
           current
             ? {
                 ...current,
@@ -289,7 +398,6 @@ export default function AssignmentDetailScreen() {
             : current
         );
       }
-      invalidateFeedLists();
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) {
@@ -310,7 +418,6 @@ export default function AssignmentDetailScreen() {
     },
     onMutate: async ({ orderedIds }) => {
       Haptics.selectionAsync().catch(() => {});
-      animateChecklistChange();
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
       if (previous) {
@@ -330,11 +437,10 @@ export default function AssignmentDetailScreen() {
     },
     onSuccess: (ordered) => {
       if (Array.isArray(ordered) && ordered.length > 0) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
           current ? { ...current, subtasks: ordered } : current
         );
       }
-      invalidateFeedLists();
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) {
@@ -351,24 +457,24 @@ export default function AssignmentDetailScreen() {
     },
     onMutate: async (subtaskId) => {
       Haptics.selectionAsync().catch(() => {});
-      animateChecklistChange();
       setExpandedSubtaskId(null);
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
       if (previous) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], {
+        const nextSubtasks = previous.subtasks.filter((st) => st.id !== subtaskId);
+        queryClient.setQueryData<AssignmentDetail>(detailKey, {
           ...previous,
-          subtasks: previous.subtasks.filter((st) => st.id !== subtaskId),
+          subtasks: nextSubtasks,
         });
+        syncSubtaskCountsToLists(nextSubtasks);
       }
       return { previous };
     },
-    onSuccess: () => {
-      invalidateFeedLists();
-    },
+    onSuccess: () => {},
     onError: (_err, _subtaskId, context) => {
       if (context?.previous) {
-        queryClient.setQueryData(["assignment", id], context.previous);
+        queryClient.setQueryData(detailKey, context.previous);
+        syncSubtaskCountsToLists(context.previous.subtasks);
       }
       Alert.alert("Error", "Could not delete subtask.");
     },
@@ -384,8 +490,7 @@ export default function AssignmentDetailScreen() {
       return res.data;
     },
     onMutate: async ({ title, tempId }) => {
-      Haptics.selectionAsync().catch(() => {});
-      animateChecklistChange();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       setAdoptingTitle(title);
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
@@ -407,18 +512,15 @@ export default function AssignmentDetailScreen() {
     },
     onSuccess: (created, _vars, context) => {
       if (created?.id && context) {
-        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
-          current
-            ? {
-                ...current,
-                subtasks: current.subtasks.map((st) =>
-                  st.id === context.tempId ? created : st
-                ),
-              }
-            : current
-        );
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) => {
+          if (!current) return current;
+          const nextSubtasks = current.subtasks.map((st) =>
+            st.id === context.tempId ? created : st
+          );
+          syncSubtaskCountsToLists(nextSubtasks);
+          return { ...current, subtasks: nextSubtasks };
+        });
       }
-      invalidateFeedLists();
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) {
@@ -431,24 +533,30 @@ export default function AssignmentDetailScreen() {
     },
   });
 
-  // Mutation: Delete assignment
+  // Mutation: Delete assignment (optimistic removal + rollback on failure)
   const deleteMutation = useMutation({
     mutationFn: async () => {
       await apiClient.delete(`/assignments/${id}/`);
     },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ["assignment", id] });
-      queryClient.invalidateQueries({ queryKey: ["assignments"] });
-      queryClient.invalidateQueries({ queryKey: ["assignments", "upcoming"] });
-      queryClient.invalidateQueries({ queryKey: ["workload-metrics"] });
+    onMutate: () => {
+      const rollback = optimisticallyRemoveAssignment(queryClient, Number(id));
       router.back();
+      return { rollback };
     },
-    onError: () => {
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.workloadMetrics });
+      queryClient.invalidateQueries({ queryKey: queryKeys.subjects });
+      queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
+      queryClient.invalidateQueries({ queryKey: queryKeys.notificationHistory });
+    },
+    onError: (_err, _vars, context) => {
+      context?.rollback?.();
       Alert.alert("Delete Failed", "Could not delete this assignment.");
     },
   });
 
   const handleConfirmDelete = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     Alert.alert(
       "Delete Assignment",
       `Permanently remove "${assignment?.title || "this assignment"}" and all subtasks?`,
@@ -465,11 +573,41 @@ export default function AssignmentDetailScreen() {
 
   const generateAiMutation = useMutation({
     mutationFn: async () => {
-      await apiClient.post(`/assistant/analyze/${id}/`);
+      const res = await apiClient.post(`/assistant/analyze/${id}/`, undefined, {
+        timeout: 30000,
+      });
+      return res.data as {
+        id: number;
+        summary: string;
+        requirements?: string[];
+        deadlines?: string[];
+        suggested_subtasks?: string[];
+        model?: string;
+        created_at?: string;
+      };
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["assignment", id] });
-      queryClient.invalidateQueries({ queryKey: ["ai-workspace"] });
+    onSuccess: (createdSummary) => {
+      if (createdSummary?.summary) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
+          current
+            ? {
+                ...current,
+                ai_summary: {
+                  id: createdSummary.id,
+                  summary: createdSummary.summary,
+                  requirements: createdSummary.requirements ?? [],
+                  deadlines: createdSummary.deadlines ?? [],
+                  suggested_subtasks: createdSummary.suggested_subtasks ?? [],
+                  model: createdSummary.model ?? "gemini",
+                  created_at: createdSummary.created_at ?? new Date().toISOString(),
+                },
+              }
+            : current
+        );
+      } else {
+        void queryClient.invalidateQueries({ queryKey: detailKey });
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
     },
     onError: () => {
       Alert.alert("Analysis Failed", "Could not generate AI breakdown right now.");
@@ -479,7 +617,7 @@ export default function AssignmentDetailScreen() {
   const handleAddSubtask = () => {
     const cleaned = newSubtaskTitle.trim();
     if (!cleaned) return;
-    createSubtaskMutation.mutate({ title: cleaned, tempId: -Date.now() });
+    createSubtaskMutation.mutate({ title: cleaned, tempId: nextTempIdRef.current-- });
   };
 
   const handleSaveSubtaskEdit = (subtaskId: number) => {
@@ -501,35 +639,68 @@ export default function AssignmentDetailScreen() {
   };
 
   const handleToggleActionsTray = (subtaskId: number) => {
-    animateChecklistChange();
+    Haptics.selectionAsync().catch(() => {});
     setExpandedSubtaskId((prev) => (prev === subtaskId ? null : subtaskId));
   };
 
+  const completedCount = assignment?.subtasks.filter((s) => s.is_done).length ?? 0;
+  const totalCount = assignment?.subtasks.length ?? 0;
+  const isAllDone = totalCount > 0 && completedCount === totalCount;
+
+  useEffect(() => {
+    const wasAllDone = prevAllDoneRef.current;
+    prevAllDoneRef.current = isAllDone;
+    if (!wasAllDone && isAllDone) {
+      Haptics.notificationAsync?.(
+        Haptics.NotificationFeedbackType?.Success
+      )?.catch?.(() => {});
+    }
+  }, [isAllDone]);
+
   if (isLoading) {
     return (
-      <View className="flex-1 justify-center items-center bg-slate-100 dark:bg-[#090d16]">
-        <ActivityIndicator size="large" color="#2563eb" />
-      </View>
+      <SafeAreaView
+        edges={["top", "bottom", "left", "right"]}
+        className="flex-1 bg-slate-100 dark:bg-[#090d16] px-5 pt-3"
+      >
+        <View className="flex-row items-center justify-between mb-4">
+          <AnimatedSkeletonBlock className="w-12 h-12 rounded-[12px]" />
+          <View className="flex-row gap-2.5">
+            <AnimatedSkeletonBlock className="w-20 h-12 rounded-[12px]" />
+            <AnimatedSkeletonBlock className="w-12 h-12 rounded-[12px]" />
+          </View>
+        </View>
+        <AnimatedSkeletonBlock className="h-44 w-full mb-4" />
+        <AnimatedSkeletonBlock className="h-12 w-full rounded-[12px] mb-4" />
+        <AnimatedSkeletonBlock className="h-56 w-full" />
+      </SafeAreaView>
     );
   }
 
   if (!assignment) {
     return (
-      <View className="flex-1 justify-center items-center bg-slate-100 dark:bg-[#090d16] p-6">
-        <Text className="text-slate-600 dark:text-slate-400">
+      <SafeAreaView
+        edges={["top", "bottom", "left", "right"]}
+        className="flex-1 justify-center items-center bg-slate-100 dark:bg-[#090d16] p-6"
+      >
+        <Text className="text-base font-semibold text-slate-600 dark:text-slate-300 mb-4">
           Assignment not found.
         </Text>
-      </View>
+        <PressableScale
+          haptic="selection"
+          onPress={() => router.back()}
+          className="bg-blue-600 px-5 min-h-[48px] rounded-[12px] justify-center items-center"
+        >
+          <Text className="text-white font-semibold text-sm">Go Back</Text>
+        </PressableScale>
+      </SafeAreaView>
     );
   }
 
   const existingSubtaskTitles = new Set(
     assignment.subtasks.map((s) => s.title.toLowerCase().trim())
   );
-  const completedCount = assignment.subtasks.filter((s) => s.is_done).length;
-  const totalCount = assignment.subtasks.length;
   const progressRatio = totalCount > 0 ? completedCount / totalCount : 0;
-  const isAllDone = totalCount > 0 && completedCount === totalCount;
   const isOverdue =
     Boolean(assignment.due_at) &&
     assignment.status.code !== "COMPLETED" &&
@@ -541,16 +712,23 @@ export default function AssignmentDetailScreen() {
       edges={["top", "bottom", "left", "right"]}
       className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
-      <ScrollView
-        className="flex-1 px-5 pt-3"
-        contentContainerStyle={{ paddingBottom: 60 }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        className="flex-1"
       >
+        <ScrollView
+          className="flex-1 px-5 pt-3"
+          contentContainerStyle={{ paddingBottom: 60 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Top Action Bar */}
         <View className="flex-row items-center justify-between mb-4">
           <PressableScale
-            onPress={() => router.back()}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              router.back();
+            }}
             accessibilityLabel="Go back"
             className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center"
           >
@@ -559,7 +737,10 @@ export default function AssignmentDetailScreen() {
 
           <View className="flex-row items-center gap-2.5">
             <PressableScale
-              onPress={() => router.push(`/assignment/${assignment.id}/edit`)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push(`/assignment/${assignment.id}/edit`);
+              }}
               disabled={deleteMutation.isPending}
               accessibilityLabel="Edit assignment"
               className="flex-row items-center px-4 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900"
@@ -586,43 +767,36 @@ export default function AssignmentDetailScreen() {
         </View>
 
         {/* Hero Study Summary Card (Brilliant / Uxcel pattern) */}
-        <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-4">
+        <Animated.View
+          entering={reducedMotion ? undefined : FadeIn.duration(180).easing(EASE_OUT)}
+          className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-4"
+        >
           <View className="flex-row items-center justify-between mb-3">
             <View className="flex-1 mr-2">
               {assignment.subject ? (
-                <View
-                  className="px-3 py-1 rounded-[8px] self-start max-w-full"
-                  style={{ backgroundColor: `${assignment.subject.color}18` }}
-                >
-                  <Text
-                    className="text-xs font-bold"
-                    style={{ color: assignment.subject.color }}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {assignment.subject.name}
-                  </Text>
-                </View>
+                <SemanticBadge
+                  label={assignment.subject.name}
+                  dotColor={assignment.subject.color}
+                  variant="inline"
+                  truncate
+                />
               ) : (
-                <View className="bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-[8px] self-start">
-                  <Text className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    General
-                  </Text>
-                </View>
+                <SemanticBadge label="General" variant="inline" />
               )}
             </View>
 
             <View className="flex-row items-center gap-1.5 flex-shrink-0">
-              <View className={`px-2.5 py-1 rounded-[8px] ${pBadge.bg}`}>
-                <Text className={`text-xs font-semibold ${pBadge.text}`}>
-                  {pBadge.label}
-                </Text>
-              </View>
-              <View className="bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-[8px]">
-                <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-                  {assignment.status.label}
-                </Text>
-              </View>
+              <SemanticBadge label={pBadge.label} tone={pBadge.tone} />
+              <SemanticBadge
+                label={assignment.status.label}
+                tone={
+                  assignment.status.code === "COMPLETED"
+                    ? "success"
+                    : assignment.status.code === "IN_PROGRESS"
+                    ? "info"
+                    : "neutral"
+                }
+              />
             </View>
           </View>
 
@@ -631,37 +805,32 @@ export default function AssignmentDetailScreen() {
           </Text>
 
           <View className="flex-row items-center justify-between flex-wrap gap-2 mb-4">
-            <View
-              className={`flex-row items-center px-3 py-1.5 rounded-[8px] ${
-                isOverdue
-                  ? "bg-rose-50 dark:bg-rose-950/50"
-                  : "bg-slate-100 dark:bg-slate-800"
-              }`}
-            >
-              <Calendar
-                size={14}
-                color={isOverdue ? "#e11d48" : isDark ? "#94a3b8" : "#64748b"}
-              />
-              <Text
-                className={`text-xs font-mono ml-2 ${
-                  isOverdue
-                    ? "text-rose-700 dark:text-rose-300 font-semibold"
-                    : "text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                {assignment.due_at
+            <SemanticBadge
+              label={
+                assignment.due_at
                   ? new Date(assignment.due_at).toLocaleString()
-                  : "No deadline"}
-              </Text>
-            </View>
+                  : "No deadline"
+              }
+              tone={isOverdue ? "danger" : "neutral"}
+              icon={
+                <Calendar
+                  size={13}
+                  color={isOverdue ? "#e11d48" : isDark ? "#94a3b8" : "#64748b"}
+                />
+              }
+              mono
+            />
 
             {assignment.teams_url ? (
               <PressableScale
-                onPress={() => Linking.openURL(assignment.teams_url).catch(() => {})}
-                className="flex-row items-center bg-blue-50 dark:bg-blue-950/60 px-3.5 min-h-[48px] rounded-[12px]"
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  Linking.openURL(assignment.teams_url).catch(() => {});
+                }}
+                className="flex-row items-center min-h-[48px] px-2"
               >
-                <ExternalLink size={14} color={isDark ? "#93c5fd" : "#2563eb"} />
-                <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300 ml-1.5">
+                <ExternalLink size={14} color={isDark ? "#60a5fa" : "#2563eb"} />
+                <Text className="text-xs font-semibold text-blue-600 dark:text-blue-400 ml-1.5">
                   Open in Teams
                 </Text>
               </PressableScale>
@@ -669,23 +838,28 @@ export default function AssignmentDetailScreen() {
           </View>
 
           {/* Live Study Progress Meter */}
-          <View className="bg-slate-100 dark:bg-slate-800/80 rounded-[12px] p-3.5">
+          <View className="h-px bg-slate-100 dark:bg-slate-800 mb-4" />
+          <View>
             <View className="flex-row items-center justify-between mb-2">
-              <Text
-                className={`text-xs font-bold uppercase tracking-wider ${
-                  isAllDone
-                    ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-slate-500 dark:text-slate-400"
-                }`}
-              >
-                {isAllDone ? "All steps complete" : "Study Progress"}
-              </Text>
-              <Text
-                testID="subtask-ratio-badge"
-                className="text-xs font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
-              >
-                {completedCount}/{totalCount}
-              </Text>
+              <AnimatedValuePop triggerKey={String(isAllDone)}>
+                <Text
+                  className={`text-xs font-bold uppercase tracking-wider ${
+                    isAllDone
+                      ? "text-emerald-700 dark:text-emerald-300"
+                      : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {isAllDone ? "All steps complete" : "Study Progress"}
+                </Text>
+              </AnimatedValuePop>
+              <AnimatedValuePop triggerKey={`${completedCount}/${totalCount}`}>
+                <Text
+                  testID="subtask-ratio-badge"
+                  className="text-xs font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+                >
+                  {completedCount}/{totalCount}
+                </Text>
+              </AnimatedValuePop>
             </View>
             <AnimatedProgressBar
               testID="study-progress-bar"
@@ -693,12 +867,15 @@ export default function AssignmentDetailScreen() {
               completed={isAllDone}
             />
           </View>
-        </View>
+        </Animated.View>
 
         {/* Animated Segmented Workspace Tabs (Uxcel / Mimo pattern) */}
         <AnimatedSegmentedControl<DetailTab>
           value={activeTab}
-          onChange={setActiveTab}
+          onChange={(nextTab) => {
+            Haptics.selectionAsync().catch(() => {});
+            setActiveTab(nextTab);
+          }}
           className="mb-4"
           options={[
             { key: "checklist", label: "Checklist", testID: "detail-tab-checklist" },
@@ -708,8 +885,14 @@ export default function AssignmentDetailScreen() {
         />
 
         {/* Active Tab Workspace */}
-        <AnimatedContentFade transitionKey={activeTab}>
-          {activeTab === "checklist" && (
+        <AnimatedContentFade transitionKey={isPlaceholderData ? "placeholder" : activeTab}>
+          {isPlaceholderData ? (
+            <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6 gap-3">
+              <AnimatedSkeletonBlock className="h-12 w-full rounded-[12px]" />
+              <AnimatedSkeletonBlock className="h-32 w-full rounded-[12px]" />
+            </View>
+          ) : null}
+          {!isPlaceholderData && activeTab === "checklist" && (
             <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
               {/* Inline Manual Subtask Creation */}
               <View className="flex-row items-center gap-2 mb-3.5">
@@ -724,30 +907,52 @@ export default function AssignmentDetailScreen() {
                   onSubmitEditing={handleAddSubtask}
                   className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
                 />
-                <PressableScale
-                  testID="add-subtask-button"
-                  onPress={handleAddSubtask}
-                  disabled={!newSubtaskTitle.trim()}
-                  accessibilityLabel="Add subtask"
-                  className="w-12 h-12 min-h-[48px] rounded-[12px] bg-blue-600 justify-center items-center"
-                >
-                  <Plus size={18} color="#ffffff" />
-                </PressableScale>
+                <AnimatedOpacityButton disabled={!newSubtaskTitle.trim()}>
+                  <PressableScale
+                    testID="add-subtask-button"
+                    onPress={handleAddSubtask}
+                    disabled={!newSubtaskTitle.trim()}
+                    accessibilityLabel="Add subtask"
+                    className="w-12 h-12 min-h-[48px] rounded-full bg-blue-600 justify-center items-center"
+                  >
+                    <Plus size={18} color="#ffffff" />
+                  </PressableScale>
+                </AnimatedOpacityButton>
               </View>
 
               {assignment.subtasks.length > 0 ? (
-                <View className="gap-2">
+                <View>
                   {assignment.subtasks.map((subtask, index) => {
                     const isEditing = editingSubtaskId === subtask.id;
                     const isSyncingTemp = subtask.id < 0;
                     const isExpanded = expandedSubtaskId === subtask.id;
                     return (
-                      <View
+                      <Animated.View
                         key={subtask.id}
-                        className="bg-slate-100 dark:bg-slate-800 rounded-[12px] px-3 py-2"
+                        layout={
+                          reducedMotion
+                            ? undefined
+                            : LinearTransition.duration(220).easing(EASE_OUT)
+                        }
+                        entering={
+                          reducedMotion ? undefined : FadeIn.duration(180)
+                        }
+                        exiting={
+                          reducedMotion ? undefined : FadeOut.duration(140)
+                        }
+                        className={`py-1.5 ${
+                          index > 0
+                            ? "border-t border-slate-100 dark:border-slate-800"
+                            : ""
+                        }`}
                       >
                         {isEditing ? (
-                          <View className="flex-row items-center gap-2">
+                          <Animated.View
+                            entering={
+                              reducedMotion ? undefined : FadeIn.duration(160)
+                            }
+                            className="flex-row items-center gap-2 py-1"
+                          >
                             <TextInput
                               testID={`subtask-edit-input-${subtask.id}`}
                               value={editingSubtaskTitle}
@@ -755,31 +960,32 @@ export default function AssignmentDetailScreen() {
                               autoFocus
                               returnKeyType="done"
                               onSubmitEditing={() => handleSaveSubtaskEdit(subtask.id)}
-                              className="flex-1 bg-white dark:bg-slate-900 rounded-[8px] min-h-[48px] px-3 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                              className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3 text-sm text-[#090d16] dark:text-[#f8fafc]"
                             />
                             <PressableScale
                               testID={`subtask-save-${subtask.id}`}
                               onPress={() => handleSaveSubtaskEdit(subtask.id)}
                               accessibilityLabel="Save subtask title"
-                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-blue-600 justify-center items-center"
+                              className="w-12 h-12 min-h-[48px] rounded-full bg-blue-600 justify-center items-center"
                             >
                               <Check size={16} color="#ffffff" />
                             </PressableScale>
                             <PressableScale
                               onPress={() => {
+                                Haptics.selectionAsync().catch(() => {});
                                 setEditingSubtaskId(null);
                                 setEditingSubtaskTitle("");
                               }}
                               accessibilityLabel="Cancel editing subtask"
-                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                              className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
                             >
                               <X size={16} color={isDark ? "#94a3b8" : "#64748b"} />
                             </PressableScale>
-                          </View>
+                          </Animated.View>
                         ) : (
                           <View>
                             <View className="flex-row items-center">
-                              <PressableScale
+                              <PressableRow
                                 testID={`subtask-toggle-${subtask.id}`}
                                 disabled={isSyncingTemp}
                                 onPress={() => toggleSubtaskMutation.mutate(subtask)}
@@ -805,41 +1011,34 @@ export default function AssignmentDetailScreen() {
                                 >
                                   {subtask.title}
                                 </Text>
-                              </PressableScale>
+                              </PressableRow>
 
                               {!isSyncingTemp && (
-                                <PressableScale
+                                <AnimatedMoreTrigger
                                   testID={`subtask-actions-${subtask.id}`}
+                                  expanded={isExpanded}
                                   onPress={() => handleToggleActionsTray(subtask.id)}
-                                  accessibilityLabel="Toggle subtask actions"
-                                  className={`w-12 h-12 min-h-[48px] rounded-[8px] justify-center items-center ${
-                                    isExpanded
-                                      ? "bg-blue-50 dark:bg-blue-950/60"
-                                      : "bg-white dark:bg-slate-900"
-                                  }`}
-                                >
-                                  <MoreHorizontal
-                                    size={16}
-                                    color={
-                                      isExpanded
-                                        ? "#2563eb"
-                                        : isDark
-                                        ? "#cbd5e1"
-                                        : "#475569"
-                                    }
-                                  />
-                                </PressableScale>
+                                  isDark={isDark}
+                                />
                               )}
                             </View>
 
                             {isExpanded && !isSyncingTemp && (
-                              <View className="flex-row items-center justify-end gap-2 mt-2">
+                              <Animated.View
+                                entering={
+                                  reducedMotion ? undefined : FadeIn.duration(160)
+                                }
+                                exiting={
+                                  reducedMotion ? undefined : FadeOut.duration(120)
+                                }
+                                className="flex-row items-center justify-end gap-2 pt-0.5 pb-1.5"
+                              >
                                 {index > 0 && (
                                   <PressableScale
                                     testID={`subtask-up-${subtask.id}`}
                                     onPress={() => handleMoveSubtask(index, -1)}
                                     accessibilityLabel="Move subtask up"
-                                    className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                                    className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
                                   >
                                     <ArrowUp
                                       size={15}
@@ -852,7 +1051,7 @@ export default function AssignmentDetailScreen() {
                                     testID={`subtask-down-${subtask.id}`}
                                     onPress={() => handleMoveSubtask(index, 1)}
                                     accessibilityLabel="Move subtask down"
-                                    className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                                    className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
                                   >
                                     <ArrowDown
                                       size={15}
@@ -863,11 +1062,12 @@ export default function AssignmentDetailScreen() {
                                 <PressableScale
                                   testID={`subtask-edit-${subtask.id}`}
                                   onPress={() => {
+                                    Haptics.selectionAsync().catch(() => {});
                                     setEditingSubtaskId(subtask.id);
                                     setEditingSubtaskTitle(subtask.title);
                                   }}
                                   accessibilityLabel="Edit subtask"
-                                  className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                                  className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
                                 >
                                   <Pencil
                                     size={15}
@@ -876,17 +1076,22 @@ export default function AssignmentDetailScreen() {
                                 </PressableScale>
                                 <PressableScale
                                   testID={`subtask-delete-${subtask.id}`}
-                                  onPress={() => deleteSubtaskMutation.mutate(subtask.id)}
+                                  onPress={() => {
+                                    Haptics.impactAsync(
+                                      Haptics.ImpactFeedbackStyle.Medium
+                                    ).catch(() => {});
+                                    deleteSubtaskMutation.mutate(subtask.id);
+                                  }}
                                   accessibilityLabel="Delete subtask"
-                                  className="w-12 h-12 min-h-[48px] rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
+                                  className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
                                 >
                                   <Trash2 size={15} color="#e11d48" />
                                 </PressableScale>
-                              </View>
+                              </Animated.View>
                             )}
                           </View>
                         )}
-                      </View>
+                      </Animated.View>
                     );
                   })}
                 </View>
@@ -901,8 +1106,8 @@ export default function AssignmentDetailScreen() {
           {activeTab === "brief" && (
             <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
               <View className="flex-row items-center mb-3">
-                <View className="w-8 h-8 rounded-[8px] bg-slate-100 dark:bg-slate-800 justify-center items-center mr-2.5">
-                  <FileText size={16} color={isDark ? "#94a3b8" : "#475569"} />
+                <View className="mr-2">
+                  <FileText size={16} color={isDark ? "#94a3b8" : "#64748b"} />
                 </View>
                 <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
                   Original Instructions
@@ -916,10 +1121,10 @@ export default function AssignmentDetailScreen() {
 
           {activeTab === "ai" &&
             (assignment.ai_summary ? (
-              <View className="bg-blue-50 dark:bg-slate-900 p-5 rounded-[16px] mb-6">
+              <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
                 <View className="flex-row items-center mb-3">
-                  <View className="w-8 h-8 rounded-[8px] bg-blue-600 justify-center items-center mr-2.5">
-                    <Sparkles size={16} color="#ffffff" />
+                  <View className="mr-2">
+                    <Sparkles size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
                   </View>
                   <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
                     AI Analysis & Task Proposals
@@ -934,14 +1139,12 @@ export default function AssignmentDetailScreen() {
                   assignment.ai_summary.deadlines.length > 0 && (
                     <View className="flex-row flex-wrap gap-1.5 mb-4">
                       {assignment.ai_summary.deadlines.map((dl, dlIdx) => (
-                        <View
+                        <SemanticBadge
                           key={dlIdx}
-                          className="px-2.5 py-1 rounded-[8px] bg-amber-50 dark:bg-amber-950/50"
-                        >
-                          <Text className="text-xs font-mono font-medium text-amber-800 dark:text-amber-300">
-                            Date hint: {dl}
-                          </Text>
-                        </View>
+                          label={`Date hint: ${dl}`}
+                          tone="warning"
+                          mono
+                        />
                       ))}
                     </View>
                   )}
@@ -949,7 +1152,7 @@ export default function AssignmentDetailScreen() {
                 <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
                   Suggested Action Items
                 </Text>
-                <View className="gap-2">
+                <View>
                   {assignment.ai_summary.suggested_subtasks.map(
                     (suggestion, index) => {
                       const isAlreadyAdopted = existingSubtaskTitles.has(
@@ -958,9 +1161,18 @@ export default function AssignmentDetailScreen() {
                       const isAdopting = adoptingTitle === suggestion;
 
                       return (
-                        <View
+                        <Animated.View
                           key={index}
-                          className="flex-row items-center justify-between py-2.5 px-3 rounded-[12px] bg-white dark:bg-slate-800"
+                          layout={
+                            reducedMotion
+                              ? undefined
+                              : LinearTransition.duration(200).easing(EASE_OUT)
+                          }
+                          className={`flex-row items-center justify-between py-3 ${
+                            index > 0
+                              ? "border-t border-slate-100 dark:border-slate-800"
+                              : ""
+                          }`}
                         >
                           <Text
                             className="text-sm text-slate-700 dark:text-slate-300 flex-1 mr-2"
@@ -970,17 +1182,19 @@ export default function AssignmentDetailScreen() {
                           </Text>
 
                           {isAlreadyAdopted ? (
-                            <View className="bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-[8px]">
-                              <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                                ✓ In Checklist
-                              </Text>
-                            </View>
+                            <Animated.View
+                              entering={
+                                reducedMotion ? undefined : FadeIn.duration(180)
+                              }
+                            >
+                              <SemanticBadge label="In Checklist" tone="success" />
+                            </Animated.View>
                           ) : (
                             <PressableScale
                               onPress={() =>
                                 adoptSubtaskMutation.mutate({
                                   title: suggestion,
-                                  tempId: -Date.now(),
+                                  tempId: nextTempIdRef.current--,
                                 })
                               }
                               disabled={isAdopting}
@@ -998,7 +1212,7 @@ export default function AssignmentDetailScreen() {
                               )}
                             </PressableScale>
                           )}
-                        </View>
+                        </Animated.View>
                       );
                     }
                   )}
@@ -1011,7 +1225,7 @@ export default function AssignmentDetailScreen() {
             ) : (
               <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
                 <View className="flex-row items-center mb-2">
-                  <View className="w-8 h-8 rounded-[8px] bg-blue-50 dark:bg-blue-950/60 justify-center items-center mr-2.5">
+                  <View className="mr-2">
                     <Sparkles size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
                   </View>
                   <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
@@ -1023,26 +1237,28 @@ export default function AssignmentDetailScreen() {
                 </Text>
                 <PressableScale
                   onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+                      () => {}
+                    );
                     if (!generateAiMutation.isPending) generateAiMutation.mutate();
                   }}
                   disabled={generateAiMutation.isPending}
                   className="w-full bg-blue-600 min-h-[48px] py-3 rounded-[12px] flex-row items-center justify-center"
                 >
-                  {generateAiMutation.isPending ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <>
-                      <Sparkles size={16} color="#ffffff" />
-                      <Text className="text-white font-semibold text-sm ml-2">
-                        Generate AI Breakdown
-                      </Text>
-                    </>
-                  )}
+                  <SpinningIcon spinning={generateAiMutation.isPending}>
+                    <Sparkles size={16} color="#ffffff" />
+                  </SpinningIcon>
+                  <Text className="text-white font-semibold text-sm ml-2">
+                    {generateAiMutation.isPending
+                      ? "Generating Breakdown..."
+                      : "Generate AI Breakdown"}
+                  </Text>
                 </PressableScale>
               </View>
             ))}
         </AnimatedContentFade>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

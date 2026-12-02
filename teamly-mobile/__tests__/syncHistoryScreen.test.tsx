@@ -278,7 +278,9 @@ describe("SyncHistoryScreen", () => {
     fireEvent.press(getByTestId("sync-now-button"));
 
     await waitFor(() => {
-      expect(mockedPost).toHaveBeenCalledWith("/sync/teams/");
+      expect(mockedPost).toHaveBeenCalledWith("/sync/teams/", undefined, {
+        timeout: 30000,
+      });
       expect(getByTestId("sync-report-banner")).toBeTruthy();
       expect(getByText("Partial Sync")).toBeTruthy();
       expect(

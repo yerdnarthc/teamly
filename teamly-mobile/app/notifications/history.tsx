@@ -2,16 +2,15 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
   Alert,
 } from "react-native";
+import * as Haptics from "expo-haptics";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
 import {
   ArrowLeft,
   Bell,
@@ -23,8 +22,12 @@ import {
   Send,
   X,
 } from "lucide-react-native";
+import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { prefetchAssignmentDetail } from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "../../src/services/apiClient";
-import { useThemeStore } from "../../src/stores/themeStore";
 
 interface AssignmentBrief {
   id: number;
@@ -75,24 +78,21 @@ function formatTimestamp(iso: string | null): string {
   });
 }
 
-function getLogKindBadge(kind: string): { bg: string; text: string; label: string } {
+function getLogKindBadge(kind: string): { tone: SemanticTone; label: string } {
   if (kind === "DEADLINE") {
     return {
-      bg: "bg-amber-100 dark:bg-amber-950/70",
-      text: "text-amber-700 dark:text-amber-300",
+      tone: "warning",
       label: "Deadline Alert",
     };
   }
   if (kind === "NEW_ASSIGNMENT") {
     return {
-      bg: "bg-brand-100 dark:bg-brand-950/70",
-      text: "text-brand-700 dark:text-brand-300",
+      tone: "info",
       label: "New Assignment",
     };
   }
   return {
-    bg: "bg-emerald-100 dark:bg-emerald-950/70",
-    text: "text-emerald-700 dark:text-emerald-300",
+    tone: "success",
     label: kind.replace(/_/g, " "),
   };
 }
@@ -100,12 +100,9 @@ function getLogKindBadge(kind: string): { bg: string; text: string; label: strin
 export default function NotificationHistoryScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const [activeTab, setActiveTab] = useState<ViewTab>("ALL");
-  const [dismissingId, setDismissingId] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -120,7 +117,7 @@ export default function NotificationHistoryScreen() {
     isRefetching,
     refetch,
   } = useQuery<NotificationHistoryResponse>({
-    queryKey: ["notification-history"],
+    queryKey: queryKeys.notificationHistory,
     queryFn: async () => {
       const res = await apiClient.get("/notifications/history/");
       return res.data;
@@ -129,17 +126,40 @@ export default function NotificationHistoryScreen() {
 
   const dismissMutation = useMutation({
     mutationFn: async (reminderId: number) => {
-      setDismissingId(reminderId);
       await apiClient.delete(`/notifications/reminders/${reminderId}/`);
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["notification-history"] });
+    onMutate: async (reminderId) => {
+      Haptics.selectionAsync?.()?.catch?.(() => {});
+      await queryClient.cancelQueries({ queryKey: queryKeys.notificationHistory });
+      const previous = queryClient.getQueryData<NotificationHistoryResponse>(
+        queryKeys.notificationHistory
+      );
+      if (previous) {
+        queryClient.setQueryData<NotificationHistoryResponse>(
+          queryKeys.notificationHistory,
+          {
+            ...previous,
+            summary: {
+              ...previous.summary,
+              pending_count: Math.max(0, previous.summary.pending_count - 1),
+            },
+            reminders: previous.reminders.filter((r) => r.id !== reminderId),
+          }
+        );
+      }
       setToastMsg("Scheduled reminder dismissed.");
+      return { previous };
     },
-    onError: () => {
+    onError: (_err, _reminderId, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKeys.notificationHistory, context.previous);
+      }
+      setToastMsg(null);
       Alert.alert("Error", "Could not dismiss reminder. Please try again.");
     },
-    onSettled: () => setDismissingId(null),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.notificationHistory });
+    },
   });
 
   const showQueue = activeTab === "ALL" || activeTab === "QUEUE";
@@ -190,21 +210,22 @@ export default function NotificationHistoryScreen() {
   return (
     <SafeAreaView
       edges={["top", "bottom", "left", "right"]}
-      className="flex-1 bg-slate-50 dark:bg-slate-900"
+      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
       {/* Header Bar */}
-      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+      <View className="flex-row items-center justify-between px-4 pt-2 pb-3">
         <View className="flex-row items-center flex-1 mr-2">
-          <TouchableOpacity
+          <PressableScale
+            haptic="selection"
             onPress={() => router.back()}
             accessibilityLabel="Go back"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            className="w-11 h-11 rounded-none bg-white dark:bg-slate-800 justify-center items-center border border-slate-200 dark:border-slate-700 mr-3"
+            containerClassName="mr-3"
+            className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center"
           >
-            <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#0f172a"} />
-          </TouchableOpacity>
+            <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#090d16"} />
+          </PressableScale>
           <View>
-            <Text className="text-xl font-bold text-slate-900 dark:text-white">
+            <Text className="text-xl font-bold text-[#090d16] dark:text-[#f8fafc]">
               Reminders & Alerts
             </Text>
             <Text className="text-xs text-slate-500 dark:text-slate-400">
@@ -214,43 +235,34 @@ export default function NotificationHistoryScreen() {
         </View>
 
         {data?.summary && (
-          <View
-            className={`px-2.5 py-1 rounded-none border ${
+          <SemanticBadge
+            label={
               data.summary.deadline_enabled
-                ? "bg-brand-50 dark:bg-brand-950/60 border-brand-200 dark:border-brand-800"
-                : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
-            }`}
-          >
-            <Text
-              className={`text-[11px] font-bold ${
-                data.summary.deadline_enabled
-                  ? "text-brand-700 dark:text-brand-300"
-                  : "text-slate-600 dark:text-slate-400"
-              }`}
-            >
-              {data.summary.deadline_enabled
                 ? `${data.summary.lead_hours}h lead`
-                : "Paused"}
-            </Text>
-          </View>
+                : "Paused"
+            }
+            tone={data.summary.deadline_enabled ? "info" : "neutral"}
+            mono
+          />
         )}
       </View>
 
       {/* Pinned Feedback Banner */}
       {toastMsg && (
-        <View className="mx-5 mt-3 mb-1 flex-row items-center justify-between bg-emerald-50 dark:bg-emerald-950/80 p-3.5 rounded-none border border-emerald-200 dark:border-emerald-800">
+        <View className="mx-4 mt-2 mb-1 flex-row items-center justify-between bg-emerald-50 dark:bg-emerald-950/80 p-3.5 rounded-[12px]">
           <View className="flex-row items-center flex-1 mr-2">
-            <CheckCircle2 size={18} color="#10b981" />
+            <CheckCircle2 size={18} color="#16a34a" />
             <Text className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 ml-2.5 flex-1">
               {toastMsg}
             </Text>
           </View>
-          <TouchableOpacity
+          <PressableScale
+            haptic="selection"
             onPress={() => setToastMsg(null)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            className="min-w-[48px] min-h-[48px] items-center justify-center"
           >
-            <X size={15} color="#10b981" />
-          </TouchableOpacity>
+            <X size={15} color="#16a34a" />
+          </PressableScale>
         </View>
       )}
 
@@ -307,7 +319,7 @@ export default function NotificationHistoryScreen() {
               </View>
 
               {/* Segmented Filter */}
-              <View className="flex-row bg-slate-200/70 dark:bg-slate-800 p-1.5 rounded-none mb-5 border border-slate-200 dark:border-slate-700">
+              <View className="flex-row bg-slate-200/80 dark:bg-slate-800 p-1 rounded-[12px] mb-5 gap-1">
                 {[
                   { key: "ALL" as ViewTab, label: "All" },
                   { key: "QUEUE" as ViewTab, label: "Scheduled Queue" },
@@ -315,11 +327,13 @@ export default function NotificationHistoryScreen() {
                 ].map((tab) => {
                   const isSelected = activeTab === tab.key;
                   return (
-                    <TouchableOpacity
+                    <PressableScale
                       key={tab.key}
+                      haptic="selection"
                       onPress={() => setActiveTab(tab.key)}
-                      className={`flex-1 py-2 rounded-none items-center ${
-                        isSelected ? "bg-brand-600" : "bg-transparent"
+                      containerClassName="flex-1"
+                      className={`min-h-[48px] rounded-[10px] items-center justify-center ${
+                        isSelected ? "bg-blue-600" : "bg-transparent"
                       }`}
                     >
                       <Text
@@ -331,7 +345,7 @@ export default function NotificationHistoryScreen() {
                       >
                         {tab.label}
                       </Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                   );
                 })}
               </View>
@@ -373,7 +387,7 @@ export default function NotificationHistoryScreen() {
 
             if (item.type === "empty-logs") {
               return (
-                <View className="bg-white dark:bg-slate-800 rounded-none p-5 border border-slate-200 dark:border-slate-700 items-center">
+                <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 items-center">
                   <Text className="text-xs text-slate-500 dark:text-slate-400">
                     No notifications have been delivered yet.
                   </Text>
@@ -383,54 +397,52 @@ export default function NotificationHistoryScreen() {
 
             if (item.type === "reminder") {
               const rem = item.item;
-              const isDismissing = dismissingId === rem.id;
               return (
-                <View className="bg-white dark:bg-slate-800 rounded-none p-4 mb-2.5 border border-slate-200 dark:border-slate-700">
+                <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-3">
                   <View className="flex-row items-center justify-between mb-2">
-                    <View className="flex-row items-center bg-brand-50 dark:bg-brand-950/60 px-2.5 py-1 rounded-none border border-brand-200 dark:border-brand-800">
-                      {rem.channel === "EMAIL" ? (
-                        <Mail size={11} color={isDark ? "#93c5fd" : "#2563eb"} />
-                      ) : (
-                        <Bell size={11} color={isDark ? "#93c5fd" : "#2563eb"} />
-                      )}
-                      <Text className="text-[11px] font-bold text-brand-700 dark:text-brand-300 ml-1.5">
-                        {rem.channel === "EMAIL" ? "Email" : "In-App"} ·{" "}
-                        {formatTimestamp(rem.remind_at)}
-                      </Text>
-                    </View>
+                    <SemanticBadge
+                      label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} · ${formatTimestamp(rem.remind_at)}`}
+                      tone="info"
+                      icon={
+                        rem.channel === "EMAIL" ? (
+                          <Mail size={11} color={isDark ? "#60a5fa" : "#2563eb"} />
+                        ) : (
+                          <Bell size={11} color={isDark ? "#60a5fa" : "#2563eb"} />
+                        )
+                      }
+                      mono
+                    />
 
-                    <TouchableOpacity
+                    <PressableScale
+                      haptic="selection"
                       onPress={() => dismissMutation.mutate(rem.id)}
-                      disabled={isDismissing}
                       accessibilityLabel="Dismiss scheduled reminder"
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      className="flex-row items-center px-2.5 py-1 rounded-none bg-slate-100 dark:bg-slate-700"
+                      className="flex-row items-center px-3 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800"
                     >
-                      {isDismissing ? (
-                        <ActivityIndicator size="small" color="#64748b" />
-                      ) : (
-                        <>
-                          <BellOff size={12} color={isDark ? "#cbd5e1" : "#475569"} />
-                          <Text className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 ml-1">
-                            Dismiss
-                          </Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
+                      <BellOff size={12} color={isDark ? "#cbd5e1" : "#475569"} />
+                      <Text className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 ml-1">
+                        Dismiss
+                      </Text>
+                    </PressableScale>
                   </View>
 
-                  <TouchableOpacity
+                  <PressableScale
                     disabled={!rem.assignment}
                     onPress={() => {
                       if (rem.assignment) {
                         router.push(`/assignment/${rem.assignment.id}`);
                       }
                     }}
-                    className="flex-row items-center justify-between"
+                    onPressIn={() => {
+                      if (rem.assignment) {
+                        prefetchAssignmentDetail(queryClient, rem.assignment.id);
+                      }
+                    }}
+                    className="flex-row items-center justify-between min-h-[48px]"
                   >
                     <View className="flex-1 mr-2">
                       <Text
-                        className="text-sm font-bold text-slate-900 dark:text-white"
+                        className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
                         numberOfLines={2}
                       >
                         {rem.assignment?.title || "Scheduled Assignment"}
@@ -450,7 +462,7 @@ export default function NotificationHistoryScreen() {
                     {rem.assignment && (
                       <ChevronRight size={16} color="#94a3b8" />
                     )}
-                  </TouchableOpacity>
+                  </PressableScale>
                 </View>
               );
             }
@@ -458,22 +470,24 @@ export default function NotificationHistoryScreen() {
             const log = item.item;
             const badge = getLogKindBadge(log.kind);
             return (
-              <TouchableOpacity
+              <PressableScale
                 disabled={!log.assignment}
                 onPress={() => {
                   if (log.assignment) {
                     router.push(`/assignment/${log.assignment.id}`);
                   }
                 }}
-                className="bg-white dark:bg-slate-800 rounded-none p-4 mb-2.5 border border-slate-200 dark:border-slate-700"
+                onPressIn={() => {
+                  if (log.assignment) {
+                    prefetchAssignmentDetail(queryClient, log.assignment.id);
+                  }
+                }}
+                containerClassName="mb-3"
+                className="bg-white dark:bg-slate-900 rounded-[16px] p-4"
               >
                 <View className="flex-row items-center justify-between mb-1.5">
-                  <View className={`px-2.5 py-0.5 rounded-none ${badge.bg}`}>
-                    <Text className={`text-[11px] font-bold ${badge.text}`}>
-                      {badge.label}
-                    </Text>
-                  </View>
-                  <Text className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <SemanticBadge label={badge.label} tone={badge.tone} />
+                  <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                     {formatTimestamp(log.sent_at)}
                   </Text>
                 </View>
@@ -481,7 +495,7 @@ export default function NotificationHistoryScreen() {
                 <View className="flex-row items-center justify-between">
                   <View className="flex-1 mr-2">
                     <Text
-                      className="text-sm font-bold text-slate-900 dark:text-white"
+                      className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
                       numberOfLines={2}
                     >
                       {log.assignment?.title || "System Notification"}
@@ -502,7 +516,7 @@ export default function NotificationHistoryScreen() {
                     <ChevronRight size={16} color="#94a3b8" />
                   )}
                 </View>
-              </TouchableOpacity>
+              </PressableScale>
             );
           }}
         />

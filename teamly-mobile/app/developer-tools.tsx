@@ -3,7 +3,7 @@ import { Alert, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react-native";
 import { AnimatedStatusBanner, SpinningIcon } from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
 import {
   fetchGraphSandboxStatus,
   isDemoFallbackDisabledError,
@@ -29,7 +30,6 @@ import {
   type DevSimulationResult,
   type DevSimulationScenario,
 } from "@/services/notificationCaptureDevHarness";
-import { useThemeStore } from "@/stores/themeStore";
 import { isTeamlyDevBuild } from "@/utils/devGuard";
 
 const SANDBOX_ACTION_BUTTONS: {
@@ -96,9 +96,7 @@ export default function DeveloperToolsScreen() {
 function DeveloperToolsContent() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const theme = useThemeStore((s) => s.theme);
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionIsError, setActionIsError] = useState(false);
@@ -198,35 +196,31 @@ function DeveloperToolsContent() {
     statusQuery.isLoading || statusQuery.isError || sandboxDisabled;
   const sandboxBusy = mutateMutation.isPending || syncMutation.isPending;
 
-  const statusPill = sandboxDisabled
+  const statusPill: { tone: SemanticTone; label: string } = sandboxDisabled
     ? {
-        bg: "bg-amber-50 dark:bg-amber-950/70",
-        text: "text-amber-700 dark:text-amber-300",
+        tone: "warning",
         label: "DISABLED (403)",
       }
     : statusQuery.isLoading
       ? {
-          bg: "bg-slate-100 dark:bg-slate-800",
-          text: "text-slate-600 dark:text-slate-300",
+          tone: "neutral",
           label: "CHECKING...",
         }
       : statusQuery.isError
         ? {
-            bg: "bg-amber-50 dark:bg-amber-950/70",
-            text: "text-amber-700 dark:text-amber-300",
+            tone: "warning",
             label: "UNAVAILABLE",
           }
         : {
-            bg: "bg-emerald-50 dark:bg-emerald-950/70",
-            text: "text-emerald-700 dark:text-emerald-300",
+            tone: "success",
             label: "SANDBOX ACTIVE",
           };
 
   return (
     <SafeAreaView
       testID="developer-tools-screen"
-      className="flex-1 bg-slate-100 dark:bg-slate-950"
-      edges={["top"]}
+      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
+      edges={["top", "bottom", "left", "right"]}
     >
       {/* Header */}
       <View className="flex-row items-center justify-between px-4 py-3 bg-white dark:bg-slate-900">
@@ -243,11 +237,7 @@ function DeveloperToolsContent() {
               <Text className="text-base font-bold text-slate-950 dark:text-slate-50">
                 Developer Tools
               </Text>
-              <View className="bg-brand-50 dark:bg-brand-950/70 px-2 py-0.5 rounded-[8px]">
-                <Text className="font-mono text-[10px] font-bold text-brand-700 dark:text-brand-300">
-                  TEAMLY (DEV)
-                </Text>
-              </View>
+              <SemanticBadge label="TEAMLY (DEV)" tone="info" mono />
             </View>
             <Text className="text-xs text-slate-500 dark:text-slate-400">
               Offline Graph v1.0 &amp; Notification QA
@@ -293,14 +283,13 @@ function DeveloperToolsContent() {
               </View>
             </View>
 
-            <View
+            <SemanticBadge
               testID="sandbox-status-pill"
-              className={`px-2.5 py-1 rounded-[8px] ${statusPill.bg}`}
-            >
-              <Text className={`font-mono text-[10px] font-bold ${statusPill.text}`}>
-                {statusPill.label}
-              </Text>
-            </View>
+              label={statusPill.label}
+              tone={statusPill.tone}
+              showDot
+              mono
+            />
           </View>
 
           {sandbox ? (

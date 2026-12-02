@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
 
 import {
+  _resetNativeModuleCacheForTests,
   addNotificationCapturedListener,
   drainPendingNotifications,
   isCaptureEnabled,
@@ -24,6 +25,7 @@ describe("teams-notification-capture JS/TS wrapper", () => {
 
   afterEach(() => {
     Platform.OS = originalPlatform;
+    _resetNativeModuleCacheForTests();
     jest.clearAllMocks();
   });
 

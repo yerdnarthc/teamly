@@ -3,27 +3,22 @@ import {
   View,
   Text,
   ScrollView,
-  Pressable,
   ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
+import { useShallow } from "zustand/react/shallow";
 import { X, Check, RotateCcw } from "lucide-react-native";
 import { PressableScale } from "@/components/PressableScale";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { queryKeys } from "@/services/queryKeys";
+import type { SubjectOption } from "@/services/assignmentCache";
 import { apiClient } from "../../src/services/apiClient";
 import {
   AssignmentSortOption,
   useAssignmentFilterStore,
 } from "../../src/stores/assignmentFilterStore";
-import { useThemeStore } from "../../src/stores/themeStore";
-
-interface SubjectOption {
-  id: number;
-  name: string;
-  color: string;
-}
 
 const STATUS_OPTIONS = [
   { code: null, label: "All Statuses" },
@@ -50,12 +45,18 @@ const SORT_OPTIONS: { code: AssignmentSortOption; label: string }[] = [
 
 export default function FilterBottomSheetModal() {
   const router = useRouter();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const { statusCode, priorityCode, subjectId, sortBy, setFilters } =
-    useAssignmentFilterStore();
+    useAssignmentFilterStore(
+      useShallow((s) => ({
+        statusCode: s.statusCode,
+        priorityCode: s.priorityCode,
+        subjectId: s.subjectId,
+        sortBy: s.sortBy,
+        setFilters: s.setFilters,
+      }))
+    );
 
   const [draftStatus, setDraftStatus] = useState<string | null>(statusCode);
   const [draftPriority, setDraftPriority] = useState<string | null>(priorityCode);
@@ -63,7 +64,7 @@ export default function FilterBottomSheetModal() {
   const [draftSortBy, setDraftSortBy] = useState<AssignmentSortOption>(sortBy);
 
   const { data: subjects, isLoading: loadingSubjects } = useQuery<SubjectOption[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
@@ -94,20 +95,10 @@ export default function FilterBottomSheetModal() {
     (draftSortBy !== "due_asc" ? 1 : 0);
 
   return (
-    <View className="flex-1 justify-end bg-black/50">
-      {/* Backdrop tap to dismiss */}
-      <Pressable className="flex-1" onPress={() => router.back()} />
-
-      {/* Bottom Sheet Panel */}
-      <View className="bg-white dark:bg-slate-900 rounded-t-[16px] max-h-[82%]">
-        <SafeAreaView edges={["bottom", "left", "right"]} className="w-full max-h-full">
-          {/* Drag Handle */}
-          <View className="items-center pt-3 pb-1">
-            <View className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700" />
-          </View>
-
-          {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3">
+    <View className="flex-1 bg-white dark:bg-slate-900">
+      <SafeAreaView edges={["bottom", "left", "right"]} className="flex-1 w-full">
+        {/* Header */}
+        <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
             <View className="flex-row items-center">
               <Text className="text-lg font-bold text-[#090d16] dark:text-[#f8fafc]">
                 Filter Assignments
@@ -123,6 +114,7 @@ export default function FilterBottomSheetModal() {
 
             <View className="flex-row items-center gap-2">
               <PressableScale
+                haptic="selection"
                 onPress={handleReset}
                 accessibilityLabel="Reset filters"
                 className="flex-row items-center px-3.5 min-h-[48px] rounded-[12px] bg-slate-100 dark:bg-slate-800"
@@ -305,6 +297,7 @@ export default function FilterBottomSheetModal() {
           <View className="px-5 pt-3 pb-4">
             <PressableScale
               testID="filter-apply-button"
+              haptic="light"
               onPress={handleApply}
               className="w-full bg-blue-600 min-h-[48px] py-3.5 rounded-[12px] flex-row items-center justify-center"
             >
@@ -314,8 +307,7 @@ export default function FilterBottomSheetModal() {
               </Text>
             </PressableScale>
           </View>
-        </SafeAreaView>
-      </View>
+      </SafeAreaView>
     </View>
   );
 }

@@ -10,13 +10,23 @@ import type {
 
 const MODULE_NAME = "TeamsNotificationCapture";
 
+let cachedModule: TeamsNotificationCaptureNativeModule | null = null;
+
+export function _resetNativeModuleCacheForTests(): void {
+  cachedModule = null;
+}
+
 function getNativeModule(): TeamsNotificationCaptureNativeModule | null {
   if (Platform.OS !== "android") {
     return null;
   }
-  return requireOptionalNativeModule<TeamsNotificationCaptureNativeModule>(
-    MODULE_NAME
-  );
+  if (!cachedModule) {
+    cachedModule =
+      requireOptionalNativeModule<TeamsNotificationCaptureNativeModule>(
+        MODULE_NAME
+      );
+  }
+  return cachedModule;
 }
 
 export function isSupported(): boolean {

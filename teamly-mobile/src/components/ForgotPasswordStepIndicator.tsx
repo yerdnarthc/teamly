@@ -2,6 +2,7 @@ import React, { useCallback, useEffect } from "react";
 import { View } from "react-native";
 import * as ExpoRouter from "expo-router";
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -72,9 +73,31 @@ export function ForgotPasswordStepIndicator({
 
   useStepFocus(runTransition);
 
-  const seg1Style = useAnimatedStyle(() => ({ width: `${seg1.get() * 100}%` }));
-  const seg2Style = useAnimatedStyle(() => ({ width: `${seg2.get() * 100}%` }));
-  const seg3Style = useAnimatedStyle(() => ({ width: `${seg3.get() * 100}%` }));
+  useEffect(() => {
+    return () => {
+      cancelAnimation(seg1);
+      cancelAnimation(seg2);
+      cancelAnimation(seg3);
+      cancelAnimation(labelOpacity);
+      cancelAnimation(labelTranslateX);
+    };
+  }, [labelOpacity, labelTranslateX, seg1, seg2, seg3]);
+
+  const seg1Style = useAnimatedStyle(() => ({
+    width: "100%",
+    transformOrigin: "left",
+    transform: [{ scaleX: seg1.get() }],
+  }));
+  const seg2Style = useAnimatedStyle(() => ({
+    width: "100%",
+    transformOrigin: "left",
+    transform: [{ scaleX: seg2.get() }],
+  }));
+  const seg3Style = useAnimatedStyle(() => ({
+    width: "100%",
+    transformOrigin: "left",
+    transform: [{ scaleX: seg3.get() }],
+  }));
   const segmentStyles = [seg1Style, seg2Style, seg3Style];
 
   const labelStyle = useAnimatedStyle(() => ({

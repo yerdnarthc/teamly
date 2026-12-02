@@ -7,9 +7,9 @@ export const DURATION_PRESS = 120;
 export const DURATION_MICRO = 180;
 export const DURATION_PROGRESS = 260;
 export const DURATION_STEP = 280;
-export const DURATION_SPLASH_BACKDROP_IN = 150;
-export const DURATION_SPLASH_ENTER = 240;
-export const DURATION_SPLASH_EXIT = 280;
+export const DURATION_SPLASH_BACKDROP_IN = 120;
+export const DURATION_SPLASH_ENTER = 180;
+export const DURATION_SPLASH_EXIT = 160;
 export const DURATION_SPLASH_PULSE = 420;
 
 export const TIMING_PRESS = {

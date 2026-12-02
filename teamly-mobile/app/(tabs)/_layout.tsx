@@ -1,17 +1,15 @@
 import React from "react";
 import { View, ActivityIndicator } from "react-native";
 import { Tabs, Redirect } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckSquare, Calendar, Sparkles, User } from "lucide-react-native";
-import { useColorScheme } from "nativewind";
-import { useThemeStore } from "../../src/stores/themeStore";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
 import { useAuthStore } from "../../src/stores/authStore";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
   const canvasColor = isDark ? "#090d16" : "#f1f5f9";
   const surfaceColor = isDark ? "#0f172a" : "#ffffff";
   const inkColor = isDark ? "#f8fafc" : "#090d16";
@@ -46,8 +44,15 @@ export default function TabLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: canvasColor }}>
       <Tabs
+        screenListeners={{
+          tabPress: () => {
+            Haptics.selectionAsync?.()?.catch?.(() => {});
+          },
+        }}
         screenOptions={{
           headerShown: true,
+          freezeOnBlur: true,
+          animation: "none",
           sceneStyle: {
             backgroundColor: canvasColor,
           },

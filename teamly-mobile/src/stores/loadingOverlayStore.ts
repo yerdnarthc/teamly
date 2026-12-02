@@ -6,10 +6,10 @@ const DURATION_CONFIG: Record<
   LoadingOverlayReason,
   { minDurationMs: number; maxDurationMs: number }
 > = {
-  launch: { minDurationMs: 750, maxDurationMs: 2200 },
-  resume: { minDurationMs: 650, maxDurationMs: 650 },
-  "sign-in": { minDurationMs: 750, maxDurationMs: 1600 },
-  "sign-out": { minDurationMs: 650, maxDurationMs: 1400 },
+  launch: { minDurationMs: 120, maxDurationMs: 800 },
+  resume: { minDurationMs: 120, maxDurationMs: 300 },
+  "sign-in": { minDurationMs: 120, maxDurationMs: 600 },
+  "sign-out": { minDurationMs: 120, maxDurationMs: 600 },
 };
 
 interface LoadingOverlayState {
