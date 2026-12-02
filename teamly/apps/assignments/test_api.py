@@ -500,10 +500,38 @@ class AssignmentApiTests(TestCase):
 
     def test_priority_sort_orders_urgent_before_low(self):
         self.assignment.delete()
+        now = timezone.now()
+        Assignment.objects.create(
+            user=self.user,
+            title="HIGH Undated",
+            due_at=None,
+            status=self.status_todo,
+            priority=self.priority_high,
+        )
+        high_later = Assignment.objects.create(
+            user=self.user,
+            title="HIGH Later",
+            due_at=now + timedelta(days=3),
+            status=self.status_todo,
+            priority=self.priority_high,
+        )
+        Assignment.objects.create(
+            user=self.user,
+            title="HIGH Sooner",
+            due_at=now + timedelta(days=1),
+            status=self.status_todo,
+            priority=self.priority_high,
+        )
+        Assignment.objects.create(
+            user=self.user,
+            title="HIGH SameDue Older",
+            due_at=high_later.due_at,
+            status=self.status_todo,
+            priority=self.priority_high,
+        )
         for code, prio in [
             ("LOW", self.priority_low),
             ("MED", self.priority_med),
-            ("HIGH", self.priority_high),
             ("URGENT", self.priority_urgent),
         ]:
             Assignment.objects.create(
@@ -519,7 +547,15 @@ class AssignmentApiTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(
             [a["title"] for a in resp.data["results"]],
-            ["URGENT Task", "HIGH Task", "MED Task", "LOW Task"],
+            [
+                "URGENT Task",
+                "HIGH Sooner",
+                "HIGH SameDue Older",
+                "HIGH Later",
+                "HIGH Undated",
+                "MED Task",
+                "LOW Task",
+            ],
         )
 
     def test_invalid_subject_query_param_returns_400(self):

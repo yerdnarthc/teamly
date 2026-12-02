@@ -11,7 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useColorScheme } from "nativewind";
 import { X, Check, RotateCcw } from "lucide-react-native";
-import { PressableScale } from "../../src/components/PressableScale";
+import { PressableScale } from "@/components/PressableScale";
 import { apiClient } from "../../src/services/apiClient";
 import {
   AssignmentSortOption,
@@ -99,7 +99,7 @@ export default function FilterBottomSheetModal() {
       <Pressable className="flex-1" onPress={() => router.back()} />
 
       {/* Bottom Sheet Panel */}
-      <View className="bg-white dark:bg-slate-900 rounded-t-[24px] max-h-[82%]">
+      <View className="bg-white dark:bg-slate-900 rounded-t-[16px] max-h-[82%]">
         <SafeAreaView edges={["bottom", "left", "right"]} className="w-full max-h-full">
           {/* Drag Handle */}
           <View className="items-center pt-3 pb-1">

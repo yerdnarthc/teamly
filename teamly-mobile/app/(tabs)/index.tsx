@@ -23,7 +23,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react-native";
-import { PressableScale } from "../../src/components/PressableScale";
+import { PressableScale } from "@/components/PressableScale";
 import { apiClient } from "../../src/services/apiClient";
 import { useAssignmentFilterStore } from "../../src/stores/assignmentFilterStore";
 import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
@@ -32,7 +32,7 @@ import { STATUS_LABELS, PRIORITY_LABELS } from "../../src/constants/assignmentLa
 import {
   getNextPageNumber,
   PaginatedResponse,
-} from "../../src/types/pagination";
+} from "@/types/pagination";
 
 export interface AssignmentListItem {
   id: number;

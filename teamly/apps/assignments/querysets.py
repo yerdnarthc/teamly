@@ -86,7 +86,7 @@ class AssignmentQuerySet(models.QuerySet):
             qs = qs.search(search_query)
         if status_code:
             qs = qs.filter(status__code=status_code)
-        if subject_id:
+        if subject_id is not None:
             qs = qs.filter(subject_id=subject_id)
         if priority_code:
             qs = qs.filter(priority__code__in=expand_priority_codes(priority_code))

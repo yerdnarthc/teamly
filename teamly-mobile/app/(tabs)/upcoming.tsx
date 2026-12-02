@@ -20,7 +20,7 @@ import {
   Sparkles,
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
-import { unwrapPaginatedResults } from "../../src/types/pagination";
+import { unwrapPaginatedResults } from "@/types/pagination";
 import { AssignmentListItem } from "./index";
 
 interface WorkloadMetrics {
