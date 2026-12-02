@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Prefetch
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.ai_assistant.advisor import adopt_suggested_subtask
+from apps.ai_assistant.models import DeadlineHistory
 from apps.notifications.services import schedule_deadline_reminder
 from .models import Assignment, Subtask
 from .serializers import (
@@ -29,31 +30,48 @@ class AssignmentViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     pagination_class = AssignmentPagination
 
-    def get_queryset(self):
-        params = self.request.query_params
-        raw_subject = params.get("subject")
-        subject_id = None
-        if raw_subject not in (None, ""):
-            try:
-                subject_id = int(raw_subject)
-            except (TypeError, ValueError):
-                raise ValidationError({"subject": ["Must be a valid integer."]})
-
-        qs = Assignment.objects.for_user(self.request.user).select_related(
-            "status", "priority", "subject"
+    def _detail_queryset(self):
+        return (
+            Assignment.objects.for_user(self.request.user)
+            .select_related("status", "priority", "subject", "ai_summary")
+            .prefetch_related(
+                "subtasks",
+                "attachments",
+                Prefetch(
+                    "deadline_history",
+                    queryset=DeadlineHistory.objects.order_by("detected_at", "id"),
+                ),
+            )
         )
-        if self.action == "list":
-            qs = qs.with_subtask_counts()
-        else:
-            qs = qs.prefetch_related("subtasks", "attachments", "deadline_history")
 
-        return qs.filter_by_params(
-            upcoming=params.get("upcoming") == "true",
-            search_query=params.get("q") or params.get("search") or "",
-            status_code=params.get("status"),
-            subject_id=subject_id,
-            priority_code=params.get("priority"),
-            sort_by=params.get("sort"),
+    def get_queryset(self):
+        if self.action == "list":
+            params = self.request.query_params
+            raw_subject = params.get("subject")
+            subject_id = None
+            if raw_subject not in (None, ""):
+                try:
+                    subject_id = int(raw_subject)
+                except (TypeError, ValueError):
+                    raise ValidationError({"subject": ["Must be a valid integer."]})
+
+            return (
+                Assignment.objects.for_user(self.request.user)
+                .select_related("status", "priority", "subject")
+                .with_subtask_counts()
+                .filter_by_params(
+                    upcoming=params.get("upcoming") == "true",
+                    search_query=params.get("q") or params.get("search") or "",
+                    status_code=params.get("status"),
+                    subject_id=subject_id,
+                    priority_code=params.get("priority"),
+                    sort_by=params.get("sort"),
+                )
+            )
+        if self.action == "retrieve":
+            return self._detail_queryset()
+        return Assignment.objects.for_user(self.request.user).select_related(
+            "status", "priority", "subject"
         )
 
     def get_serializer_class(self):
@@ -63,13 +81,39 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             return AssignmentDetailSerializer
         return AssignmentCreateUpdateSerializer
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        detail_instance = self._detail_queryset().get(pk=serializer.instance.pk)
+        detail_data = AssignmentDetailSerializer(
+            detail_instance, context=self.get_serializer_context()
+        ).data
+        headers = self.get_success_headers(detail_data)
+        return Response(detail_data, status=status.HTTP_201_CREATED, headers=headers)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        detail_instance = self._detail_queryset().get(pk=instance.pk)
+        detail_data = AssignmentDetailSerializer(
+            detail_instance, context=self.get_serializer_context()
+        ).data
+        return Response(detail_data, status=status.HTTP_200_OK)
+
     def perform_create(self, serializer):
         assignment = serializer.save()
         schedule_deadline_reminder(assignment)
 
     def perform_update(self, serializer):
+        prev_due_at = serializer.instance.due_at
+        prev_status_id = serializer.instance.status_id
         assignment = serializer.save()
-        schedule_deadline_reminder(assignment)
+        if assignment.due_at != prev_due_at or assignment.status_id != prev_status_id:
+            schedule_deadline_reminder(assignment)
 
     @action(detail=False, methods=["get"], url_path="metrics")
     def metrics(self, request):

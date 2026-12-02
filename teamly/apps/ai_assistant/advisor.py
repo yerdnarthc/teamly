@@ -2,6 +2,9 @@ import abc
 import os
 import re
 
+from django.db import IntegrityError
+from django.db.models import Max, Prefetch
+
 from apps.assignments.models import Assignment, Subtask
 from .models import AiFeedback, AiSummary
 
@@ -150,12 +153,20 @@ def adopt_suggested_subtask(assignment: Assignment, suggestion_title: str) -> Su
     Idempotent: prevents duplicate subtask creation.
     """
     clean_title = suggestion_title.strip()
-    subtask, _ = Subtask.objects.get_or_create(
-        assignment=assignment,
-        title=clean_title,
-        defaults={"is_done": False},
-    )
-    return subtask
+    existing = Subtask.objects.filter(assignment=assignment, title=clean_title).first()
+    if existing is not None:
+        return existing
+    max_order = assignment.subtasks.aggregate(max_order=Max("sort_order"))["max_order"]
+    next_order = 0 if max_order is None else max_order + 1
+    try:
+        subtask, _ = Subtask.objects.get_or_create(
+            assignment=assignment,
+            title=clean_title,
+            defaults={"is_done": False, "sort_order": next_order},
+        )
+        return subtask
+    except IntegrityError:
+        return Subtask.objects.filter(assignment=assignment, title=clean_title).first()
 
 
 def estimate_assignment_study_profile(assignment: Assignment, ai_summary: AiSummary) -> dict:
@@ -269,7 +280,10 @@ def get_assistant_workspace(user) -> dict:
             "assignment__status",
             "assignment__priority",
         )
-        .prefetch_related("assignment__subtasks", "feedback")
+        .prefetch_related(
+            "assignment__subtasks",
+            Prefetch("feedback", queryset=AiFeedback.objects.order_by("-created_at")),
+        )
         .order_by("-assignment__priority__rank", "assignment__due_at", "-created_at")
     )
     summaries_with_profiles = [

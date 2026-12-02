@@ -6,12 +6,15 @@ from .models import NotificationLog, NotificationPreference, Reminder
 NOTIFICATION_KIND_NEW_ASSIGNMENT = "NEW_ASSIGNMENT"
 
 
-def record_new_assignment_notification(assignment) -> NotificationLog | None:
+def record_new_assignment_notification(
+    assignment, *, pref: NotificationPreference | None = None
+) -> NotificationLog | None:
     """
     Records a NEW_ASSIGNMENT NotificationLog entry when the student has
     new_assignment notifications enabled; returns None otherwise.
     """
-    pref, _ = NotificationPreference.objects.get_or_create(user=assignment.user)
+    if pref is None:
+        pref, _ = NotificationPreference.objects.get_or_create(user=assignment.user)
     if not pref.new_assignment:
         return None
     return NotificationLog.objects.create(
@@ -21,7 +24,9 @@ def record_new_assignment_notification(assignment) -> NotificationLog | None:
     )
 
 
-def schedule_deadline_reminder(assignment):
+def schedule_deadline_reminder(
+    assignment, *, pref: NotificationPreference | None = None
+):
     """
     Schedules or removes a deadline reminder based on the student's notification preferences.
     If deadline_enabled is True, assignment.due_at is set, and the assignment is not COMPLETED,
@@ -29,7 +34,8 @@ def schedule_deadline_reminder(assignment):
     Idempotent and concurrency-safe: ensures at most one unsent reminder per (user, assignment).
     """
     user = assignment.user
-    pref, _ = NotificationPreference.objects.get_or_create(user=user)
+    if pref is None:
+        pref, _ = NotificationPreference.objects.get_or_create(user=user)
 
     if (
         not pref.deadline_enabled
@@ -83,16 +89,67 @@ def schedule_deadline_reminder(assignment):
 def reschedule_user_reminders(user):
     """
     Re-evaluates all active assignments with deadlines for `user` after a preference change
-    (e.g., toggling deadline_enabled or changing lead_hours).
+    (e.g., toggling deadline_enabled or changing lead_hours) using bulk reconciliation.
     Serializes per user via NotificationPreference row lock to avoid concurrent races.
     """
     from apps.assignments.models import Assignment
 
     with transaction.atomic():
-        NotificationPreference.objects.select_for_update().get_or_create(user=user)
-        assignments = Assignment.objects.filter(user=user).select_related("status")
-        for assignment in assignments:
-            schedule_deadline_reminder(assignment)
+        pref, _ = NotificationPreference.objects.select_for_update().get_or_create(user=user)
+        if not pref.deadline_enabled:
+            Reminder.objects.filter(user=user, is_sent=False).delete()
+            return
+
+        delta = datetime.timedelta(hours=pref.lead_hours)
+        eligible = {
+            a.id: a.due_at
+            for a in Assignment.objects.filter(user=user, due_at__isnull=False)
+            .exclude(status__code="COMPLETED")
+            .only("id", "due_at")
+        }
+        existing_list = list(
+            Reminder.objects.select_for_update()
+            .filter(user=user, is_sent=False)
+            .order_by("id")
+        )
+
+        kept_by_assignment: dict[int, Reminder] = {}
+        delete_ids: list[int] = []
+        to_update: list[Reminder] = []
+
+        for reminder in existing_list:
+            aid = reminder.assignment_id
+            if aid not in eligible or aid in kept_by_assignment:
+                delete_ids.append(reminder.id)
+                continue
+            kept_by_assignment[aid] = reminder
+            expected_remind_at = eligible[aid] - delta
+            if (
+                reminder.remind_at != expected_remind_at
+                or reminder.channel != Reminder.Channel.IN_APP
+            ):
+                reminder.remind_at = expected_remind_at
+                reminder.channel = Reminder.Channel.IN_APP
+                to_update.append(reminder)
+
+        to_create = [
+            Reminder(
+                user=user,
+                assignment_id=aid,
+                is_sent=False,
+                remind_at=due_at - delta,
+                channel=Reminder.Channel.IN_APP,
+            )
+            for aid, due_at in eligible.items()
+            if aid not in kept_by_assignment
+        ]
+
+        if delete_ids:
+            Reminder.objects.filter(id__in=delete_ids).delete()
+        if to_update:
+            Reminder.objects.bulk_update(to_update, ["remind_at", "channel"])
+        if to_create:
+            Reminder.objects.bulk_create(to_create)
 
 
 def get_notification_history(user) -> dict:
@@ -109,7 +166,8 @@ def get_notification_history(user) -> dict:
         .select_related("assignment", "assignment__subject")
         .order_by("remind_at")
     )
-    pending_count = reminders_qs.count()
+    reminder_rows = list(reminders_qs[:30])
+    pending_count = reminders_qs.count() if len(reminder_rows) == 30 else len(reminder_rows)
     reminders = [
         {
             "id": r.id,
@@ -118,7 +176,7 @@ def get_notification_history(user) -> dict:
             "is_sent": r.is_sent,
             "assignment": serialize_assignment_brief(r.assignment, include_due_at=True),
         }
-        for r in reminders_qs[:30]
+        for r in reminder_rows
     ]
 
     logs_qs = (
@@ -126,7 +184,8 @@ def get_notification_history(user) -> dict:
         .select_related("assignment", "assignment__subject")
         .order_by("-sent_at")
     )
-    delivered_count = logs_qs.count()
+    log_rows = list(logs_qs[:30])
+    delivered_count = logs_qs.count() if len(log_rows) == 30 else len(log_rows)
     logs = [
         {
             "id": log.id,
@@ -134,7 +193,7 @@ def get_notification_history(user) -> dict:
             "sent_at": log.sent_at,
             "assignment": serialize_assignment_brief(log.assignment, include_due_at=True),
         }
-        for log in logs_qs[:30]
+        for log in log_rows
     ]
 
     return {

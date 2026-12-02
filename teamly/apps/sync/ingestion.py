@@ -15,6 +15,7 @@ from django.utils.module_loading import import_string
 from apps.academic.models import AcademicTerm, Subject
 from apps.ai_assistant.models import DeadlineHistory
 from apps.assignments.models import Assignment, Attachment, Priority, Status
+from apps.notifications.models import NotificationPreference
 from apps.notifications.services import (
     record_new_assignment_notification,
     schedule_deadline_reminder,
@@ -211,6 +212,15 @@ def _sync_teams_attachments(
 
     changed = False
     seen_urls: set[str] = set()
+    prefetched = getattr(assignment, "_prefetched_objects_cache", {})
+    existing_by_url: dict[str, Attachment] | None = None
+    if "attachments" in prefetched:
+        existing_by_url = {
+            att.url_or_drive_id: att
+            for att in assignment.attachments.all()
+            if att.added_by == Attachment.AddedBy.TEAMS
+        }
+
     for raw in raw_resources:
         normalized = normalize_graph_resource(raw)
         if normalized is None:
@@ -219,19 +229,24 @@ def _sync_teams_attachments(
             continue
         seen_urls.add(normalized.url_or_drive_id)
 
-        existing = Attachment.objects.filter(
-            assignment=assignment,
-            added_by=Attachment.AddedBy.TEAMS,
-            url_or_drive_id=normalized.url_or_drive_id,
-        ).first()
+        if existing_by_url is not None:
+            existing = existing_by_url.get(normalized.url_or_drive_id)
+        else:
+            existing = Attachment.objects.filter(
+                assignment=assignment,
+                added_by=Attachment.AddedBy.TEAMS,
+                url_or_drive_id=normalized.url_or_drive_id,
+            ).first()
         if existing is None:
-            Attachment.objects.create(
+            created = Attachment.objects.create(
                 assignment=assignment,
                 label=normalized.label,
                 url_or_drive_id=normalized.url_or_drive_id,
                 kind=normalized.kind,
                 added_by=Attachment.AddedBy.TEAMS,
             )
+            if existing_by_url is not None:
+                existing_by_url[normalized.url_or_drive_id] = created
             changed = True
         elif existing.label != normalized.label or existing.kind != normalized.kind:
             existing.label = normalized.label
@@ -309,6 +324,18 @@ def ingest_subject_assignments(
     default_priority, _ = Priority.objects.get_or_create(
         code="MEDIUM", defaults={"rank": 2}
     )
+    notif_pref, _ = NotificationPreference.objects.get_or_create(user=user)
+    incoming_teams_ids = [
+        str(item.get("id")).strip()[:64]
+        for item in raw_assignments
+        if item.get("id") and str(item.get("id")).strip()
+    ]
+    existing_by_teams_id = {
+        a.teams_id: a
+        for a in Assignment.objects.filter(user=user, teams_id__in=incoming_teams_ids)
+        .select_related("status", "user")
+        .prefetch_related("attachments")
+    }
 
     with transaction.atomic():
         for item in raw_assignments:
@@ -327,7 +354,7 @@ def ingest_subject_assignments(
             due_at = _parse_due_date(item.get("dueDateTime") or item.get("due_at"))
             teams_url = str(item.get("webUrl") or item.get("teams_url") or "").strip()
 
-            assignment = Assignment.objects.filter(user=user, teams_id=teams_id).first()
+            assignment = existing_by_teams_id.get(teams_id)
             if assignment is None:
                 assignment = _find_notification_captured_assignment(user, subject, title)
 
@@ -345,6 +372,7 @@ def ingest_subject_assignments(
                     status=default_status,
                     priority=default_priority,
                 )
+                existing_by_teams_id[teams_id] = assignment
                 created_count += 1
 
                 AssignmentEvent.objects.create(
@@ -355,8 +383,8 @@ def ingest_subject_assignments(
                 events_emitted += 1
 
                 # Schedule initial deadline reminder and emit new-assignment notification
-                schedule_deadline_reminder(assignment)
-                record_new_assignment_notification(assignment)
+                schedule_deadline_reminder(assignment, pref=notif_pref)
+                record_new_assignment_notification(assignment, pref=notif_pref)
                 created_assignment_ids.append(assignment.id)
                 raw_resources = (
                     resources_by_assignment.get(teams_id)
@@ -438,7 +466,7 @@ def ingest_subject_assignments(
                             assignment=assignment,
                             kind=EVENT_DEADLINE_CHANGED,
                         )
-                        schedule_deadline_reminder(assignment)
+                        schedule_deadline_reminder(assignment, pref=notif_pref)
                     else:
                         AssignmentEvent.objects.create(
                             user=user,

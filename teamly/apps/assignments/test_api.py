@@ -755,4 +755,64 @@ class AssignmentApiTests(TestCase):
             404,
         )
 
+    def test_metrics_detail_create_update_and_subtask_query_counts(self):
+        metrics_url = reverse("api_v1_assignments:assignment-metrics")
+        with self.assertNumQueries(1):
+            metrics_resp = self.client.get(metrics_url)
+        self.assertEqual(metrics_resp.status_code, 200)
+
+        detail_url = reverse(
+            "api_v1_assignments:assignment-detail", args=[self.assignment.id]
+        )
+        with self.assertNumQueries(4):
+            detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertIn("ai_summary", detail_resp.data)
+
+        list_url = reverse("api_v1_assignments:assignment-list")
+        create_resp = self.client.post(
+            list_url,
+            {
+                "title": "Full Detail Create",
+                "subject_id": self.subject.id,
+                "status_code": "NOT_STARTED",
+                "priority_code": "HIGH",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, 201)
+        self.assertEqual(create_resp.data["status"]["code"], "NOT_STARTED")
+        self.assertEqual(create_resp.data["priority"]["code"], "HIGH")
+        self.assertEqual(create_resp.data["subject"]["id"], self.subject.id)
+        self.assertIn("subtasks", create_resp.data)
+        self.assertIn("ai_summary", create_resp.data)
+
+        patch_resp = self.client.patch(
+            detail_url,
+            {"title": "Updated Full Detail"},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, 200)
+        self.assertEqual(patch_resp.data["title"], "Updated Full Detail")
+        self.assertIn("status", patch_resp.data)
+        self.assertIn("subtasks", patch_resp.data)
+
+        subtask_url = reverse(
+            "api_v1_assignments:assignment-subtasks", args=[self.assignment.id]
+        )
+        with self.assertNumQueries(3):
+            sub_resp = self.client.post(
+                subtask_url, {"title": "Fast subtask"}, format="json"
+            )
+        self.assertEqual(sub_resp.status_code, 201)
+
+        adopt_url = reverse(
+            "api_v1_assignments:assignment-adopt-subtask", args=[self.assignment.id]
+        )
+        adopt_resp = self.client.post(
+            adopt_url, {"title": "Adopted last"}, format="json"
+        )
+        self.assertEqual(adopt_resp.status_code, 201)
+        self.assertGreater(adopt_resp.data["sort_order"], sub_resp.data["sort_order"])
+
 

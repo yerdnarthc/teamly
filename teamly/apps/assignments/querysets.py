@@ -47,11 +47,10 @@ class AssignmentQuerySet(models.QuerySet):
 
     def with_subtask_counts(self):
         return self.annotate(
-            subtask_count=Count("subtasks", distinct=True),
+            subtask_count=Count("subtasks"),
             completed_subtask_count=Count(
                 "subtasks",
                 filter=Q(subtasks__is_done=True),
-                distinct=True,
             ),
         )
 
@@ -127,11 +126,20 @@ class AssignmentQuerySet(models.QuerySet):
         if now is None:
             now = timezone.now()
 
+        counts = self.aggregate(
+            total_count=Count("id"),
+            completed_count=Count("id", filter=Q(status__code="COMPLETED")),
+            active_count=Count("id", filter=~Q(status__code="COMPLETED")),
+            overdue_count=Count(
+                "id",
+                filter=~Q(status__code="COMPLETED") & Q(due_at__lt=now),
+            ),
+        )
         return {
-            "total_count": self.count(),
-            "completed_count": self.completed().count(),
-            "active_count": self.active().count(),
-            "overdue_count": self.overdue(now=now).count(),
+            "total_count": counts["total_count"],
+            "completed_count": counts["completed_count"],
+            "active_count": counts["active_count"],
+            "overdue_count": counts["overdue_count"],
             "upcoming_assignments": self.upcoming(now=now, limit=5),
             "recent_assignments": self.recent(limit=4),
         }

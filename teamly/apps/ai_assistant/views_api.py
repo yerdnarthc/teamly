@@ -20,7 +20,7 @@ class WorkspaceAssignmentBriefSerializer(serializers.ModelSerializer):
     status = StatusSerializer(read_only=True)
     priority = PrioritySerializer(read_only=True)
     subject = SubjectBriefSerializer(read_only=True)
-    subtask_count = serializers.IntegerField(source="subtasks.count", read_only=True)
+    subtask_count = serializers.SerializerMethodField()
     completed_subtask_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -36,6 +36,9 @@ class WorkspaceAssignmentBriefSerializer(serializers.ModelSerializer):
             "completed_subtask_count",
         )
 
+    def get_subtask_count(self, obj) -> int:
+        return len(obj.subtasks.all())
+
     def get_completed_subtask_count(self, obj) -> int:
         return sum(1 for s in obj.subtasks.all() if s.is_done)
 
@@ -43,7 +46,12 @@ class WorkspaceAssignmentBriefSerializer(serializers.ModelSerializer):
 def serialize_workspace_summary(summary: AiSummary, profile: dict) -> dict:
     assignment = summary.assignment
     adopted_titles = get_adopted_subtask_titles(assignment)
-    latest_feedback = summary.feedback.order_by("-created_at").first()
+    prefetched = getattr(summary, "_prefetched_objects_cache", {})
+    if "feedback" in prefetched:
+        feedback_items = list(summary.feedback.all())
+        latest_feedback = feedback_items[0] if feedback_items else None
+    else:
+        latest_feedback = summary.feedback.order_by("-created_at").first()
 
     return {
         "id": summary.id,

@@ -3,10 +3,10 @@ import datetime
 import hashlib
 import json
 import secrets
-import urllib.error
 import urllib.parse
-import urllib.request
 from typing import Any, Callable
+
+import urllib3
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
@@ -95,29 +95,38 @@ def serialize_microsoft_account_status(ms_account: MicrosoftAccount | None) -> d
     }
 
 
+_HTTP_POOL = urllib3.PoolManager(num_pools=4, maxsize=8)
+
+
 def _default_http_transport(
     method: str,
     url: str,
     headers: dict[str, str],
     body: bytes | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = resp.read().decode("utf-8")
-            return resp.status, json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as err:
-        raw = err.read().decode("utf-8", errors="replace")
-        try:
-            payload = json.loads(raw) if raw else {}
-        except json.JSONDecodeError:
-            payload = {"error": "http_error", "error_description": raw[:200]}
-        return err.code, payload
-    except urllib.error.URLError as err:
+        resp = _HTTP_POOL.request(
+            method,
+            url,
+            body=body,
+            headers=headers,
+            timeout=15.0,
+            retries=False,
+        )
+    except urllib3.exceptions.HTTPError as err:
         raise OAuthExchangeError(
             code="network_error",
             message="Could not reach Microsoft Identity services. Please try again.",
         ) from err
+
+    raw = resp.data.decode("utf-8", errors="replace")
+    if resp.status >= 400:
+        try:
+            payload = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            payload = {"error": "http_error", "error_description": raw[:200]}
+        return resp.status, payload
+    return resp.status, json.loads(raw) if raw else {}
 
 
 def _decode_jwt_payload(id_token: str) -> dict[str, Any]:

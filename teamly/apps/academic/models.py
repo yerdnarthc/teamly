@@ -40,6 +40,9 @@ class Subject(models.Model):
                 name="uniq_subject_user_teams_group_id",
             ),
         ]
+        indexes = [
+            models.Index(fields=["user", "name"], name="subj_user_name_idx"),
+        ]
 
     def __str__(self):
         return self.name

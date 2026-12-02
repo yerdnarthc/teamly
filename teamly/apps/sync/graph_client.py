@@ -104,6 +104,8 @@ class MicrosoftGraphClient:
         self.account = account
         self._transport = http_transport or _default_http_transport
         self._now = now_fn or timezone.now
+        self._cached_access_token: str | None = None
+        self._cached_expires_at: datetime.datetime | None = None
 
     def _mark_needs_reconnect(self) -> None:
         if not self.account.needs_reconnect:
@@ -196,6 +198,8 @@ class MicrosoftGraphClient:
                 "needs_reconnect",
             ]
         )
+        self._cached_access_token = new_access_token
+        self._cached_expires_at = self.account.token_expires_at
         return new_access_token
 
     def _get_valid_access_token(self) -> str:
@@ -212,7 +216,14 @@ class MicrosoftGraphClient:
             <= now + datetime.timedelta(seconds=TOKEN_REFRESH_BUFFER_SECONDS)
         )
         if expiring_soon:
+            self._cached_access_token = None
             return self.refresh_access_token()
+
+        if (
+            self._cached_access_token
+            and self._cached_expires_at == self.account.token_expires_at
+        ):
+            return self._cached_access_token
 
         try:
             access_token = decrypt_token(self.account.encrypted_access_token)
@@ -221,6 +232,8 @@ class MicrosoftGraphClient:
 
         if not access_token:
             return self.refresh_access_token()
+        self._cached_access_token = access_token
+        self._cached_expires_at = self.account.token_expires_at
         return access_token
 
     def get_json(self, url: str) -> dict[str, Any]:

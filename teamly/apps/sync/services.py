@@ -318,24 +318,28 @@ def get_sync_diagnostics(user) -> dict:
     Returns sync diagnostics for `user`: subject delta cursors,
     recent SyncRuns, and chronological AssignmentEvents.
     """
-    subjects = Subject.objects.filter(user=user).order_by("name")
-    cursor_map = {
-        c.subject_id: c
-        for c in SyncCursor.objects.filter(subject__user=user).select_related("subject")
-    }
+    subjects = (
+        Subject.objects.filter(user=user)
+        .select_related("sync_cursor")
+        .order_by("name")
+    )
 
-    cursors = [
-        {
-            "subject_id": subj.id,
-            "subject_name": subj.name,
-            "subject_color": subj.color,
-            "last_ok_at": cursor.last_ok_at if cursor else None,
-            "last_error": cursor.last_error if cursor else "",
-            "has_delta_token": bool(cursor and cursor.delta_link_ref),
-        }
-        for subj in subjects
-        for cursor in [cursor_map.get(subj.id)]
-    ]
+    cursors = []
+    for subj in subjects:
+        try:
+            cursor = subj.sync_cursor
+        except SyncCursor.DoesNotExist:
+            cursor = None
+        cursors.append(
+            {
+                "subject_id": subj.id,
+                "subject_name": subj.name,
+                "subject_color": subj.color,
+                "last_ok_at": cursor.last_ok_at if cursor else None,
+                "last_error": cursor.last_error if cursor else "",
+                "has_delta_token": bool(cursor and cursor.delta_link_ref),
+            }
+        )
 
     runs_qs = SyncRun.objects.filter(user=user).order_by("-started_at")
     total_runs = runs_qs.count()
