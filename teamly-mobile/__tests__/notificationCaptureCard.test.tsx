@@ -5,6 +5,7 @@ import { NotificationCaptureCard } from "../src/components/NotificationCaptureCa
 import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
+  isPostNotificationsGranted,
   openNotificationAccessSettings,
   requestPostNotificationsPermission,
   setCaptureEnabled,
@@ -23,6 +24,7 @@ jest.mock("lucide-react-native", () => ({
 
 jest.mock("../src/services/notificationCaptureService", () => ({
   getNotificationCaptureSnapshot: jest.fn(),
+  isPostNotificationsGranted: jest.fn(async () => true),
   openNotificationAccessSettings: jest.fn(),
   requestPostNotificationsPermission: jest.fn(async () => true),
   setCaptureEnabled: jest.fn(),
@@ -31,6 +33,7 @@ jest.mock("../src/services/notificationCaptureService", () => ({
 }));
 
 const mockedGetSnapshot = getNotificationCaptureSnapshot as jest.Mock;
+const mockedIsPostNotifGranted = isPostNotificationsGranted as jest.Mock;
 const mockedOpenSettings = openNotificationAccessSettings as jest.Mock;
 const mockedRequestPostNotif = requestPostNotificationsPermission as jest.Mock;
 const mockedSetCaptureEnabled = setCaptureEnabled as jest.Mock;
@@ -57,6 +60,8 @@ describe("NotificationCaptureCard", () => {
     jest.clearAllMocks();
     mockedGetSnapshot.mockReset();
     Platform.OS = "android";
+    mockedIsPostNotifGranted.mockResolvedValue(true);
+    mockedRequestPostNotif.mockResolvedValue(true);
     mockedOpenSettings.mockResolvedValue(true);
     mockedDrainAndFlush.mockResolvedValue(undefined);
     mockedSubscribePending.mockReturnValue(() => {});
@@ -174,5 +179,35 @@ describe("NotificationCaptureCard", () => {
     const androidUnsupported = await render(<NotificationCaptureCard isDark={false} />);
     expect(androidUnsupported.getByTestId("notif-capture-unsupported-note")).toBeTruthy();
     expect(androidUnsupported.getByText(/Expo Go/i)).toBeTruthy();
+  });
+
+  it("auto-prompts POST_NOTIFICATIONS when capture is already active and shows blocked banner if denied", async () => {
+    mockedGetSnapshot.mockReturnValue(
+      makeSnapshot({
+        permissionGranted: true,
+        captureEnabled: true,
+        status: "active",
+      })
+    );
+    mockedIsPostNotifGranted.mockResolvedValueOnce(false);
+    mockedRequestPostNotif.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    const { getByTestId, queryByTestId } = await render(
+      <NotificationCaptureCard isDark={false} />
+    );
+
+    await waitFor(() => {
+      expect(mockedRequestPostNotif).toHaveBeenCalledTimes(1);
+      expect(getByTestId("notif-capture-os-alerts-blocked")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(getByTestId("notif-capture-allow-os-alerts"));
+    });
+
+    await waitFor(() => {
+      expect(mockedRequestPostNotif).toHaveBeenCalledTimes(2);
+      expect(queryByTestId("notif-capture-os-alerts-blocked")).toBeNull();
+    });
   });
 });

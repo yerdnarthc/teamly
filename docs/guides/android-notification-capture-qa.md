@@ -117,17 +117,17 @@ In debuggable builds (`ApplicationInfo.FLAG_DEBUGGABLE`, such as `Teamly (Dev)`)
 1. **Background or force-close `Teamly (Dev)`** on your phone/emulator (and ensure **Notification Access** + **Capture Teams Assignments** are enabled, and Android 13+ notification permission is granted).
 2. **Simulate a New Assignment externally (PowerShell):**
    ```powershell
-   adb shell cmd notification post -S bigtext -t "CS 301 - Data Structures" teamly_test_new "New assignment: Lab 4: Binary Trees. Due Nov 20 at 11:59 PM"
+   adb shell "cmd notification post -S bigtext -t 'CS 301 - Data Structures' teamly_test_new 'New assignment: Lab 4: Binary Trees. Due Nov 20 at 11:59 PM'"
    ```
    - Confirm an **Assignment Captured** OS heads-up banner pops up anywhere on your Android device.
    - Tap the notification to launch `Teamly (Dev)` and verify the pending queue flushes (`NOTIFICATION_CAPTURED`).
 3. **Simulate a Deadline Shift externally (PowerShell, with Teamly backgrounded/closed):**
    ```powershell
-   adb shell cmd notification post -S bigtext -t "CS 301 - Data Structures" teamly_test_shift "Lab 4: Binary Trees due date changed to Nov 25 at 5:00 PM"
+   adb shell "cmd notification post -S bigtext -t 'CS 301 - Data Structures' teamly_test_shift 'Lab 4: Binary Trees due date changed to Nov 25 at 5:00 PM'"
    ```
    - Confirm a **Deadline Shifted** OS heads-up banner pops up and updates the due date (`DeadlineHistory(source="NOTIF")`) when Teamly opens.
 4. **Verify Ignored Private Chat stays silent (PowerShell):**
    ```powershell
-   adb shell cmd notification post -S bigtext -t "Juan Dela Cruz" teamly_test_chat "Hey did you finish the assignment?"
+   adb shell "cmd notification post -S bigtext -t 'Juan Dela Cruz' teamly_test_chat 'Hey did you finish the assignment?'"
    ```
    - Confirm **no** OS heads-up banner appears and **no** record is queued or created when Teamly opens.

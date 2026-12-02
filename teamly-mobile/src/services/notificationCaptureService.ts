@@ -213,9 +213,9 @@ export function subscribePendingCount(
 
 export { openNotificationAccessSettings, setCaptureEnabled };
 
-export async function requestPostNotificationsPermission(): Promise<boolean> {
+function getAndroidPostNotificationsPermission(): string | null {
   if (Platform.OS !== "android") {
-    return true;
+    return null;
   }
 
   const apiLevel =
@@ -223,19 +223,45 @@ export async function requestPostNotificationsPermission(): Promise<boolean> {
       ? Platform.Version
       : Number(Platform.Version);
   if (Number.isNaN(apiLevel) || apiLevel < 33) {
+    return null;
+  }
+
+  return (
+    PermissionsAndroid.PERMISSIONS?.POST_NOTIFICATIONS ??
+    "android.permission.POST_NOTIFICATIONS"
+  );
+}
+
+export async function isPostNotificationsGranted(): Promise<boolean> {
+  const permission = getAndroidPostNotificationsPermission();
+  if (!permission) {
     return true;
   }
 
-  const permission =
-    PermissionsAndroid.PERMISSIONS?.POST_NOTIFICATIONS ??
-    ("android.permission.POST_NOTIFICATIONS" as const);
+  try {
+    return await PermissionsAndroid.check(
+      permission as Parameters<typeof PermissionsAndroid.check>[0]
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function requestPostNotificationsPermission(): Promise<boolean> {
+  const permission = getAndroidPostNotificationsPermission();
+  if (!permission) {
+    return true;
+  }
 
   try {
-    const alreadyGranted = await PermissionsAndroid.check(permission);
+    const typedPermission = permission as Parameters<
+      typeof PermissionsAndroid.request
+    >[0];
+    const alreadyGranted = await PermissionsAndroid.check(typedPermission);
     if (alreadyGranted) {
       return true;
     }
-    const result = await PermissionsAndroid.request(permission);
+    const result = await PermissionsAndroid.request(typedPermission);
     return result === PermissionsAndroid.RESULTS.GRANTED;
   } catch {
     return false;

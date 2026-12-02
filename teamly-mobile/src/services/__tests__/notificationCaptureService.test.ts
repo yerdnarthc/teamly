@@ -18,6 +18,7 @@ import {
   clearPendingNotificationQueue,
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
+  isPostNotificationsGranted,
   mapCapturedNotificationToIngestPayload,
   requestPostNotificationsPermission,
   resetNotificationCaptureServiceForTests,
@@ -319,15 +320,23 @@ describe("notificationCaptureService", () => {
 
     try {
       Platform.OS = "ios";
+      await expect(isPostNotificationsGranted()).resolves.toBe(true);
       await expect(requestPostNotificationsPermission()).resolves.toBe(true);
       expect(checkSpy).not.toHaveBeenCalled();
 
       Platform.OS = "android";
       setPlatformVersion(32);
+      await expect(isPostNotificationsGranted()).resolves.toBe(true);
       await expect(requestPostNotificationsPermission()).resolves.toBe(true);
       expect(checkSpy).not.toHaveBeenCalled();
 
       setPlatformVersion(33);
+      checkSpy.mockResolvedValueOnce(false);
+      await expect(isPostNotificationsGranted()).resolves.toBe(false);
+
+      checkSpy.mockResolvedValueOnce(true);
+      await expect(isPostNotificationsGranted()).resolves.toBe(true);
+
       checkSpy.mockResolvedValueOnce(true);
       await expect(requestPostNotificationsPermission()).resolves.toBe(true);
       expect(requestSpy).not.toHaveBeenCalled();

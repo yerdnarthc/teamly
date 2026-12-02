@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { AppState, Platform, Switch, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Linking, Platform, Switch, Text, View } from "react-native";
 import {
   BatteryCharging,
   BellRing,
@@ -19,6 +19,7 @@ import {
 import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
+  isPostNotificationsGranted,
   openNotificationAccessSettings,
   requestPostNotificationsPermission,
   setCaptureEnabled,
@@ -89,16 +90,38 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
   );
   const [simBusy, setSimBusy] = useState(false);
   const [simResult, setSimResult] = useState<DevSimulationResult | null>(null);
+  const [osAlertsBlocked, setOsAlertsBlocked] = useState(false);
+  const hasAutoPromptedRef = useRef(false);
   const showDevHarness = isDevNotificationSimulationAllowed();
 
   const refreshSnapshot = useCallback(() => {
     setSnapshot(getNotificationCaptureSnapshot());
   }, []);
 
+  const syncOsAlertPermission = useCallback(async (autoPrompt: boolean) => {
+    const current = getNotificationCaptureSnapshot();
+    if (!current.supported || !current.permissionGranted || !current.captureEnabled) {
+      return;
+    }
+
+    const granted = await isPostNotificationsGranted();
+    if (!granted && autoPrompt && !hasAutoPromptedRef.current) {
+      hasAutoPromptedRef.current = true;
+      const prompted = await requestPostNotificationsPermission();
+      setOsAlertsBlocked(!prompted);
+      return;
+    }
+
+    setOsAlertsBlocked(!granted);
+  }, []);
+
   useEffect(() => {
+    void syncOsAlertPermission(true);
+
     const appStateSub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
         refreshSnapshot();
+        void syncOsAlertPermission(false);
       }
     });
     const unsubscribePending = subscribePendingCount(() => {
@@ -108,7 +131,7 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
       appStateSub?.remove();
       unsubscribePending();
     };
-  }, [refreshSnapshot]);
+  }, [refreshSnapshot, syncOsAlertPermission]);
 
   const statusPill = STATUS_PILL_STYLES[snapshot.status];
 
@@ -120,8 +143,21 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
     setCaptureEnabled(nextEnabled);
     refreshSnapshot();
     if (nextEnabled) {
-      void requestPostNotificationsPermission();
+      hasAutoPromptedRef.current = true;
+      void requestPostNotificationsPermission().then((granted) => {
+        setOsAlertsBlocked(!granted);
+      });
       void drainAndFlushPendingNotifications();
+    } else {
+      setOsAlertsBlocked(false);
+    }
+  };
+
+  const handleAllowOsAlerts = async () => {
+    const granted = await requestPostNotificationsPermission();
+    setOsAlertsBlocked(!granted);
+    if (!granted) {
+      await Linking.openSettings().catch(() => {});
     }
   };
 
@@ -291,6 +327,31 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
               <Text className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400">
                 {snapshot.pendingCount} queued
               </Text>
+            </View>
+          ) : null}
+
+          {snapshot.permissionGranted && snapshot.captureEnabled && osAlertsBlocked ? (
+            <View
+              testID="notif-capture-os-alerts-blocked"
+              className="bg-amber-50 dark:bg-amber-950/60 rounded-[12px] p-3.5 mt-3"
+            >
+              <Text className="text-xs font-semibold text-amber-900 dark:text-amber-200 mb-1">
+                Heads-Up OS Alerts Blocked
+              </Text>
+              <Text className="text-[11px] text-amber-800 dark:text-amber-300 leading-4 mb-2.5">
+                Background capture still queues assignments, but Android notification permission is off so pop-up banners won&apos;t appear outside Teamly.
+              </Text>
+              <PressableScale
+                testID="notif-capture-allow-os-alerts"
+                onPress={() => {
+                  void handleAllowOsAlerts();
+                }}
+                className="min-h-[48px] rounded-[12px] bg-amber-500 px-4 items-center justify-center"
+              >
+                <Text className="text-xs font-semibold text-white">
+                  Allow Heads-Up Alerts
+                </Text>
+              </PressableScale>
             </View>
           ) : null}
 
