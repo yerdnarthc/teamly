@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Max
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
@@ -120,13 +121,53 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         subtask = serializer.save(assignment=assignment, sort_order=sort_order)
         return Response(SubtaskSerializer(subtask).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"], url_path="subtasks/reorder")
+    def reorder_subtasks(self, request, pk=None):
+        """Atomically updates subtask sort_order for an owned assignment."""
+        assignment = self.get_object()
+        subtask_ids = request.data.get("subtask_ids")
+        if (
+            not isinstance(subtask_ids, list)
+            or not subtask_ids
+            or not all(isinstance(sid, int) and not isinstance(sid, bool) for sid in subtask_ids)
+            or len(set(subtask_ids)) != len(subtask_ids)
+        ):
+            return Response(
+                {"subtask_ids": ["Provide a non-empty list of unique subtask IDs."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        subtasks_by_id = {
+            st.id: st
+            for st in Subtask.objects.filter(assignment=assignment, id__in=subtask_ids)
+        }
+        if len(subtasks_by_id) != len(subtask_ids):
+            return Response(
+                {"subtask_ids": ["One or more subtasks do not belong to this assignment."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ordered_subtasks = []
+        for index, sid in enumerate(subtask_ids):
+            st = subtasks_by_id[sid]
+            st.sort_order = index
+            ordered_subtasks.append(st)
+
+        with transaction.atomic():
+            Subtask.objects.bulk_update(ordered_subtasks, ["sort_order"])
+
+        return Response(
+            SubtaskSerializer(ordered_subtasks, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
 
 class SubtaskDetailApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _get_owned_subtask(self, user, pk):
         return get_object_or_404(
-            Subtask.objects.select_related("assignment"),
+            Subtask,
             id=pk,
             assignment__user=user,
         )
@@ -155,7 +196,7 @@ class SubtaskToggleApiView(APIView):
         Ensures user can only toggle subtasks belonging to their own assignments.
         """
         subtask = get_object_or_404(
-            Subtask.objects.select_related("assignment"),
+            Subtask,
             id=pk,
             assignment__user=request.user,
         )

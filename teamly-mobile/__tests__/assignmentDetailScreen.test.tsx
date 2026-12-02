@@ -24,6 +24,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn().mockResolvedValue(undefined),
+  selectionAsync: jest.fn().mockResolvedValue(undefined),
   ImpactFeedbackStyle: { Light: "Light", Medium: "Medium", Heavy: "Heavy" },
 }));
 
@@ -125,10 +126,12 @@ describe("AssignmentDetailScreen", () => {
       expect(getByText("Read starter code")).toBeTruthy();
     });
 
-    // Add manual subtask
+    // Add manual subtask (updates UI & ratio counter optimistically on frame 0)
     await fireEvent.changeText(getByTestId("add-subtask-input"), "Benchmark latency");
     await fireEvent.press(getByTestId("add-subtask-button"));
     await waitFor(() => {
+      expect(getByText("Benchmark latency")).toBeTruthy();
+      expect(getByTestId("subtask-ratio-badge").props.children.join("")).toBe("1/3");
       expect(mockedPost).toHaveBeenCalledWith("/assignments/50/subtasks/", {
         title: "Benchmark latency",
       });
@@ -144,11 +147,11 @@ describe("AssignmentDetailScreen", () => {
       });
     });
 
-    // Reorder subtask 102 up
+    // Reorder subtask 102 up via atomic bulk reorder endpoint
     await fireEvent.press(getByTestId("subtask-up-102"));
     await waitFor(() => {
-      expect(mockedPatch).toHaveBeenCalledWith("/assignments/subtasks/102/", {
-        sort_order: 0,
+      expect(mockedPost).toHaveBeenCalledWith("/assignments/50/subtasks/reorder/", {
+        subtask_ids: [102, 101, 103],
       });
     });
 

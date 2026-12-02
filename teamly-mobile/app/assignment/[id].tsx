@@ -7,10 +7,12 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  LayoutAnimation,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { useReducedMotion } from "react-native-reanimated";
 import {
   Sparkles,
   CheckCircle2,
@@ -96,6 +98,7 @@ export default function AssignmentDetailScreen() {
   const { colorScheme } = useColorScheme();
   const theme = useThemeStore((state) => state.theme);
   const isDark = colorScheme === "dark" || theme === "DARK";
+  const reducedMotion = useReducedMotion();
 
   const [adoptingTitle, setAdoptingTitle] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
@@ -110,19 +113,29 @@ export default function AssignmentDetailScreen() {
     },
   });
 
-  const invalidateLists = () => {
-    queryClient.invalidateQueries({ queryKey: ["assignment", id] });
+  const animateChecklistChange = () => {
+    if (!reducedMotion && typeof LayoutAnimation?.configureNext === "function") {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+  };
+
+  const invalidateFeedLists = () => {
     queryClient.invalidateQueries({ queryKey: ["assignments"] });
   };
 
-  // Mutation: Toggle subtask completion (optimistic + haptic on complete)
+  // Mutation: Toggle subtask completion (optimistic frame-0 + haptic feedback)
   const toggleSubtaskMutation = useMutation({
     mutationFn: async (subtask: Subtask) => {
-      await apiClient.post(`/assignments/subtasks/${subtask.id}/toggle/`);
+      const res = await apiClient.post<Subtask>(
+        `/assignments/subtasks/${subtask.id}/toggle/`
+      );
+      return res.data;
     },
     onMutate: async (subtask) => {
       if (!subtask.is_done) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      } else {
+        Haptics.selectionAsync().catch(() => {});
       }
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
@@ -136,87 +149,195 @@ export default function AssignmentDetailScreen() {
       }
       return { previous };
     },
+    onSuccess: (updated) => {
+      if (updated?.id) {
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+          current
+            ? {
+                ...current,
+                subtasks: current.subtasks.map((st) =>
+                  st.id === updated.id ? updated : st
+                ),
+              }
+            : current
+        );
+      }
+      invalidateFeedLists();
+    },
     onError: (_err, _subtask, context) => {
       if (context?.previous) {
         queryClient.setQueryData(["assignment", id], context.previous);
       }
       Alert.alert("Error", "Could not toggle subtask status.");
     },
-    onSettled: invalidateLists,
   });
 
-  // Mutation: Create manual subtask
+  // Mutation: Create manual subtask (optimistic frame-0 + in-place reconciliation)
   const createSubtaskMutation = useMutation({
-    mutationFn: async (title: string) => {
+    mutationFn: async ({ title }: { title: string; tempId: number }) => {
       const res = await apiClient.post<Subtask>(`/assignments/${id}/subtasks/`, {
         title,
       });
       return res.data;
     },
-    onSuccess: () => {
+    onMutate: async ({ title, tempId }) => {
+      Haptics.selectionAsync().catch(() => {});
+      animateChecklistChange();
       setNewSubtaskTitle("");
-      invalidateLists();
+      await queryClient.cancelQueries({ queryKey: ["assignment", id] });
+      const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
+      if (previous) {
+        const nextSortOrder =
+          previous.subtasks.length > 0
+            ? Math.max(...previous.subtasks.map((s) => s.sort_order)) + 1
+            : 0;
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], {
+          ...previous,
+          subtasks: [
+            ...previous.subtasks,
+            {
+              id: tempId,
+              title,
+              is_done: false,
+              sort_order: nextSortOrder,
+            },
+          ],
+        });
+      }
+      return { previous, tempId, title };
     },
-    onError: () => {
+    onSuccess: (created, _vars, context) => {
+      if (created?.id && context) {
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+          current
+            ? {
+                ...current,
+                subtasks: current.subtasks.map((st) =>
+                  st.id === context.tempId ? created : st
+                ),
+              }
+            : current
+        );
+      }
+      invalidateFeedLists();
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(["assignment", id], context.previous);
+      }
+      if (context?.title) {
+        setNewSubtaskTitle(context.title);
+      }
       Alert.alert("Error", "Could not add subtask.");
     },
   });
 
-  // Mutation: Update subtask (rename or reorder)
+  // Mutation: Rename subtask (optimistic frame-0 + in-place reconciliation)
   const updateSubtaskMutation = useMutation({
     mutationFn: async ({
       subtaskId,
-      payload,
+      title,
     }: {
       subtaskId: number;
-      payload: { title?: string; sort_order?: number };
+      title: string;
     }) => {
       const res = await apiClient.patch<Subtask>(
         `/assignments/subtasks/${subtaskId}/`,
-        payload
+        { title }
       );
       return res.data;
     },
-    onSuccess: () => {
+    onMutate: async ({ subtaskId, title }) => {
       setEditingSubtaskId(null);
       setEditingSubtaskTitle("");
-      invalidateLists();
+      await queryClient.cancelQueries({ queryKey: ["assignment", id] });
+      const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
+      if (previous) {
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], {
+          ...previous,
+          subtasks: previous.subtasks.map((st) =>
+            st.id === subtaskId ? { ...st, title } : st
+          ),
+        });
+      }
+      return { previous };
     },
-    onError: () => {
+    onSuccess: (updated) => {
+      if (updated?.id) {
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+          current
+            ? {
+                ...current,
+                subtasks: current.subtasks.map((st) =>
+                  st.id === updated.id ? updated : st
+                ),
+              }
+            : current
+        );
+      }
+      invalidateFeedLists();
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(["assignment", id], context.previous);
+      }
       Alert.alert("Error", "Could not update subtask.");
     },
   });
 
-  // Mutation: Reorder two adjacent subtasks
+  // Mutation: Atomic bulk reorder (optimistic frame-0 + single POST)
   const reorderSubtaskMutation = useMutation({
-    mutationFn: async ({
-      first,
-      second,
-    }: {
-      first: { id: number; sort_order: number };
-      second: { id: number; sort_order: number };
-    }) => {
-      await Promise.all([
-        apiClient.patch(`/assignments/subtasks/${first.id}/`, {
-          sort_order: second.sort_order,
-        }),
-        apiClient.patch(`/assignments/subtasks/${second.id}/`, {
-          sort_order: first.sort_order,
-        }),
-      ]);
+    mutationFn: async ({ orderedIds }: { orderedIds: number[] }) => {
+      const res = await apiClient.post<Subtask[]>(
+        `/assignments/${id}/subtasks/reorder/`,
+        { subtask_ids: orderedIds }
+      );
+      return res.data;
     },
-    onSettled: invalidateLists,
-    onError: () => {
+    onMutate: async ({ orderedIds }) => {
+      Haptics.selectionAsync().catch(() => {});
+      animateChecklistChange();
+      await queryClient.cancelQueries({ queryKey: ["assignment", id] });
+      const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
+      if (previous) {
+        const byId = new Map(previous.subtasks.map((st) => [st.id, st]));
+        const reordered = orderedIds
+          .map((sid, idx) => {
+            const st = byId.get(sid);
+            return st ? { ...st, sort_order: idx } : null;
+          })
+          .filter((st): st is Subtask => st !== null);
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], {
+          ...previous,
+          subtasks: reordered,
+        });
+      }
+      return { previous };
+    },
+    onSuccess: (ordered) => {
+      if (Array.isArray(ordered) && ordered.length > 0) {
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+          current ? { ...current, subtasks: ordered } : current
+        );
+      }
+      invalidateFeedLists();
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(["assignment", id], context.previous);
+      }
       Alert.alert("Error", "Could not reorder subtasks.");
     },
   });
 
-  // Mutation: Delete subtask (optimistic)
+  // Mutation: Delete subtask (optimistic frame-0)
   const deleteSubtaskMutation = useMutation({
     mutationFn: async (subtaskId: number) => {
       await apiClient.delete(`/assignments/subtasks/${subtaskId}/`);
     },
     onMutate: async (subtaskId) => {
+      Haptics.selectionAsync().catch(() => {});
+      animateChecklistChange();
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
       if (previous) {
@@ -227,21 +348,29 @@ export default function AssignmentDetailScreen() {
       }
       return { previous };
     },
+    onSuccess: () => {
+      invalidateFeedLists();
+    },
     onError: (_err, _subtaskId, context) => {
       if (context?.previous) {
         queryClient.setQueryData(["assignment", id], context.previous);
       }
       Alert.alert("Error", "Could not delete subtask.");
     },
-    onSettled: invalidateLists,
   });
 
-  // Mutation: Adopt suggested AI subtask (optimistic)
+  // Mutation: Adopt suggested AI subtask (optimistic frame-0 + in-place reconciliation)
   const adoptSubtaskMutation = useMutation({
-    mutationFn: async (title: string) => {
-      await apiClient.post(`/assignments/${id}/adopt-subtask/`, { title });
+    mutationFn: async ({ title }: { title: string; tempId: number }) => {
+      const res = await apiClient.post<Subtask>(
+        `/assignments/${id}/adopt-subtask/`,
+        { title }
+      );
+      return res.data;
     },
-    onMutate: async (title) => {
+    onMutate: async ({ title, tempId }) => {
+      Haptics.selectionAsync().catch(() => {});
+      animateChecklistChange();
       setAdoptingTitle(title);
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
@@ -251,7 +380,7 @@ export default function AssignmentDetailScreen() {
           subtasks: [
             ...previous.subtasks,
             {
-              id: -Date.now(),
+              id: tempId,
               title,
               is_done: false,
               sort_order: previous.subtasks.length,
@@ -259,9 +388,24 @@ export default function AssignmentDetailScreen() {
           ],
         });
       }
-      return { previous };
+      return { previous, tempId };
     },
-    onError: (_err, _title, context) => {
+    onSuccess: (created, _vars, context) => {
+      if (created?.id && context) {
+        queryClient.setQueryData<AssignmentDetail>(["assignment", id], (current) =>
+          current
+            ? {
+                ...current,
+                subtasks: current.subtasks.map((st) =>
+                  st.id === context.tempId ? created : st
+                ),
+              }
+            : current
+        );
+      }
+      invalidateFeedLists();
+    },
+    onError: (_err, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(["assignment", id], context.previous);
       }
@@ -269,7 +413,6 @@ export default function AssignmentDetailScreen() {
     },
     onSettled: () => {
       setAdoptingTitle(null);
-      invalidateLists();
     },
   });
 
@@ -320,33 +463,26 @@ export default function AssignmentDetailScreen() {
 
   const handleAddSubtask = () => {
     const cleaned = newSubtaskTitle.trim();
-    if (!cleaned || createSubtaskMutation.isPending) return;
-    createSubtaskMutation.mutate(cleaned);
+    if (!cleaned) return;
+    createSubtaskMutation.mutate({ title: cleaned, tempId: -Date.now() });
   };
 
   const handleSaveSubtaskEdit = (subtaskId: number) => {
     const cleaned = editingSubtaskTitle.trim();
-    if (!cleaned || updateSubtaskMutation.isPending) return;
-    updateSubtaskMutation.mutate({
-      subtaskId,
-      payload: { title: cleaned },
-    });
+    if (!cleaned || subtaskId < 0) return;
+    updateSubtaskMutation.mutate({ subtaskId, title: cleaned });
   };
 
   const handleMoveSubtask = (index: number, direction: -1 | 1) => {
     if (!assignment) return;
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= assignment.subtasks.length) return;
-    const current = assignment.subtasks[index];
-    const neighbor = assignment.subtasks[targetIndex];
-    const currentOrder =
-      current.sort_order === neighbor.sort_order ? index : current.sort_order;
-    const neighborOrder =
-      current.sort_order === neighbor.sort_order ? targetIndex : neighbor.sort_order;
-    reorderSubtaskMutation.mutate({
-      first: { id: current.id, sort_order: currentOrder },
-      second: { id: neighbor.id, sort_order: neighborOrder },
-    });
+    if (assignment.subtasks.some((st) => st.id < 0)) return;
+    const ids = assignment.subtasks.map((st) => st.id);
+    const tmp = ids[index];
+    ids[index] = ids[targetIndex];
+    ids[targetIndex] = tmp;
+    reorderSubtaskMutation.mutate({ orderedIds: ids });
   };
 
   if (isLoading) {
@@ -517,21 +653,18 @@ export default function AssignmentDetailScreen() {
               placeholder="Add a subtask..."
               placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
               returnKeyType="done"
+              blurOnSubmit={false}
               onSubmitEditing={handleAddSubtask}
               className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
             />
             <PressableScale
               testID="add-subtask-button"
               onPress={handleAddSubtask}
-              disabled={!newSubtaskTitle.trim() || createSubtaskMutation.isPending}
+              disabled={!newSubtaskTitle.trim()}
               accessibilityLabel="Add subtask"
               className="w-12 h-12 min-h-[48px] rounded-[12px] bg-blue-600 justify-center items-center"
             >
-              {createSubtaskMutation.isPending ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <Plus size={18} color="#ffffff" />
-              )}
+              <Plus size={18} color="#ffffff" />
             </PressableScale>
           </View>
 
@@ -539,6 +672,7 @@ export default function AssignmentDetailScreen() {
             <View className="gap-2">
               {assignment.subtasks.map((subtask, index) => {
                 const isEditing = editingSubtaskId === subtask.id;
+                const isSyncingTemp = subtask.id < 0;
                 return (
                   <View
                     key={subtask.id}
@@ -578,6 +712,7 @@ export default function AssignmentDetailScreen() {
                       <View>
                         <PressableScale
                           testID={`subtask-toggle-${subtask.id}`}
+                          disabled={isSyncingTemp}
                           onPress={() => toggleSubtaskMutation.mutate(subtask)}
                           className="flex-row items-center min-h-[48px] py-1"
                         >
@@ -597,47 +732,49 @@ export default function AssignmentDetailScreen() {
                           </Text>
                         </PressableScale>
 
-                        <View className="flex-row items-center justify-end gap-2 mt-1">
-                          {index > 0 && (
+                        {!isSyncingTemp && (
+                          <View className="flex-row items-center justify-end gap-2 mt-1">
+                            {index > 0 && (
+                              <PressableScale
+                                testID={`subtask-up-${subtask.id}`}
+                                onPress={() => handleMoveSubtask(index, -1)}
+                                accessibilityLabel="Move subtask up"
+                                className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                              >
+                                <ArrowUp size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                              </PressableScale>
+                            )}
+                            {index < assignment.subtasks.length - 1 && (
+                              <PressableScale
+                                testID={`subtask-down-${subtask.id}`}
+                                onPress={() => handleMoveSubtask(index, 1)}
+                                accessibilityLabel="Move subtask down"
+                                className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                              >
+                                <ArrowDown size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                              </PressableScale>
+                            )}
                             <PressableScale
-                              testID={`subtask-up-${subtask.id}`}
-                              onPress={() => handleMoveSubtask(index, -1)}
-                              accessibilityLabel="Move subtask up"
+                              testID={`subtask-edit-${subtask.id}`}
+                              onPress={() => {
+                                setEditingSubtaskId(subtask.id);
+                                setEditingSubtaskTitle(subtask.title);
+                              }}
+                              accessibilityLabel="Edit subtask"
                               className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
                             >
-                              <ArrowUp size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                              <Pencil size={15} color={isDark ? "#cbd5e1" : "#475569"} />
                             </PressableScale>
-                          )}
-                          {index < assignment.subtasks.length - 1 && (
                             <PressableScale
-                              testID={`subtask-down-${subtask.id}`}
-                              onPress={() => handleMoveSubtask(index, 1)}
-                              accessibilityLabel="Move subtask down"
-                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                              testID={`subtask-delete-${subtask.id}`}
+                              onPress={() => deleteSubtaskMutation.mutate(subtask.id)}
+                              accessibilityLabel="Delete subtask"
+                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
                             >
-                              <ArrowDown size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                              <Trash2 size={15} color="#e11d48" />
                             </PressableScale>
-                          )}
-                          <PressableScale
-                            testID={`subtask-edit-${subtask.id}`}
-                            onPress={() => {
-                              setEditingSubtaskId(subtask.id);
-                              setEditingSubtaskTitle(subtask.title);
-                            }}
-                            accessibilityLabel="Edit subtask"
-                            className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
-                          >
-                            <Pencil size={15} color={isDark ? "#cbd5e1" : "#475569"} />
-                          </PressableScale>
-                          <PressableScale
-                            testID={`subtask-delete-${subtask.id}`}
-                            onPress={() => deleteSubtaskMutation.mutate(subtask.id)}
-                            accessibilityLabel="Delete subtask"
-                            className="w-12 h-12 min-h-[48px] rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
-                          >
-                            <Trash2 size={15} color="#e11d48" />
-                          </PressableScale>
-                        </View>
+                          </View>
+                        )}
                       </View>
                     )}
                   </View>
@@ -714,7 +851,12 @@ export default function AssignmentDetailScreen() {
                       </View>
                     ) : (
                       <PressableScale
-                        onPress={() => adoptSubtaskMutation.mutate(suggestion)}
+                        onPress={() =>
+                          adoptSubtaskMutation.mutate({
+                            title: suggestion,
+                            tempId: -Date.now(),
+                          })
+                        }
                         disabled={isAdopting}
                         className="bg-blue-600 px-3.5 min-h-[48px] rounded-[8px] flex-row items-center justify-center"
                       >

@@ -716,4 +716,43 @@ class AssignmentApiTests(TestCase):
         self.assertEqual(other_resp.status_code, 404)
         self.assertTrue(Subtask.objects.filter(id=other_subtask.id).exists())
 
+    def test_reorder_subtasks_bulk_endpoint_and_ownership(self):
+        s2 = Subtask.objects.create(assignment=self.assignment, title="Second", sort_order=1)
+        s3 = Subtask.objects.create(assignment=self.assignment, title="Third", sort_order=2)
+        url = reverse(
+            "api_v1_assignments:assignment-reorder-subtasks",
+            args=[self.assignment.id],
+        )
+
+        resp = self.client.post(
+            url,
+            {"subtask_ids": [s3.id, self.subtask.id, s2.id]},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([s["id"] for s in resp.data], [s3.id, self.subtask.id, s2.id])
+        self.assertEqual([s["sort_order"] for s in resp.data], [0, 1, 2])
+        self.assertEqual(
+            list(self.assignment.subtasks.values_list("id", flat=True)),
+            [s3.id, self.subtask.id, s2.id],
+        )
+
+        # Invalid payloads and foreign subtask IDs return 400
+        self.assertEqual(self.client.post(url, {"subtask_ids": []}, format="json").status_code, 400)
+        other_sub = Subtask.objects.create(assignment=self.other_assignment, title="Foreign")
+        self.assertEqual(
+            self.client.post(url, {"subtask_ids": [other_sub.id]}, format="json").status_code,
+            400,
+        )
+
+        # Foreign assignment returns 404
+        other_url = reverse(
+            "api_v1_assignments:assignment-reorder-subtasks",
+            args=[self.other_assignment.id],
+        )
+        self.assertEqual(
+            self.client.post(other_url, {"subtask_ids": [other_sub.id]}, format="json").status_code,
+            404,
+        )
+
 
