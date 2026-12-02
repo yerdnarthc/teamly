@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -21,21 +20,22 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { apiClient } from "../../../src/services/apiClient";
-import { useThemeStore } from "../../../src/stores/themeStore";
-import { DeadlinePickerCard } from "../../../src/components/DeadlinePickerCard";
+import { DeadlinePickerCard } from "@/components/DeadlinePickerCard";
+import { PressableScale } from "@/components/PressableScale";
 import {
   PRIORITY_OPTIONS,
   STATUS_OPTIONS,
   type PriorityCode,
   type StatusCode,
-} from "../../../src/constants/assignmentLabels";
+} from "@/constants/assignmentLabels";
 import {
   assignmentFormSchema,
   type AssignmentFormValues,
-} from "../../../src/schemas/assignmentSchema";
+} from "@/schemas/assignmentSchema";
+import { apiClient } from "@/services/apiClient";
+import { useThemeStore } from "@/stores/themeStore";
 
 interface SubjectOption {
   id: number;
@@ -61,6 +61,26 @@ function getDefaultDueDate(): Date {
   return d;
 }
 
+function getUpdateErrorMessage(err: unknown): string {
+  if (typeof err === "object" && err !== null && "response" in err) {
+    const data = (
+      err as {
+        response?: {
+          data?: {
+            title?: string[];
+            due_at?: string[];
+            detail?: string;
+          };
+        };
+      }
+    ).response?.data;
+    if (data?.title?.[0]) return data.title[0];
+    if (data?.due_at?.[0]) return data.due_at[0];
+    if (data?.detail) return data.detail;
+  }
+  return "Could not update assignment. Please try again.";
+}
+
 export default function EditAssignmentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -69,13 +89,12 @@ export default function EditAssignmentScreen() {
   const theme = useThemeStore((state) => state.theme);
   const isDark = colorScheme === "dark" || theme === "DARK";
 
-  const [initialized, setInitialized] = useState(false);
+  const initializedForIdRef = useRef<number | null>(null);
 
   const {
     control,
     handleSubmit,
     reset,
-    watch,
     setError,
     clearErrors,
     formState: { errors },
@@ -92,10 +111,10 @@ export default function EditAssignmentScreen() {
     },
   });
 
-  const watchedTitle = watch("title");
-  const watchedInstructions = watch("instructions");
-  const watchedHasDeadline = watch("hasDeadline");
-  const watchedDueDate = watch("dueDate");
+  const watchedTitle = useWatch({ control, name: "title" });
+  const watchedInstructions = useWatch({ control, name: "instructions" });
+  const watchedHasDeadline = useWatch({ control, name: "hasDeadline" });
+  const watchedDueDate = useWatch({ control, name: "dueDate" });
   const formErrorMessage = errors.title?.message || errors.root?.message || null;
 
   const { data: assignment, isLoading: loadingAssignment } = useQuery<AssignmentDetail>({
@@ -116,7 +135,8 @@ export default function EditAssignmentScreen() {
   });
 
   useEffect(() => {
-    if (assignment && !initialized) {
+    if (assignment && initializedForIdRef.current !== assignment.id) {
+      initializedForIdRef.current = assignment.id;
       const rawStatus = assignment.status?.code as StatusCode;
       const nextStatus: StatusCode = STATUS_OPTIONS.some((s) => s.code === rawStatus)
         ? rawStatus
@@ -149,9 +169,8 @@ export default function EditAssignmentScreen() {
         hasDeadline: nextHasDeadline,
         dueDate: nextDueDate,
       });
-      setInitialized(true);
     }
-  }, [assignment, initialized, reset]);
+  }, [assignment, reset]);
 
   const invalidateAssignmentQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["assignment", id] });
@@ -179,14 +198,8 @@ export default function EditAssignmentScreen() {
       invalidateAssignmentQueries();
       router.back();
     },
-    onError: (err: any) => {
-      const data = err.response?.data;
-      const msg =
-        data?.title?.[0] ||
-        data?.due_at?.[0] ||
-        data?.detail ||
-        "Could not update assignment. Please try again.";
-      setError("root", { message: msg });
+    onError: (err: unknown) => {
+      setError("root", { message: getUpdateErrorMessage(err) });
     },
   });
 
@@ -242,11 +255,11 @@ export default function EditAssignmentScreen() {
     );
   };
 
-  if (loadingAssignment && !initialized) {
+  if (loadingAssignment) {
     return (
       <SafeAreaView
         edges={["top", "bottom", "left", "right"]}
-        className="flex-1 justify-center items-center bg-slate-50 dark:bg-slate-900"
+        className="flex-1 justify-center items-center bg-slate-100 dark:bg-[#090d16]"
       >
         <ActivityIndicator size="large" color="#2563eb" />
       </SafeAreaView>
@@ -257,15 +270,17 @@ export default function EditAssignmentScreen() {
     return (
       <SafeAreaView
         edges={["top", "bottom", "left", "right"]}
-        className="flex-1 justify-center items-center bg-slate-50 dark:bg-slate-900 p-6"
+        className="flex-1 justify-center items-center bg-slate-100 dark:bg-[#090d16] p-6"
       >
-        <Text className="text-slate-600 dark:text-slate-400 mb-4">Assignment not found.</Text>
-        <TouchableOpacity
+        <Text className="text-slate-600 dark:text-slate-400 mb-4">
+          Assignment not found.
+        </Text>
+        <PressableScale
           onPress={() => router.back()}
-          className="bg-brand-600 px-5 py-3 rounded-none"
+          className="bg-blue-600 px-6 min-h-[48px] rounded-[12px] justify-center items-center"
         >
           <Text className="text-white font-semibold">Go Back</Text>
-        </TouchableOpacity>
+        </PressableScale>
       </SafeAreaView>
     );
   }
@@ -276,7 +291,7 @@ export default function EditAssignmentScreen() {
   return (
     <SafeAreaView
       edges={["top", "bottom", "left", "right"]}
-      className="flex-1 bg-slate-50 dark:bg-slate-900"
+      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -291,44 +306,43 @@ export default function EditAssignmentScreen() {
           {/* Header Bar */}
           <View className="flex-row items-center justify-between mb-6">
             <View className="flex-row items-center">
-              <TouchableOpacity
+              <PressableScale
                 onPress={() => router.back()}
                 disabled={isBusy}
                 accessibilityLabel="Back to assignment details"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                className="w-11 h-11 rounded-none bg-white dark:bg-slate-800 justify-center items-center border border-slate-200 dark:border-slate-700 mr-3"
+                containerClassName="mr-3"
+                className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center"
               >
-                <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#0f172a"} />
-              </TouchableOpacity>
-              <Text className="text-xl font-bold text-slate-900 dark:text-white">
+                <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#090d16"} />
+              </PressableScale>
+              <Text className="text-xl font-bold text-[#090d16] dark:text-[#f8fafc]">
                 Edit Assignment
               </Text>
             </View>
 
-            <TouchableOpacity
+            <PressableScale
               onPress={confirmDelete}
               disabled={isBusy}
               accessibilityLabel="Delete assignment"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              className="w-11 h-11 rounded-none bg-rose-50 dark:bg-rose-950/50 justify-center items-center border border-rose-200 dark:border-rose-900"
+              className="w-12 h-12 min-h-[48px] rounded-[12px] bg-rose-50 dark:bg-rose-950/50 justify-center items-center"
             >
               <Trash2 size={18} color="#e11d48" />
-            </TouchableOpacity>
+            </PressableScale>
           </View>
 
           {/* Teams Source Notice */}
-          {assignment.source === "TEAMS" && (
-            <View className="flex-row items-start bg-blue-50 dark:bg-blue-950/40 p-3.5 rounded-none mb-5 border border-blue-200 dark:border-blue-900">
-              <Info size={16} color={isDark ? "#60a5fa" : "#2563eb"} className="mt-0.5" />
+          {isTeamsSource && (
+            <View className="flex-row items-start bg-blue-50 dark:bg-blue-950/50 p-4 rounded-[16px] mb-5">
+              <Info size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
               <Text className="text-xs text-blue-800 dark:text-blue-200 ml-2.5 flex-1 leading-4">
-                Synced from Microsoft Teams. Your student status, priority, and notes are preserved across future syncs.
+                Synced from Microsoft Teams. External source fields are read-only, while your Teamly-managed status, priority, subject, and notes are preserved across future syncs.
               </Text>
             </View>
           )}
 
           {/* Inline Validation Banner */}
           {formErrorMessage && (
-            <View className="flex-row items-center bg-rose-50 dark:bg-rose-950/60 p-3.5 rounded-none mb-5 border border-rose-200 dark:border-rose-900">
+            <View className="flex-row items-center bg-rose-50 dark:bg-rose-950/60 p-4 rounded-[16px] mb-5">
               <AlertCircle size={18} color="#e11d48" />
               <Text className="text-xs font-medium text-rose-800 dark:text-rose-200 ml-2.5 flex-1">
                 {formErrorMessage}
@@ -338,18 +352,20 @@ export default function EditAssignmentScreen() {
 
           {/* Title Input */}
           <View className="mb-5">
-            <View className="flex-row items-center justify-between mb-1.5">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <View className="flex-row items-center justify-between mb-2">
+              <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Assignment Title *
               </Text>
               {isTeamsSource && (
-                <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                  Synced · Read-only
-                </Text>
+                <View className="px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/60">
+                  <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                    Synced · Read-only
+                  </Text>
+                </View>
               )}
             </View>
             {isTeamsSource ? (
-              <View className="border border-slate-200 dark:border-slate-700 rounded-none px-4 py-3.5 bg-slate-100 dark:bg-slate-800/60">
+              <View className="rounded-[12px] px-4 py-3.5 bg-slate-200/70 dark:bg-slate-800/70">
                 <Text className="text-base text-slate-700 dark:text-slate-300">
                   {watchedTitle}
                 </Text>
@@ -360,14 +376,15 @@ export default function EditAssignmentScreen() {
                 name="title"
                 render={({ field: { onChange, value } }) => (
                   <TextInput
+                    testID="edit-title-input"
                     value={value}
                     onChangeText={(val) => {
                       onChange(val);
                       if (errors.root) clearErrors("root");
                     }}
                     placeholder="e.g. Chapter 4 Lab Exercise"
-                    placeholderTextColor="#94a3b8"
-                    className="border border-slate-200 dark:border-slate-700 rounded-none px-4 py-3.5 text-base text-slate-900 dark:text-white bg-white dark:bg-slate-800"
+                    placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
+                    className="rounded-[12px] min-h-[48px] px-4 py-3.5 text-base text-[#090d16] dark:text-[#f8fafc] bg-white dark:bg-slate-900"
                   />
                 )}
               />
@@ -376,22 +393,24 @@ export default function EditAssignmentScreen() {
 
           {/* Status Selector */}
           <View className="mb-5">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2">
+            <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
               Progress Status
             </Text>
             <Controller
               control={control}
               name="statusCode"
               render={({ field: { onChange, value } }) => (
-                <View className="flex-row bg-white dark:bg-slate-800 p-1.5 rounded-none border border-slate-200 dark:border-slate-700">
+                <View className="flex-row bg-white dark:bg-slate-900 p-1.5 rounded-[12px] gap-1.5">
                   {STATUS_OPTIONS.map((opt) => {
                     const isSelected = value === opt.code;
                     return (
-                      <TouchableOpacity
+                      <PressableScale
                         key={opt.code}
+                        testID={`edit-status-${opt.code}`}
                         onPress={() => onChange(opt.code)}
-                        className={`flex-1 py-2.5 rounded-none items-center justify-center ${
-                          isSelected ? "bg-brand-600" : "bg-transparent"
+                        containerClassName="flex-1"
+                        className={`min-h-[48px] rounded-[8px] items-center justify-center ${
+                          isSelected ? "bg-blue-600" : "bg-transparent"
                         }`}
                       >
                         <Text
@@ -401,7 +420,7 @@ export default function EditAssignmentScreen() {
                         >
                           {opt.label}
                         </Text>
-                      </TouchableOpacity>
+                      </PressableScale>
                     );
                   })}
                 </View>
@@ -411,7 +430,7 @@ export default function EditAssignmentScreen() {
 
           {/* Priority Selector */}
           <View className="mb-5">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2">
+            <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
               Priority Level
             </Text>
             <Controller
@@ -422,13 +441,15 @@ export default function EditAssignmentScreen() {
                   {PRIORITY_OPTIONS.map((p) => {
                     const isSelected = value === p.code;
                     return (
-                      <TouchableOpacity
+                      <PressableScale
                         key={p.code}
+                        testID={`edit-priority-${p.code}`}
                         onPress={() => onChange(p.code)}
-                        className={`flex-1 py-3 rounded-none items-center border ${
+                        containerClassName="flex-1"
+                        className={`min-h-[48px] rounded-[8px] items-center justify-center ${
                           isSelected
-                            ? "bg-brand-600 border-brand-600"
-                            : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                            ? "bg-blue-600"
+                            : "bg-white dark:bg-slate-900"
                         }`}
                       >
                         <Text
@@ -438,7 +459,7 @@ export default function EditAssignmentScreen() {
                         >
                           {p.label}
                         </Text>
-                      </TouchableOpacity>
+                      </PressableScale>
                     );
                   })}
                 </View>
@@ -448,7 +469,7 @@ export default function EditAssignmentScreen() {
 
           {/* Subject Picker */}
           <View className="mb-5">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2">
+            <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
               Subject / Class
             </Text>
             {loadingSubjects ? (
@@ -459,12 +480,14 @@ export default function EditAssignmentScreen() {
                 name="subjectId"
                 render={({ field: { onChange, value } }) => (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                    <TouchableOpacity
+                    <PressableScale
+                      testID="edit-subject-none"
                       onPress={() => onChange(null)}
-                      className={`mr-2.5 px-4 py-2.5 rounded-none border ${
+                      containerClassName="mr-2.5"
+                      className={`px-4 min-h-[48px] rounded-[8px] justify-center ${
                         value === null
-                          ? "bg-brand-600 border-brand-600"
-                          : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                          ? "bg-blue-600"
+                          : "bg-white dark:bg-slate-900"
                       }`}
                     >
                       <Text
@@ -476,18 +499,20 @@ export default function EditAssignmentScreen() {
                       >
                         General / None
                       </Text>
-                    </TouchableOpacity>
+                    </PressableScale>
 
                     {subjects?.map((sub) => {
                       const isSelected = value === sub.id;
                       return (
-                        <TouchableOpacity
+                        <PressableScale
                           key={sub.id}
+                          testID={`edit-subject-${sub.id}`}
                           onPress={() => onChange(sub.id)}
-                          className={`mr-2.5 px-4 py-2.5 rounded-none border flex-row items-center ${
+                          containerClassName="mr-2.5"
+                          className={`px-4 min-h-[48px] rounded-[8px] flex-row items-center ${
                             isSelected
-                              ? "bg-brand-600 border-brand-600"
-                              : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                              ? "bg-blue-600"
+                              : "bg-white dark:bg-slate-900"
                           }`}
                         >
                           <View
@@ -503,7 +528,7 @@ export default function EditAssignmentScreen() {
                           >
                             {sub.name}
                           </Text>
-                        </TouchableOpacity>
+                        </PressableScale>
                       );
                     })}
                   </ScrollView>
@@ -514,17 +539,21 @@ export default function EditAssignmentScreen() {
 
           {/* Deadline Editor Card */}
           {isTeamsSource ? (
-            <View className="mb-5 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-none p-4">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <View className="mb-5 bg-slate-200/70 dark:bg-slate-800/70 rounded-[16px] p-4">
+              <View className="flex-row items-center justify-between mb-1.5">
+                <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Deadline
                 </Text>
-                <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                  Synced · Read-only
-                </Text>
+                <View className="px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/60">
+                  <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                    Synced · Read-only
+                  </Text>
+                </View>
               </View>
-              <Text className="text-sm text-slate-700 dark:text-slate-300">
-                {watchedHasDeadline ? watchedDueDate.toLocaleString() : "No deadline set"}
+              <Text className="text-sm font-mono text-slate-700 dark:text-slate-300">
+                {watchedHasDeadline && watchedDueDate
+                  ? watchedDueDate.toLocaleString()
+                  : "No deadline set"}
               </Text>
             </View>
           ) : (
@@ -551,18 +580,20 @@ export default function EditAssignmentScreen() {
 
           {/* Instructions / Notes */}
           <View className="mb-6">
-            <View className="flex-row items-center justify-between mb-1.5">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <View className="flex-row items-center justify-between mb-2">
+              <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Instructions & Notes
               </Text>
               {isTeamsSource && (
-                <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                  Synced · Read-only
-                </Text>
+                <View className="px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/60">
+                  <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                    Synced · Read-only
+                  </Text>
+                </View>
               )}
             </View>
             {isTeamsSource ? (
-              <View className="border border-slate-200 dark:border-slate-700 rounded-none p-4 bg-slate-100 dark:bg-slate-800/60 min-h-[100px]">
+              <View className="rounded-[12px] p-4 bg-slate-200/70 dark:bg-slate-800/70 min-h-[100px]">
                 <Text className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                   {watchedInstructions || "No instructions provided."}
                 </Text>
@@ -573,14 +604,15 @@ export default function EditAssignmentScreen() {
                 name="instructions"
                 render={({ field: { onChange, value } }) => (
                   <TextInput
+                    testID="edit-instructions-input"
                     value={value}
                     onChangeText={onChange}
                     multiline
                     numberOfLines={4}
                     textAlignVertical="top"
                     placeholder="Add assignment requirements, rubrics, or reminders..."
-                    placeholderTextColor="#94a3b8"
-                    className="border border-slate-200 dark:border-slate-700 rounded-none p-4 text-base text-slate-900 dark:text-white bg-white dark:bg-slate-800 min-h-[120px]"
+                    placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
+                    className="rounded-[12px] p-4 text-base text-[#090d16] dark:text-[#f8fafc] bg-white dark:bg-slate-900 min-h-[120px]"
                   />
                 )}
               />
@@ -588,10 +620,11 @@ export default function EditAssignmentScreen() {
           </View>
 
           {/* Primary Save Button */}
-          <TouchableOpacity
+          <PressableScale
+            testID="edit-save-button"
             onPress={() => handleSubmit(onSubmit)()}
             disabled={isBusy}
-            className="w-full bg-brand-600 py-4 rounded-none items-center flex-row justify-center mb-6"
+            className="w-full bg-blue-600 min-h-[48px] py-3.5 rounded-[12px] items-center flex-row justify-center mb-6"
           >
             {updateMutation.isPending ? (
               <ActivityIndicator color="#ffffff" />
@@ -601,20 +634,20 @@ export default function EditAssignmentScreen() {
                 <Text className="text-white font-bold text-base ml-2">Save Changes</Text>
               </>
             )}
-          </TouchableOpacity>
+          </PressableScale>
 
           {/* Danger Zone: Delete Assignment */}
-          <View className="bg-rose-50/70 dark:bg-rose-950/30 p-4 rounded-none border border-rose-200 dark:border-rose-900">
+          <View className="bg-rose-50 dark:bg-rose-950/40 p-4 rounded-[16px]">
             <Text className="text-sm font-bold text-rose-800 dark:text-rose-200 mb-1">
               Danger Zone
             </Text>
             <Text className="text-xs text-rose-700/80 dark:text-rose-300/80 mb-3 leading-4">
               Deleting an assignment permanently removes its subtasks, notes, and AI summaries from your account.
             </Text>
-            <TouchableOpacity
+            <PressableScale
               onPress={confirmDelete}
               disabled={isBusy}
-              className="w-full bg-rose-600 py-3.5 rounded-none items-center flex-row justify-center"
+              className="w-full bg-rose-600 min-h-[48px] py-3.5 rounded-[12px] items-center flex-row justify-center"
             >
               {deleteMutation.isPending ? (
                 <ActivityIndicator color="#ffffff" />
@@ -626,7 +659,7 @@ export default function EditAssignmentScreen() {
                   </Text>
                 </>
               )}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

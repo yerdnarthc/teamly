@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   ScrollView,
   ActivityIndicator,
   Alert,
@@ -15,19 +14,34 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { apiClient } from "../../src/services/apiClient";
-import { useThemeStore } from "../../src/stores/themeStore";
-import { DeadlinePickerCard } from "../../src/components/DeadlinePickerCard";
-import { PRIORITY_OPTIONS } from "../../src/constants/assignmentLabels";
+import { DeadlinePickerCard } from "@/components/DeadlinePickerCard";
+import { PressableScale } from "@/components/PressableScale";
+import { PRIORITY_OPTIONS } from "@/constants/assignmentLabels";
 import {
   assignmentFormSchema,
   type AssignmentFormValues,
-} from "../../src/schemas/assignmentSchema";
+} from "@/schemas/assignmentSchema";
+import { apiClient } from "@/services/apiClient";
+import { useThemeStore } from "@/stores/themeStore";
 
 interface SubjectOption {
   id: number;
   name: string;
   color: string;
+}
+
+function getTitleError(err: unknown): string {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "response" in err &&
+    typeof (err as { response?: { data?: { title?: unknown[] } } }).response?.data
+      ?.title?.[0] === "string"
+  ) {
+    return (err as { response: { data: { title: string[] } } }).response.data
+      .title[0];
+  }
+  return "Could not save assignment.";
 }
 
 export default function NewAssignmentScreen() {
@@ -59,7 +73,6 @@ export default function NewAssignmentScreen() {
     },
   });
 
-  // Fetch student's enrolled subjects for the picker
   const { data: subjects, isLoading: loadingSubjects } = useQuery<SubjectOption[]>({
     queryKey: ["subjects"],
     queryFn: async () => {
@@ -68,7 +81,6 @@ export default function NewAssignmentScreen() {
     },
   });
 
-  // Mutation to create assignment
   const createMutation = useMutation({
     mutationFn: async (payload: {
       title: string;
@@ -99,11 +111,8 @@ export default function NewAssignmentScreen() {
         },
       ]);
     },
-    onError: (err: any) => {
-      Alert.alert(
-        "Creation Failed",
-        err.response?.data?.title?.[0] || "Could not save assignment."
-      );
+    onError: (err: unknown) => {
+      Alert.alert("Creation Failed", getTitleError(err));
     },
   });
 
@@ -119,7 +128,10 @@ export default function NewAssignmentScreen() {
   };
 
   return (
-    <SafeAreaView edges={["top", "bottom", "left", "right"]} className="flex-1 bg-white dark:bg-slate-900">
+    <SafeAreaView
+      edges={["top", "bottom", "left", "right"]}
+      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
+    >
       <ScrollView
         className="flex-1 px-5 pt-3"
         contentContainerStyle={{ paddingBottom: 40 }}
@@ -127,197 +139,205 @@ export default function NewAssignmentScreen() {
       >
         {/* Header bar */}
         <View className="flex-row items-center justify-between mb-6">
-          <Text className="text-2xl font-bold text-slate-900 dark:text-white">
+          <Text className="text-2xl font-bold text-[#090d16] dark:text-[#f8fafc]">
             New Assignment
           </Text>
-          <TouchableOpacity
+          <PressableScale
             onPress={() => router.back()}
-            className="w-9 h-9 rounded-none bg-slate-100 dark:bg-slate-800 justify-center items-center"
+            accessibilityLabel="Close new assignment"
+            className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center"
           >
-            <X size={18} color="#64748b" />
-          </TouchableOpacity>
+            <X size={18} color={isDark ? "#f8fafc" : "#090d16"} />
+          </PressableScale>
         </View>
 
-      {/* Title Input */}
-      <View className="mb-5">
-        <Text className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-          Assignment Title *
-        </Text>
-        <Controller
-          control={control}
-          name="title"
-          render={({ field: { onChange, value } }) => (
-            <TextInput
-              value={value}
-              onChangeText={onChange}
-              placeholder="e.g. Chapter 4 Lab Exercise"
-              placeholderTextColor="#94a3b8"
-              className="border border-slate-200 dark:border-slate-700 rounded-none px-4 py-3.5 text-base text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800"
-            />
-          )}
-        />
-        {errors.title?.message && (
-          <Text className="text-xs font-medium text-rose-600 dark:text-rose-400 mt-1.5">
-            {errors.title.message}
+        {/* Title Input */}
+        <View className="mb-5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Assignment Title *
           </Text>
-        )}
-      </View>
-
-      {/* Subject Picker */}
-      <View className="mb-5">
-        <Text className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-          Subject / Class
-        </Text>
-        {loadingSubjects ? (
-          <ActivityIndicator size="small" color="#2563eb" />
-        ) : (
           <Controller
             control={control}
-            name="subjectId"
+            name="title"
             render={({ field: { onChange, value } }) => (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                <TouchableOpacity
-                  onPress={() => onChange(null)}
-                  className={`mr-2.5 px-4 py-2.5 rounded-none border ${
-                    value === null
-                      ? "bg-brand-600 border-brand-600"
-                      : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-medium ${
-                      value === null ? "text-white font-semibold" : "text-slate-700 dark:text-slate-300"
-                    }`}
-                  >
-                    General / None
-                  </Text>
-                </TouchableOpacity>
-
-                {subjects?.map((sub) => {
-                  const isSelected = value === sub.id;
-                  return (
-                    <TouchableOpacity
-                      key={sub.id}
-                      onPress={() => onChange(sub.id)}
-                      className={`mr-2.5 px-4 py-2.5 rounded-none border flex-row items-center ${
-                        isSelected
-                          ? "bg-brand-600 border-brand-600"
-                          : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
-                      }`}
-                    >
-                      <View
-                        className="w-2.5 h-2.5 rounded-full mr-2"
-                        style={{ backgroundColor: sub.color || "#3b82f6" }}
-                      />
-                      <Text
-                        className={`text-sm ${
-                          isSelected ? "text-white font-semibold" : "text-slate-700 dark:text-slate-300 font-medium"
-                        }`}
-                      >
-                        {sub.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            )}
-          />
-        )}
-      </View>
-
-      {/* Priority Selector */}
-      <View className="mb-5">
-        <Text className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-          Priority Level
-        </Text>
-        <Controller
-          control={control}
-          name="priorityCode"
-          render={({ field: { onChange, value } }) => (
-            <View className="flex-row gap-2">
-              {PRIORITY_OPTIONS.map((p) => {
-                const isSelected = value === p.code;
-                return (
-                  <TouchableOpacity
-                    key={p.code}
-                    onPress={() => onChange(p.code)}
-                    className={`flex-1 py-3 rounded-none items-center border ${
-                      isSelected
-                        ? "bg-brand-600 border-brand-600"
-                        : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
-                    }`}
-                  >
-                    <Text
-                      className={`font-semibold text-sm ${
-                        isSelected ? "text-white" : "text-slate-700 dark:text-slate-300"
-                      }`}
-                    >
-                      {p.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
-        />
-      </View>
-
-      {/* Deadline Picker */}
-      <Controller
-        control={control}
-        name="hasDeadline"
-        render={({ field: { onChange: onToggleDeadline, value: hasDeadlineVal } }) => (
-          <Controller
-            control={control}
-            name="dueDate"
-            render={({ field: { onChange: onChangeDueDate, value: dueDateVal } }) => (
-              <DeadlinePickerCard
-                hasDeadline={hasDeadlineVal}
-                onToggleDeadline={onToggleDeadline}
-                value={dueDateVal}
-                onChange={onChangeDueDate}
-                isDark={isDark}
+              <TextInput
+                value={value}
+                onChangeText={onChange}
+                placeholder="e.g. Chapter 4 Lab Exercise"
+                placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
+                className="rounded-[12px] min-h-[48px] px-4 py-3.5 text-base text-[#090d16] dark:text-[#f8fafc] bg-white dark:bg-slate-900"
               />
             )}
           />
-        )}
-      />
+          {errors.title?.message && (
+            <Text className="text-xs font-medium text-rose-600 dark:text-rose-400 mt-1.5">
+              {errors.title.message}
+            </Text>
+          )}
+        </View>
 
-      {/* Instructions / Notes */}
-      <View className="mb-8">
-        <Text className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-          Instructions & Notes
-        </Text>
+        {/* Subject Picker */}
+        <View className="mb-5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Subject / Class
+          </Text>
+          {loadingSubjects ? (
+            <ActivityIndicator size="small" color="#2563eb" />
+          ) : (
+            <Controller
+              control={control}
+              name="subjectId"
+              render={({ field: { onChange, value } }) => (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                  <PressableScale
+                    onPress={() => onChange(null)}
+                    containerClassName="mr-2.5"
+                    className={`px-4 min-h-[48px] rounded-[8px] justify-center ${
+                      value === null
+                        ? "bg-blue-600"
+                        : "bg-white dark:bg-slate-900"
+                    }`}
+                  >
+                    <Text
+                      className={`text-sm font-medium ${
+                        value === null
+                          ? "text-white font-semibold"
+                          : "text-slate-700 dark:text-slate-300"
+                      }`}
+                    >
+                      General / None
+                    </Text>
+                  </PressableScale>
+
+                  {subjects?.map((sub) => {
+                    const isSelected = value === sub.id;
+                    return (
+                      <PressableScale
+                        key={sub.id}
+                        onPress={() => onChange(sub.id)}
+                        containerClassName="mr-2.5"
+                        className={`px-4 min-h-[48px] rounded-[8px] flex-row items-center ${
+                          isSelected
+                            ? "bg-blue-600"
+                            : "bg-white dark:bg-slate-900"
+                        }`}
+                      >
+                        <View
+                          className="w-2.5 h-2.5 rounded-full mr-2"
+                          style={{ backgroundColor: sub.color || "#3b82f6" }}
+                        />
+                        <Text
+                          className={`text-sm ${
+                            isSelected
+                              ? "text-white font-semibold"
+                              : "text-slate-700 dark:text-slate-300 font-medium"
+                          }`}
+                        >
+                          {sub.name}
+                        </Text>
+                      </PressableScale>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            />
+          )}
+        </View>
+
+        {/* Priority Selector */}
+        <View className="mb-5">
+          <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Priority Level
+          </Text>
+          <Controller
+            control={control}
+            name="priorityCode"
+            render={({ field: { onChange, value } }) => (
+              <View className="flex-row gap-2">
+                {PRIORITY_OPTIONS.map((p) => {
+                  const isSelected = value === p.code;
+                  return (
+                    <PressableScale
+                      key={p.code}
+                      onPress={() => onChange(p.code)}
+                      containerClassName="flex-1"
+                      className={`min-h-[48px] rounded-[8px] items-center justify-center ${
+                        isSelected
+                          ? "bg-blue-600"
+                          : "bg-white dark:bg-slate-900"
+                      }`}
+                    >
+                      <Text
+                        className={`font-semibold text-sm ${
+                          isSelected ? "text-white" : "text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {p.label}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            )}
+          />
+        </View>
+
+        {/* Deadline Picker */}
         <Controller
           control={control}
-          name="instructions"
-          render={({ field: { onChange, value } }) => (
-            <TextInput
-              value={value}
-              onChangeText={onChange}
-              multiline
-              numberOfLines={4}
-              textAlignVertical="top"
-              placeholder="Add assignment requirements, rubrics, or reminders..."
-              placeholderTextColor="#94a3b8"
-              className="border border-slate-200 dark:border-slate-700 rounded-none p-4 text-base text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 min-h-[120px]"
+          name="hasDeadline"
+          render={({ field: { onChange: onToggleDeadline, value: hasDeadlineVal } }) => (
+            <Controller
+              control={control}
+              name="dueDate"
+              render={({ field: { onChange: onChangeDueDate, value: dueDateVal } }) => (
+                <DeadlinePickerCard
+                  hasDeadline={hasDeadlineVal}
+                  onToggleDeadline={onToggleDeadline}
+                  value={dueDateVal}
+                  onChange={onChangeDueDate}
+                  isDark={isDark}
+                />
+              )}
             />
           )}
         />
-      </View>
+
+        {/* Instructions / Notes */}
+        <View className="mb-8">
+          <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Instructions & Notes
+          </Text>
+          <Controller
+            control={control}
+            name="instructions"
+            render={({ field: { onChange, value } }) => (
+              <TextInput
+                value={value}
+                onChangeText={onChange}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                placeholder="Add assignment requirements, rubrics, or reminders..."
+                placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
+                className="rounded-[12px] p-4 text-base text-[#090d16] dark:text-[#f8fafc] bg-white dark:bg-slate-900 min-h-[120px]"
+              />
+            )}
+          />
+        </View>
 
         {/* Submit Button */}
-        <TouchableOpacity
+        <PressableScale
           onPress={() => handleSubmit(onSubmit)()}
           disabled={createMutation.isPending}
-          className="w-full bg-brand-600 py-4 rounded-none items-center shadow-sm mb-8"
+          className="w-full bg-blue-600 min-h-[48px] py-3.5 rounded-[12px] items-center justify-center mb-8"
         >
           {createMutation.isPending ? (
             <ActivityIndicator color="#ffffff" />
           ) : (
             <Text className="text-white font-bold text-base">Create Assignment</Text>
           )}
-        </TouchableOpacity>
+        </PressableScale>
       </ScrollView>
     </SafeAreaView>
   );

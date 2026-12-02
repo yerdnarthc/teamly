@@ -171,11 +171,18 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         user = self.context["request"].user
-        status = validated_data.pop("status_code", None) or Status.objects.get(code="NOT_STARTED")
-        priority = (
-            validated_data.pop("priority_code", None)
-            or Priority.objects.filter(code__in=["MEDIUM", "MED"]).first()
-        )
+        status = validated_data.pop("status_code", None)
+        if status is None:
+            status, _ = Status.objects.get_or_create(
+                code="NOT_STARTED", defaults={"label": "Not Started"}
+            )
+        priority = validated_data.pop("priority_code", None)
+        if priority is None:
+            priority = Priority.objects.filter(code__in=["MEDIUM", "MED"]).first()
+            if priority is None:
+                priority, _ = Priority.objects.get_or_create(
+                    code="MEDIUM", defaults={"rank": 2}
+                )
         subject = validated_data.pop("subject_id", None)
 
         return Assignment.objects.create(

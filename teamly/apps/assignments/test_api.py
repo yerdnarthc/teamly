@@ -624,4 +624,18 @@ class AssignmentApiTests(TestCase):
         self.assertEqual(capped.status_code, 200)
         self.assertEqual(len(capped.data["results"]), 100)
 
+    def test_create_assignment_on_empty_status_and_priority_tables(self):
+        Assignment.objects.all().delete()
+        Status.objects.all().delete()
+        Priority.objects.all().delete()
+
+        url = reverse("api_v1_assignments:assignment-list")
+        resp = self.client.post(url, {"title": "Fresh DB Assignment"}, format="json")
+        self.assertEqual(resp.status_code, 201)
+
+        created = Assignment.objects.get(id=resp.data["id"])
+        self.assertEqual(created.status.code, "NOT_STARTED")
+        self.assertEqual(created.priority.code, "MEDIUM")
+        self.assertEqual(created.priority.rank, 2)
+
 
