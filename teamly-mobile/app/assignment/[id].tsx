@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
   Alert,
   Linking,
@@ -576,11 +575,11 @@ export default function AssignmentDetailScreen() {
                         </PressableScale>
                       </View>
                     ) : (
-                      <View className="flex-row items-center">
-                        <TouchableOpacity
+                      <View>
+                        <PressableScale
                           testID={`subtask-toggle-${subtask.id}`}
                           onPress={() => toggleSubtaskMutation.mutate(subtask)}
-                          className="flex-1 flex-row items-center min-h-[48px] pr-2"
+                          className="flex-row items-center min-h-[48px] py-1"
                         >
                           {subtask.is_done ? (
                             <CheckCircle2 size={20} color="#16a34a" />
@@ -596,52 +595,48 @@ export default function AssignmentDetailScreen() {
                           >
                             {subtask.title}
                           </Text>
-                        </TouchableOpacity>
+                        </PressableScale>
 
-                        <View className="flex-row items-center gap-1">
+                        <View className="flex-row items-center justify-end gap-2 mt-1">
                           {index > 0 && (
-                            <TouchableOpacity
+                            <PressableScale
                               testID={`subtask-up-${subtask.id}`}
                               onPress={() => handleMoveSubtask(index, -1)}
                               accessibilityLabel="Move subtask up"
-                              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                              className="w-9 h-9 rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
                             >
-                              <ArrowUp size={14} color={isDark ? "#cbd5e1" : "#475569"} />
-                            </TouchableOpacity>
+                              <ArrowUp size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                            </PressableScale>
                           )}
                           {index < assignment.subtasks.length - 1 && (
-                            <TouchableOpacity
+                            <PressableScale
                               testID={`subtask-down-${subtask.id}`}
                               onPress={() => handleMoveSubtask(index, 1)}
                               accessibilityLabel="Move subtask down"
-                              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                              className="w-9 h-9 rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
                             >
-                              <ArrowDown size={14} color={isDark ? "#cbd5e1" : "#475569"} />
-                            </TouchableOpacity>
+                              <ArrowDown size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                            </PressableScale>
                           )}
-                          <TouchableOpacity
+                          <PressableScale
                             testID={`subtask-edit-${subtask.id}`}
                             onPress={() => {
                               setEditingSubtaskId(subtask.id);
                               setEditingSubtaskTitle(subtask.title);
                             }}
                             accessibilityLabel="Edit subtask"
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                            className="w-9 h-9 rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                            className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
                           >
-                            <Pencil size={14} color={isDark ? "#cbd5e1" : "#475569"} />
-                          </TouchableOpacity>
-                          <TouchableOpacity
+                            <Pencil size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                          </PressableScale>
+                          <PressableScale
                             testID={`subtask-delete-${subtask.id}`}
                             onPress={() => deleteSubtaskMutation.mutate(subtask.id)}
                             accessibilityLabel="Delete subtask"
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                            className="w-9 h-9 rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
+                            className="w-12 h-12 min-h-[48px] rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
                           >
-                            <Trash2 size={14} color="#e11d48" />
-                          </TouchableOpacity>
+                            <Trash2 size={15} color="#e11d48" />
+                          </PressableScale>
                         </View>
                       </View>
                     )}

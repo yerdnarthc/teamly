@@ -1,3 +1,4 @@
+from django.db.models import Max
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -109,9 +110,13 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         assignment = self.get_object()
         serializer = SubtaskSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        sort_order = serializer.validated_data.get(
-            "sort_order", assignment.subtasks.count()
-        )
+        if "sort_order" in serializer.validated_data:
+            sort_order = serializer.validated_data["sort_order"]
+        else:
+            max_order = assignment.subtasks.aggregate(max_order=Max("sort_order"))[
+                "max_order"
+            ]
+            sort_order = 0 if max_order is None else max_order + 1
         subtask = serializer.save(assignment=assignment, sort_order=sort_order)
         return Response(SubtaskSerializer(subtask).data, status=status.HTTP_201_CREATED)
 
@@ -119,13 +124,16 @@ class AssignmentViewSet(viewsets.ModelViewSet):
 class SubtaskDetailApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def patch(self, request, pk):
-        """Updates title, completion state, or sort order for an owned subtask."""
-        subtask = get_object_or_404(
+    def _get_owned_subtask(self, user, pk):
+        return get_object_or_404(
             Subtask.objects.select_related("assignment"),
             id=pk,
-            assignment__user=request.user,
+            assignment__user=user,
         )
+
+    def patch(self, request, pk):
+        """Updates title, completion state, or sort order for an owned subtask."""
+        subtask = self._get_owned_subtask(request.user, pk)
         serializer = SubtaskSerializer(subtask, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -133,11 +141,7 @@ class SubtaskDetailApiView(APIView):
 
     def delete(self, request, pk):
         """Deletes an owned subtask."""
-        subtask = get_object_or_404(
-            Subtask.objects.select_related("assignment"),
-            id=pk,
-            assignment__user=request.user,
-        )
+        subtask = self._get_owned_subtask(request.user, pk)
         subtask.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
