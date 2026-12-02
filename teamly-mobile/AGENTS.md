@@ -4,7 +4,7 @@
 
 - Expo React Native (`package.json` is the source of truth for SDK and package versions; `npm` with `package-lock.json`).
 - `app/` — Expo Router screens and `_layout.tsx` navigators.
-- `src/` — Non-route modules (`components/`, `constants/`, `hooks/`, `schemas/`, `services/`, `stores/`), imported via `@/*`.
+- `src/` — Non-route modules (`components/`, `constants/`, `hooks/`, `schemas/`, `services/`, `stores/`, `types/`), imported via `@/*`.
 - `app.config.ts` & `eas.json` — Variant-aware config (`APP_VARIANT=development|preview|production`; unset/empty defaults to `development`, invalid values fail fast) and EAS profiles.
 - `.maestro/` — Maestro E2E flows; `.env` sets local `EXPO_PUBLIC_API_URL` (preview/prod set via EAS Env Vars).
 
