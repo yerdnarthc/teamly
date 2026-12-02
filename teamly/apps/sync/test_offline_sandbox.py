@@ -212,6 +212,16 @@ class OfflineSandboxSyncTests(TestCase):
         upgraded = Assignment.objects.get(pk=notif_asg.pk)
         auth_subject = Subject.objects.get(user=self.user, teams_group_id="edu-class-cs301")
 
+        # Provisional notif-subj: Subject merged cleanly — zero duplicate CS 301 cards
+        self.assertEqual(
+            Subject.objects.filter(user=self.user, name__iexact="CS 301 - Data Structures").count(),
+            1,
+        )
+        self.assertEqual(
+            Subject.objects.filter(user=self.user, teams_group_id__startswith="notif-subj:").count(),
+            0,
+        )
+
         self.assertEqual(upgraded.subject_id, auth_subject.id)
         self.assertEqual(upgraded.teams_id, "edu-asg-cs301-avl")
         self.assertIn("AVL tree insertion", upgraded.instructions)

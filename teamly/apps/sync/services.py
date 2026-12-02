@@ -6,6 +6,7 @@ from django.utils.dateparse import parse_date
 
 from apps.academic.models import AcademicTerm, Subject
 from apps.accounts.models import MicrosoftAccount
+from apps.assignments.models import Assignment
 from apps.assignments.querysets import serialize_assignment_brief
 from .demo_sandbox import OfflineGraphSandboxClient
 from .graph_client import (
@@ -51,15 +52,54 @@ def _upsert_subject_from_graph(
     if not class_id:
         return None
     name = str(raw_class.get("displayName") or "Untitled Class").strip()[:120] or "Untitled Class"
+    color = str(raw_class.get("color") or "").strip()[:7]
     term = _resolve_academic_term(raw_class.get("term"), now=now)
-    subject, _ = Subject.objects.update_or_create(
-        user=user,
-        teams_group_id=class_id,
-        defaults={
-            "name": name,
-            "term": term,
-        },
+
+    subject = Subject.objects.filter(user=user, teams_group_id=class_id).first()
+    provisionals = list(
+        Subject.objects.filter(
+            user=user,
+            teams_group_id__startswith="notif-subj:",
+            name__iexact=name,
+        ).order_by("id")
     )
+
+    if subject is None and provisionals:
+        subject = provisionals.pop(0)
+        subject.teams_group_id = class_id
+        subject.name = name
+        subject.term = term
+        update_fields = ["teams_group_id", "name", "term"]
+        if color and not subject.color:
+            subject.color = color
+            update_fields.append("color")
+        subject.save(update_fields=update_fields)
+    elif subject is None:
+        subject = Subject.objects.create(
+            user=user,
+            teams_group_id=class_id,
+            name=name,
+            term=term,
+            color=color,
+        )
+    else:
+        update_fields: list[str] = []
+        if subject.name != name:
+            subject.name = name
+            update_fields.append("name")
+        if subject.term_id != term.id:
+            subject.term = term
+            update_fields.append("term")
+        if color and not subject.color:
+            subject.color = color
+            update_fields.append("color")
+        if update_fields:
+            subject.save(update_fields=update_fields)
+
+    for prov in provisionals:
+        Assignment.objects.filter(user=user, subject=prov).update(subject=subject)
+        prov.delete()
+
     return subject
 
 

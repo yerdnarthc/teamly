@@ -32,24 +32,28 @@ _SANDBOX_CLASSES: tuple[dict[str, str], ...] = (
         "displayName": "CS 301 - Data Structures",
         "classCode": "CS 301",
         "externalId": "CS301-2026-A",
+        "color": "#2563EB",
     },
     {
         "id": "edu-class-it312",
         "displayName": "IT 312 - Software Engineering",
         "classCode": "IT 312",
         "externalId": "IT312-2026-A",
+        "color": "#16A34A",
     },
     {
         "id": "edu-class-math204",
         "displayName": "MATH 204 - Discrete Mathematics",
         "classCode": "MATH 204",
         "externalId": "MATH204-2026-A",
+        "color": "#D97706",
     },
     {
         "id": "edu-class-eng201",
         "displayName": "ENG 201 - Technical Writing",
         "classCode": "ENG 201",
         "externalId": "ENG201-2026-A",
+        "color": "#7C3AED",
     },
 )
 
@@ -613,9 +617,9 @@ class OfflineGraphSandboxClient:
         sandbox = self._get_state()
         year = sandbox.anchor_at.year
         term_payload = {
-            "displayName": f"AY {year}-{year + 1} Term 1",
+            "displayName": f"1st Sem AY {year}-{year + 1}",
             "startDate": f"{year}-08-15",
-            "endDate": f"{year}-12-20",
+            "endDate": f"{year}-12-18",
         }
         return [
             {
@@ -623,6 +627,7 @@ class OfflineGraphSandboxClient:
                 "displayName": cls["displayName"],
                 "classCode": cls["classCode"],
                 "externalId": cls["externalId"],
+                "color": cls["color"],
                 "term": dict(term_payload),
             }
             for cls in _SANDBOX_CLASSES
