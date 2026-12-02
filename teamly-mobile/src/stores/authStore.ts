@@ -2,9 +2,11 @@ import { create } from "zustand";
 import { tokenStorage } from "../services/tokenStorage";
 import { apiClient, registerUnauthorizedHandler } from "../services/apiClient";
 import { queryClient } from "../services/queryClient";
+import { clearPendingNotificationQueue } from "../services/notificationCaptureService";
 
 function clearSessionState() {
   queryClient.clear();
+  void clearPendingNotificationQueue();
   useAuthStore.setState({ user: null, isAuthenticated: false });
 }
 
@@ -60,6 +62,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
     }
     await tokenStorage.clearTokens();
+    await clearPendingNotificationQueue();
     clearSessionState();
   },
 

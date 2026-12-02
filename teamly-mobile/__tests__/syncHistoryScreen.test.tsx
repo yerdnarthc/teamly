@@ -5,6 +5,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import SyncHistoryScreen, { getEventBadgeStyle } from "../app/sync/history";
 import { apiClient } from "@/services/apiClient";
 import { connectMicrosoftAccount } from "@/services/microsoftAuthService";
+import { getNotificationCaptureSnapshot } from "@/services/notificationCaptureService";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -49,6 +50,7 @@ jest.mock("lucide-react-native", () => ({
   AlertCircle: () => null,
   AlertTriangle: () => null,
   ArrowLeft: () => null,
+  BellRing: () => null,
   CheckCircle2: () => null,
   ChevronRight: () => null,
   Clock: () => null,
@@ -56,6 +58,16 @@ jest.mock("lucide-react-native", () => ({
   Link2: () => null,
   RefreshCw: () => null,
   X: () => null,
+}));
+
+jest.mock("@/services/notificationCaptureService", () => ({
+  getNotificationCaptureSnapshot: jest.fn(() => ({
+    supported: false,
+    permissionGranted: false,
+    captureEnabled: false,
+    status: "unavailable",
+    pendingCount: 0,
+  })),
 }));
 
 jest.mock("@/services/apiClient", () => ({
@@ -76,6 +88,7 @@ jest.mock("@/services/microsoftAuthService", () => {
 const mockedGet = apiClient.get as jest.Mock;
 const mockedPost = apiClient.post as jest.Mock;
 const mockedConnect = connectMicrosoftAccount as jest.Mock;
+const mockedGetCaptureSnapshot = getNotificationCaptureSnapshot as jest.Mock;
 
 function renderScreen() {
   const queryClient = new QueryClient({
@@ -347,6 +360,54 @@ describe("SyncHistoryScreen", () => {
 
     await waitFor(() => {
       expect(getByText("Lab 9")).toBeTruthy();
+    });
+  });
+
+  it("displays Student Direct Mode ACTIVE status alongside Institutional Graph status", async () => {
+    mockedGetCaptureSnapshot.mockReturnValue({
+      supported: true,
+      permissionGranted: true,
+      captureEnabled: true,
+      status: "active",
+      pendingCount: 0,
+    });
+    mockedGet.mockResolvedValueOnce({
+      data: {
+        summary: { total_runs: 0, total_events: 1, last_sync_at: null },
+        microsoft_account: {
+          is_connected: false,
+          teams_user_id: "",
+          tenant_id: "",
+          connected_at: null,
+          needs_reconnect: false,
+        },
+        cursors: [],
+        runs: [],
+        events: [
+          {
+            id: 301,
+            kind: "NOTIFICATION_CAPTURED",
+            created_at: "2026-12-01T12:00:03Z",
+            assignment: {
+              id: 14,
+              title: "Lab 4: Binary Trees",
+              subject_name: "CS 301",
+              subject_color: "#0284c7",
+            },
+          },
+        ],
+      },
+    });
+
+    const { getByTestId, getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText("Not Connected")).toBeTruthy();
+      expect(getByTestId("sync-direct-mode-row")).toBeTruthy();
+      expect(getByTestId("sync-direct-mode-badge")).toBeTruthy();
+      expect(getByText("Student Direct Mode")).toBeTruthy();
+      expect(getByText("ACTIVE")).toBeTruthy();
+      expect(getByText("Captured")).toBeTruthy();
     });
   });
 });

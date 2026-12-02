@@ -1,0 +1,269 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { AppState, Platform, Switch, Text, View } from "react-native";
+import {
+  BatteryCharging,
+  BellRing,
+  ExternalLink,
+  Info,
+  ShieldCheck,
+} from "lucide-react-native";
+import { PressableScale } from "@/components/PressableScale";
+import {
+  drainAndFlushPendingNotifications,
+  getNotificationCaptureSnapshot,
+  openNotificationAccessSettings,
+  setCaptureEnabled,
+  subscribePendingCount,
+  type NotificationCaptureSnapshot,
+  type NotificationCaptureStatus,
+} from "@/services/notificationCaptureService";
+
+interface NotificationCaptureCardProps {
+  isDark: boolean;
+}
+
+const STATUS_PILL_STYLES: Record<
+  NotificationCaptureStatus,
+  { bg: string; text: string; dot: string; label: string }
+> = {
+  active: {
+    bg: "bg-emerald-50 dark:bg-emerald-950/70",
+    text: "text-emerald-700 dark:text-emerald-300",
+    dot: "bg-emerald-500",
+    label: "ACTIVE",
+  },
+  paused: {
+    bg: "bg-slate-100 dark:bg-slate-800",
+    text: "text-slate-600 dark:text-slate-300",
+    dot: "bg-slate-400",
+    label: "PAUSED",
+  },
+  access_needed: {
+    bg: "bg-amber-50 dark:bg-amber-950/70",
+    text: "text-amber-700 dark:text-amber-300",
+    dot: "bg-amber-500",
+    label: "ACCESS NEEDED",
+  },
+  unavailable: {
+    bg: "bg-slate-100 dark:bg-slate-800",
+    text: "text-slate-600 dark:text-slate-300",
+    dot: "bg-slate-400",
+    label: "UNAVAILABLE",
+  },
+};
+
+export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps) {
+  const [snapshot, setSnapshot] = useState<NotificationCaptureSnapshot>(() =>
+    getNotificationCaptureSnapshot()
+  );
+
+  const refreshSnapshot = useCallback(() => {
+    setSnapshot(getNotificationCaptureSnapshot());
+  }, []);
+
+  useEffect(() => {
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        refreshSnapshot();
+      }
+    });
+    const unsubscribePending = subscribePendingCount(() => {
+      refreshSnapshot();
+    });
+    return () => {
+      appStateSub?.remove();
+      unsubscribePending();
+    };
+  }, [refreshSnapshot]);
+
+  const statusPill = STATUS_PILL_STYLES[snapshot.status];
+
+  const handleOpenSettings = () => {
+    void openNotificationAccessSettings();
+  };
+
+  const handleToggleCapture = (nextEnabled: boolean) => {
+    setCaptureEnabled(nextEnabled);
+    refreshSnapshot();
+    if (nextEnabled) {
+      void drainAndFlushPendingNotifications();
+    }
+  };
+
+  return (
+    <View
+      testID="notification-capture-card"
+      className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-5"
+    >
+      {/* Header */}
+      <View className="flex-row items-center justify-between mb-2">
+        <View className="flex-row items-center flex-1 pr-2">
+          <View className="w-10 h-10 rounded-[8px] bg-sky-50 dark:bg-sky-950/60 items-center justify-center">
+            <BellRing size={18} color={isDark ? "#38bdf8" : "#0284c7"} />
+          </View>
+          <View className="ml-3 flex-1">
+            <Text className="text-base font-bold text-slate-950 dark:text-slate-50">
+              Notification Capture
+            </Text>
+            <Text className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Student Direct Mode · No IT consent
+            </Text>
+          </View>
+        </View>
+        <View
+          testID="notif-capture-status-pill"
+          className={`flex-row items-center px-2.5 py-1 rounded-[8px] ${statusPill.bg}`}
+        >
+          <View className={`w-1.5 h-1.5 rounded-full mr-1.5 ${statusPill.dot}`} />
+          <Text
+            className={`font-mono text-[11px] font-semibold ${statusPill.text}`}
+          >
+            {statusPill.label}
+          </Text>
+        </View>
+      </View>
+
+      {!snapshot.supported ? (
+        <View
+          testID="notif-capture-unsupported-note"
+          className="bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3.5 mt-2 flex-row items-start"
+        >
+          <Info size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+          <Text className="text-xs text-slate-600 dark:text-slate-300 ml-2.5 flex-1 leading-5">
+            {Platform.OS === "android"
+              ? "Notification Capture requires a Teamly Android native build (development, preview, or release) and is unavailable inside Expo Go."
+              : "Notification Capture uses Android's Notification Access API and is unavailable on this platform. Use Institutional Microsoft Graph Sync or manual entry."}
+          </Text>
+        </View>
+      ) : (
+        <>
+          {/* Privacy Disclosure */}
+          <View
+            testID="notif-capture-privacy-disclosure"
+            className="bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3.5 mt-2 mb-3"
+          >
+            <View className="flex-row items-center mb-1.5">
+              <ShieldCheck size={14} color={isDark ? "#38bdf8" : "#0284c7"} />
+              <Text className="font-mono text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300 ml-1.5">
+                On-Device Privacy Filter
+              </Text>
+            </View>
+            <Text className="text-xs text-slate-600 dark:text-slate-300 leading-5">
+              Reads strictly com.microsoft.teams assignment notifications. Private
+              Teams chats, calls, mentions, and all other apps are discarded
+              on-device before storage or sync.
+            </Text>
+          </View>
+
+          {/* Live Permission Row */}
+          <View className="flex-row items-center justify-between px-1 mb-2.5">
+            <Text className="text-xs text-slate-500 dark:text-slate-400">
+              Android Notification Access
+            </Text>
+            <Text
+              className={`font-mono text-xs font-semibold ${
+                snapshot.permissionGranted
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-amber-600 dark:text-amber-400"
+              }`}
+            >
+              {snapshot.permissionGranted ? "Granted" : "Not Granted"}
+            </Text>
+          </View>
+
+          {/* 1-Tap Android Notification Access Settings CTA */}
+          <PressableScale
+            testID="notif-capture-settings-button"
+            onPress={handleOpenSettings}
+            containerClassName="mb-3"
+            className={`min-h-[48px] rounded-[12px] px-5 flex-row items-center justify-center ${
+              snapshot.permissionGranted
+                ? "bg-slate-100 dark:bg-slate-800"
+                : "bg-brand-600"
+            }`}
+          >
+            <ExternalLink
+              size={16}
+              color={
+                snapshot.permissionGranted
+                  ? isDark
+                    ? "#f8fafc"
+                    : "#090d16"
+                  : "#ffffff"
+              }
+            />
+            <Text
+              className={`text-sm font-semibold ml-2 ${
+                snapshot.permissionGranted
+                  ? "text-slate-900 dark:text-slate-100"
+                  : "text-white"
+              }`}
+            >
+              {snapshot.permissionGranted
+                ? "Manage Notification Access"
+                : "Open Notification Access Settings"}
+            </Text>
+          </PressableScale>
+
+          {/* Capture Enable / Disable Toggle */}
+          <View className="min-h-[48px] rounded-[12px] bg-slate-50 dark:bg-slate-800/80 px-3.5 py-2.5 flex-row items-center justify-between">
+            <View className="flex-1 mr-3">
+              <Text className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Capture Teams Assignments
+              </Text>
+              <Text className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {snapshot.permissionGranted
+                  ? "Auto-queues newly posted assignments"
+                  : "Grant Notification Access above first"}
+              </Text>
+            </View>
+            <Switch
+              testID="notif-capture-toggle"
+              value={snapshot.captureEnabled}
+              disabled={!snapshot.permissionGranted}
+              onValueChange={handleToggleCapture}
+              trackColor={{ false: "#cbd5e1", true: "#2563eb" }}
+              thumbColor="#ffffff"
+            />
+          </View>
+
+          {snapshot.pendingCount > 0 ? (
+            <View className="mt-2.5 px-1 flex-row items-center justify-between">
+              <Text className="text-xs text-slate-500 dark:text-slate-400">
+                Offline Pending Queue
+              </Text>
+              <Text className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400">
+                {snapshot.pendingCount} queued
+              </Text>
+            </View>
+          ) : null}
+
+          {/* OEM Battery Tip + Honest Scope Notes */}
+          <View
+            testID="notif-capture-scope-notes"
+            className="bg-slate-50 dark:bg-slate-800/70 rounded-[12px] p-3.5 mt-3 gap-2.5"
+          >
+            <View className="flex-row items-start">
+              <BatteryCharging
+                size={15}
+                color={isDark ? "#94a3b8" : "#64748b"}
+              />
+              <Text className="text-[11px] text-slate-600 dark:text-slate-300 ml-2 flex-1 leading-4">
+                OEM Battery Tip: On Samsung, Xiaomi, Oppo, Vivo, or Realme
+                devices, set Teamly battery usage to Unrestricted so Android
+                keeps notification capture alive.
+              </Text>
+            </View>
+            <View className="flex-row items-start">
+              <Info size={15} color={isDark ? "#94a3b8" : "#64748b"} />
+              <Text className="text-[11px] text-slate-600 dark:text-slate-300 ml-2 flex-1 leading-4">
+                Capture is forward-only and preview-only (no past backfill or
+                attachments). Open Microsoft Teams for full instructions.
+              </Text>
+            </View>
+          </View>
+        </>
+      )}
+    </View>
+  );
+}

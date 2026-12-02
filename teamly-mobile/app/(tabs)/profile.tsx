@@ -30,6 +30,7 @@ import {
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
 import { MicrosoftAccountCard } from "../../src/components/MicrosoftAccountCard";
+import { NotificationCaptureCard } from "@/components/NotificationCaptureCard";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
 import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
@@ -479,6 +480,9 @@ export default function ProfileScreen() {
           }}
           onOpenDiagnostics={() => router.push("/sync/history")}
         />
+
+        {/* 6. Android Notification Capture Card (Soft Minimalist · Student Direct Mode) */}
+        <NotificationCaptureCard isDark={isDark} />
 
         {/* 5. Security & Hardware Keystore Info */}
         <View className="bg-white dark:bg-slate-800 rounded-none p-4 border border-slate-100 dark:border-slate-700 mb-6">
