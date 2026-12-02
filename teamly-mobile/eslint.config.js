@@ -11,6 +11,7 @@ module.exports = defineConfig([
       "tailwind.config.js",
       "patch-css-interop.js",
       "eslint.config.js",
+      "modules/teams-notification-capture/app.plugin.js",
     ],
     languageOptions: {
       globals: {

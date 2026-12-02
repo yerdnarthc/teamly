@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.module_loading import import_string
 
+from apps.academic.models import AcademicTerm, Subject
 from apps.ai_assistant.models import DeadlineHistory
 from apps.assignments.models import Assignment, Attachment, Priority, Status
 from apps.notifications.services import (
@@ -18,13 +20,18 @@ from apps.notifications.services import (
     schedule_deadline_reminder,
 )
 from .models import AssignmentEvent, SyncCursor, SyncRun
+from .notification_parser import parse_teams_notification
 
 logger = logging.getLogger(__name__)
 
 EVENT_CREATED = "ASSIGNMENT_CREATED"
 EVENT_UPDATED = "ASSIGNMENT_UPDATED"
 EVENT_DEADLINE_CHANGED = "DEADLINE_CHANGED"
+EVENT_NOTIFICATION_CAPTURED = "NOTIFICATION_CAPTURED"
 DEADLINE_SOURCE_GRAPH = "GRAPH"
+DEADLINE_SOURCE_NOTIF = "NOTIF"
+
+_NOTIF_TEAMS_ID_MARKER = Q(teams_id__startswith="notif:") | Q(teams_id__startswith="notif-")
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,21 @@ class SyncReport:
     unchanged_count: int = 0
     events_emitted: int = 0
     errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class NotificationIngestReport:
+    status: str
+    assignment_id: int
+    subject_id: int
+    subject_name: str
+    title: str
+    due_at: datetime.datetime | None
+    intent: str
+    event_kind: str | None = None
+    deadline_changed: bool = False
+    graph_authoritative: bool = False
+    deduplicated: bool = False
 
 
 def _extract_instructions(raw_instructions) -> str:
@@ -81,8 +103,7 @@ def _find_notification_captured_assignment(user, subject, title: str):
     if not cleaned_title:
         return None
     notif_marker = (
-        Q(teams_id__startswith="notif:")
-        | Q(teams_id__startswith="notif-")
+        _NOTIF_TEAMS_ID_MARKER
         | (Q(source=Assignment.Source.TEAMS) & (Q(teams_id__isnull=True) | Q(teams_id="")))
     )
     return (
@@ -441,3 +462,225 @@ def ingest_subject_assignments(
         events_emitted=events_emitted,
         errors=tuple(errors),
     )
+
+
+def resolve_active_academic_term(now: datetime.datetime) -> AcademicTerm:
+    active_term = (
+        AcademicTerm.objects.filter(is_active=True)
+        .order_by("-starts_on", "-id")
+        .first()
+    )
+    if active_term is not None:
+        return active_term
+
+    default_term, _ = AcademicTerm.objects.get_or_create(
+        name=f"Default Term {now.year}",
+        defaults={
+            "starts_on": datetime.date(now.year, 1, 1),
+            "ends_on": datetime.date(now.year, 12, 31),
+            "is_active": True,
+        },
+    )
+    return default_term
+
+
+def _normalized_digest(prefix: str, *parts: str, length: int = 40) -> str:
+    joined = "|".join(re.sub(r"\s+", " ", part.strip().lower()) for part in parts)
+    digest = hashlib.sha256(joined.encode("utf-8")).hexdigest()[:length]
+    return f"{prefix}{digest}"
+
+
+def _resolve_or_create_notification_subject(
+    user, subject_name: str, *, now: datetime.datetime
+) -> Subject:
+    existing = (
+        Subject.objects.filter(user=user, name__iexact=subject_name)
+        .order_by("id")
+        .first()
+    )
+    if existing is not None:
+        return existing
+
+    term = resolve_active_academic_term(now)
+    teams_group_id = _normalized_digest("notif-subj:", subject_name, length=32)
+    subject, _ = Subject.objects.get_or_create(
+        user=user,
+        teams_group_id=teams_group_id,
+        defaults={
+            "name": subject_name[:120],
+            "term": term,
+        },
+    )
+    return subject
+
+
+def _find_graph_authoritative_assignment(user, subject: Subject, title: str):
+    return (
+        Assignment.objects.filter(
+            user=user,
+            subject=subject,
+            source=Assignment.Source.TEAMS,
+            title__iexact=title.strip(),
+        )
+        .exclude(teams_id__isnull=True)
+        .exclude(teams_id="")
+        .exclude(_NOTIF_TEAMS_ID_MARKER)
+        .order_by("id")
+        .first()
+    )
+
+
+def ingest_teams_notification(
+    user,
+    *,
+    title: str,
+    body: str,
+    posted_at: datetime.datetime,
+    sub_text: str = "",
+    channel_id: str = "",
+    package_name: str = "",
+    now: datetime.datetime | None = None,
+    post_ingestion_hook: Callable[[list[int]], Any] | None = None,
+) -> NotificationIngestReport:
+    """
+    Parses and idempotently ingests a captured Android Microsoft Teams assignment
+    notification for `user` with strict Graph-authoritative precedence (ADR-0012).
+    """
+    parsed = parse_teams_notification(
+        title=title,
+        body=body,
+        posted_at=posted_at,
+        sub_text=sub_text,
+        channel_id=channel_id,
+        package_name=package_name,
+    )
+    current_now = now or timezone.now()
+    notif_teams_id = _normalized_digest(
+        "notif:", parsed.subject_name, parsed.assignment_title, length=40
+    )
+
+    created_assignment_ids: list[int] = []
+    report: NotificationIngestReport
+
+    with transaction.atomic():
+        subject = _resolve_or_create_notification_subject(
+            user, parsed.subject_name, now=current_now
+        )
+
+        graph_asg = _find_graph_authoritative_assignment(
+            user, subject, parsed.assignment_title
+        )
+        if graph_asg is not None:
+            return NotificationIngestReport(
+                status="ignored_graph_precedence",
+                assignment_id=graph_asg.id,
+                subject_id=subject.id,
+                subject_name=subject.name,
+                title=graph_asg.title,
+                due_at=graph_asg.due_at,
+                intent=parsed.intent,
+                event_kind=None,
+                deadline_changed=False,
+                graph_authoritative=True,
+                deduplicated=False,
+            )
+
+        assignment = Assignment.objects.filter(
+            user=user, teams_id=notif_teams_id
+        ).first()
+        if assignment is None:
+            assignment = _find_notification_captured_assignment(
+                user, subject, parsed.assignment_title
+            )
+
+        if assignment is None:
+            default_status, _ = Status.objects.get_or_create(
+                code="NOT_STARTED", defaults={"label": "Not Started"}
+            )
+            default_priority, _ = Priority.objects.get_or_create(
+                code="MEDIUM", defaults={"rank": 2}
+            )
+            assignment = Assignment.objects.create(
+                user=user,
+                subject=subject,
+                title=parsed.assignment_title,
+                instructions=parsed.preview_text,
+                due_at=parsed.due_at,
+                source=Assignment.Source.TEAMS,
+                teams_id=notif_teams_id,
+                teams_url="",
+                status=default_status,
+                priority=default_priority,
+            )
+            AssignmentEvent.objects.create(
+                user=user,
+                assignment=assignment,
+                kind=EVENT_NOTIFICATION_CAPTURED,
+            )
+            schedule_deadline_reminder(assignment)
+            record_new_assignment_notification(assignment)
+            created_assignment_ids.append(assignment.id)
+            report = NotificationIngestReport(
+                status="created",
+                assignment_id=assignment.id,
+                subject_id=subject.id,
+                subject_name=subject.name,
+                title=assignment.title,
+                due_at=assignment.due_at,
+                intent=parsed.intent,
+                event_kind=EVENT_NOTIFICATION_CAPTURED,
+                deadline_changed=False,
+                graph_authoritative=False,
+                deduplicated=False,
+            )
+        elif parsed.due_at is not None and assignment.due_at != parsed.due_at:
+            previous_due = assignment.due_at
+            assignment.due_at = parsed.due_at
+            update_fields = ["due_at", "updated_at"]
+            if parsed.preview_text and assignment.instructions != parsed.preview_text:
+                assignment.instructions = parsed.preview_text
+                update_fields.append("instructions")
+            assignment.save(update_fields=update_fields)
+
+            DeadlineHistory.objects.create(
+                assignment=assignment,
+                old_due=previous_due,
+                new_due=parsed.due_at,
+                source=DEADLINE_SOURCE_NOTIF,
+            )
+            AssignmentEvent.objects.create(
+                user=user,
+                assignment=assignment,
+                kind=EVENT_DEADLINE_CHANGED,
+            )
+            schedule_deadline_reminder(assignment)
+            report = NotificationIngestReport(
+                status="updated",
+                assignment_id=assignment.id,
+                subject_id=subject.id,
+                subject_name=subject.name,
+                title=assignment.title,
+                due_at=assignment.due_at,
+                intent=parsed.intent,
+                event_kind=EVENT_DEADLINE_CHANGED,
+                deadline_changed=True,
+                graph_authoritative=False,
+                deduplicated=False,
+            )
+        else:
+            report = NotificationIngestReport(
+                status="deduplicated",
+                assignment_id=assignment.id,
+                subject_id=subject.id,
+                subject_name=subject.name,
+                title=assignment.title,
+                due_at=assignment.due_at,
+                intent=parsed.intent,
+                event_kind=None,
+                deadline_changed=False,
+                graph_authoritative=False,
+                deduplicated=True,
+            )
+
+    _invoke_post_ingestion_ai_hook(created_assignment_ids, hook=post_ingestion_hook)
+    return report

@@ -77,6 +77,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-secure-store",
       "expo-web-browser",
       "@react-native-community/datetimepicker",
+      "./modules/teams-notification-capture/app.plugin.js",
     ],
     runtimeVersion: {
       policy: "appVersion",

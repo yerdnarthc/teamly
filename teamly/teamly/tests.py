@@ -52,6 +52,19 @@ class DatabaseSettingsTests(SimpleTestCase):
         )
         self.assertEqual(cfg["ENGINE"], "django.db.backends.postgresql")
         self.assertEqual(cfg["OPTIONS"]["sslmode"], "require")
+        self.assertEqual(cfg["CONN_MAX_AGE"], 0)
+        self.assertTrue(cfg["DISABLE_SERVER_SIDE_CURSORS"])
+        self.assertTrue(cfg["CONN_HEALTH_CHECKS"])
+
+    def test_runtime_with_postgres_url_respects_explicit_conn_max_age(self):
+        cfg = build_database_config(
+            database_url=self.postgres_url,
+            testing=False,
+            test_use_postgres=False,
+            base_dir=self.base_dir,
+            conn_max_age=60,
+        )
+        self.assertEqual(cfg["CONN_MAX_AGE"], 60)
 
     def test_runtime_without_database_url_falls_back_to_sqlite(self):
         cfg = build_database_config(

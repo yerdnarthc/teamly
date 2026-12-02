@@ -7,6 +7,7 @@ from .graph_client import (
     MicrosoftAccountNotConnectedError,
     MicrosoftReconnectRequiredError,
 )
+from .ingestion import ingest_teams_notification
 from .microsoft_oauth import (
     MicrosoftAccountConflictError,
     OAuthConfigurationError,
@@ -17,6 +18,8 @@ from .microsoft_oauth import (
     disconnect_microsoft_account,
     serialize_microsoft_account_status,
 )
+from .notification_parser import NotificationParseError
+from .serializers import NotificationIngestSerializer
 from .services import get_sync_diagnostics, sync_teams_for_user
 
 
@@ -147,4 +150,59 @@ class MicrosoftDisconnectApiView(APIView):
                 "microsoft_account": serialize_microsoft_account_status(None),
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class NotificationIngestApiView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = NotificationIngestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {
+                    "error_code": "invalid_payload",
+                    "detail": "Invalid notification payload.",
+                    "errors": serializer.errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = serializer.validated_data
+        try:
+            report = ingest_teams_notification(
+                request.user,
+                title=data["title"],
+                body=data["body"],
+                posted_at=data["posted_at"],
+                sub_text=data.get("sub_text") or "",
+                channel_id=data.get("channel_id") or "",
+                package_name=data.get("package_name") or "",
+            )
+        except NotificationParseError as exc:
+            return Response(
+                {"error_code": exc.code, "detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        http_status = (
+            status.HTTP_201_CREATED
+            if report.status == "created"
+            else status.HTTP_200_OK
+        )
+        return Response(
+            {
+                "status": report.status,
+                "assignment_id": report.assignment_id,
+                "subject_id": report.subject_id,
+                "subject_name": report.subject_name,
+                "title": report.title,
+                "due_at": report.due_at.isoformat() if report.due_at else None,
+                "intent": report.intent,
+                "event_kind": report.event_kind,
+                "deadline_changed": report.deadline_changed,
+                "graph_authoritative": report.graph_authoritative,
+                "deduplicated": report.deduplicated,
+            },
+            status=http_status,
         )
