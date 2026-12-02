@@ -678,20 +678,11 @@ class OfflineGraphSandboxClient:
     def _active_specs_for_class(
         self, class_id: str, state: dict[str, Any]
     ) -> list[dict[str, Any]]:
-        specs = [
-            spec for spec in _BASELINE_ASSIGNMENTS if spec["class_id"] == class_id
+        return [
+            spec
+            for spec in _active_assignments_from_state(state)
+            if spec["class_id"] == class_id
         ]
-        dropped_ids = state.get("dropped_assignment_ids") or []
-        for asg_id in dropped_ids:
-            spec = _DROP_POOL_BY_ID.get(asg_id)
-            if spec is not None and spec["class_id"] == class_id:
-                specs.append(spec)
-        if (
-            state.get("notification_upgrade_enabled")
-            and class_id == _NOTIFICATION_UPGRADE_ASSIGNMENT["class_id"]
-        ):
-            specs.append(_NOTIFICATION_UPGRADE_ASSIGNMENT)
-        return specs
 
     def fetch_class_assignments_delta(
         self, class_id: str, delta_link: str = ""

@@ -280,13 +280,27 @@ class OfflineSandboxSyncTests(TestCase):
         tag = Tag.objects.create(user=self.user, name="Important")
         AssignmentTag.objects.create(assignment=target_asg, tag=tag)
 
-        mutate_sandbox_for_user(self.user, action="shift_deadline", seed=7, now=self.base_now)
+        reminders_before = {
+            r.assignment_id: r.remind_at
+            for r in Reminder.objects.filter(assignment__user=self.user)
+        }
+        shift_res = mutate_sandbox_for_user(
+            self.user, action="shift_deadline", seed=7, now=self.base_now
+        )
+        shifted_asg = Assignment.objects.get(
+            user=self.user,
+            teams_id=shift_res["sandbox"]["last_action"]["target_assignment_id"],
+        )
         rep_shift = sync_teams_for_user(self.user, now=self.base_now)
         self.assertEqual(rep_shift["updated_count"], 1)
         self.assertTrue(
             AssignmentEvent.objects.filter(user=self.user, kind="DEADLINE_CHANGED").exists()
         )
         self.assertTrue(DeadlineHistory.objects.filter(source="GRAPH").exists())
+        self.assertNotEqual(
+            Reminder.objects.get(assignment=shifted_asg).remind_at,
+            reminders_before[shifted_asg.id],
+        )
 
         target_asg.refresh_from_db()
         self.assertEqual(target_asg.status_id, self.status_in_progress.id)
