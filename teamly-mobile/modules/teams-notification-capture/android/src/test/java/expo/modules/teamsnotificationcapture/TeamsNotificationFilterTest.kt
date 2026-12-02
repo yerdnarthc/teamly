@@ -126,4 +126,61 @@ class TeamsNotificationFilterTest {
       )
     )
   }
+
+  @Test
+  fun rejectsDebugShellPackageByDefaultInReleaseMode() {
+    assertFalse(
+      TeamsNotificationFilter.isAllowedPackage(
+        packageName = TeamsNotificationFilter.DEBUG_SHELL_PACKAGE_NAME
+      )
+    )
+    assertFalse(
+      TeamsNotificationFilter.isTeamsAssignmentNotification(
+        packageName = TeamsNotificationFilter.DEBUG_SHELL_PACKAGE_NAME,
+        title = "CS 301 - Data Structures",
+        text = "New assignment: Lab 4: Binary Trees. Due Nov 20 at 11:59 PM",
+        allowDebugShellPackage = false
+      )
+    )
+  }
+
+  @Test
+  fun allowsDebugShellAssignmentsAndDeadlineShiftsWhenDebuggableOnly() {
+    assertTrue(
+      TeamsNotificationFilter.isTeamsAssignmentNotification(
+        packageName = TeamsNotificationFilter.DEBUG_SHELL_PACKAGE_NAME,
+        title = "CS 301 - Data Structures",
+        text = "New assignment: Lab 4: Binary Trees. Due Nov 20 at 11:59 PM",
+        allowDebugShellPackage = true
+      )
+    )
+    assertTrue(
+      TeamsNotificationFilter.isTeamsAssignmentNotification(
+        packageName = TeamsNotificationFilter.DEBUG_SHELL_PACKAGE_NAME,
+        title = "CS 301 - Data Structures",
+        text = "Lab 4: Binary Trees due date changed to Nov 25 at 5:00 PM",
+        allowDebugShellPackage = true
+      )
+    )
+  }
+
+  @Test
+  fun stillRejectsDebugShellPrivateChatsAndThirdPartyAppsWhenDebuggable() {
+    assertFalse(
+      TeamsNotificationFilter.isTeamsAssignmentNotification(
+        packageName = TeamsNotificationFilter.DEBUG_SHELL_PACKAGE_NAME,
+        title = "Juan Dela Cruz",
+        text = "Hey did you finish the assignment?",
+        allowDebugShellPackage = true
+      )
+    )
+    assertFalse(
+      TeamsNotificationFilter.isTeamsAssignmentNotification(
+        packageName = "com.whatsapp",
+        title = "CS 301 - Data Structures",
+        text = "New assignment: Lab 4: Binary Trees. Due Nov 20 at 11:59 PM",
+        allowDebugShellPackage = true
+      )
+    )
+  }
 }

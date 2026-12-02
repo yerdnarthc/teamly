@@ -2,6 +2,15 @@ package expo.modules.teamsnotificationcapture
 
 object TeamsNotificationFilter {
   const val TEAMS_PACKAGE_NAME = "com.microsoft.teams"
+  const val DEBUG_SHELL_PACKAGE_NAME = "com.android.shell"
+
+  fun isAllowedPackage(
+    packageName: String?,
+    allowDebugShellPackage: Boolean = false
+  ): Boolean {
+    if (packageName == TEAMS_PACKAGE_NAME) return true
+    return allowDebugShellPackage && packageName == DEBUG_SHELL_PACKAGE_NAME
+  }
 
   private val BLOCKED_CATEGORIES = setOf(
     "call",
@@ -54,9 +63,10 @@ object TeamsNotificationFilter {
     channelId: String? = null,
     category: String? = null,
     isOngoing: Boolean = false,
-    isGroupSummary: Boolean = false
+    isGroupSummary: Boolean = false,
+    allowDebugShellPackage: Boolean = false
   ): Boolean {
-    if (packageName != TEAMS_PACKAGE_NAME) return false
+    if (!isAllowedPackage(packageName, allowDebugShellPackage)) return false
     if (isOngoing || isGroupSummary) return false
 
     val normalizedCategory = category?.trim()?.lowercase()
