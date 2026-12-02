@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { View, Text, TouchableOpacity, Switch, Platform } from "react-native";
+import { View, Text, Switch, Platform } from "react-native";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { Calendar, Clock, ChevronRight } from "lucide-react-native";
+import { PressableScale } from "./PressableScale";
 
 interface DeadlinePickerCardProps {
   hasDeadline: boolean;
@@ -88,12 +89,12 @@ export function DeadlinePickerCard({
   });
 
   return (
-    <View className="bg-white dark:bg-slate-800 p-4 rounded-none border border-slate-200 dark:border-slate-700 mb-5">
+    <View className="bg-white dark:bg-slate-900 p-4 rounded-[16px] mb-5">
       {/* Header & Toggle */}
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
-          <Calendar size={18} color={isDark ? "#60a5fa" : "#2563eb"} />
-          <Text className="text-sm font-bold text-slate-900 dark:text-white ml-2">
+          <Calendar size={18} color={isDark ? "#3b82f6" : "#2563eb"} />
+          <Text className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc] ml-2">
             Due Date & Time
           </Text>
         </View>
@@ -117,13 +118,13 @@ export function DeadlinePickerCard({
             ].map((preset) => {
               const isPresetActive = isSameCalendarDay(value, preset.days);
               return (
-                <TouchableOpacity
+                <PressableScale
                   key={preset.label}
                   onPress={() => applyQuickPreset(preset.days)}
-                  className={`px-3 py-1.5 rounded-none border ${
+                  className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
                     isPresetActive
-                      ? "bg-brand-600 border-brand-600"
-                      : "bg-slate-100 dark:bg-slate-700 border-slate-200 dark:border-slate-600"
+                      ? "bg-blue-600"
+                      : "bg-slate-100 dark:bg-slate-800"
                   }`}
                 >
                   <Text
@@ -133,67 +134,67 @@ export function DeadlinePickerCard({
                   >
                     {preset.label}
                   </Text>
-                </TouchableOpacity>
+                </PressableScale>
               );
             })}
           </View>
 
           {/* Interactive Date & Time Tap Buttons */}
           <View className="gap-2.5">
-            <TouchableOpacity
+            <PressableScale
               onPress={() => setActiveMode(activeMode === "date" ? null : "date")}
               accessibilityLabel="Select due date"
-              className={`flex-row items-center justify-between px-3.5 py-3 rounded-none border ${
+              className={`flex-row items-center justify-between px-3.5 py-3 min-h-[48px] rounded-[12px] ${
                 activeMode === "date"
-                  ? "bg-brand-50 dark:bg-brand-950/60 border-brand-500 dark:border-brand-500"
-                  : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                  ? "bg-blue-50 dark:bg-blue-950/60"
+                  : "bg-slate-100 dark:bg-slate-800"
               }`}
             >
               <View className="flex-row items-center">
-                <View className="w-9 h-9 rounded-none bg-blue-100 dark:bg-blue-950/70 justify-center items-center mr-3">
+                <View className="w-9 h-9 rounded-[8px] bg-blue-100 dark:bg-blue-950/70 justify-center items-center mr-3">
                   <Calendar size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
                 </View>
                 <View>
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Due Date
                   </Text>
-                  <Text className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                  <Text className="text-sm font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
                     {formattedDate}
                   </Text>
                 </View>
               </View>
-              <ChevronRight size={16} color="#94a3b8" />
-            </TouchableOpacity>
+              <ChevronRight size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+            </PressableScale>
 
-            <TouchableOpacity
+            <PressableScale
               onPress={() => setActiveMode(activeMode === "time" ? null : "time")}
               accessibilityLabel="Select due time"
-              className={`flex-row items-center justify-between px-3.5 py-3 rounded-none border ${
+              className={`flex-row items-center justify-between px-3.5 py-3 min-h-[48px] rounded-[12px] ${
                 activeMode === "time"
-                  ? "bg-brand-50 dark:bg-brand-950/60 border-brand-500 dark:border-brand-500"
-                  : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                  ? "bg-blue-50 dark:bg-blue-950/60"
+                  : "bg-slate-100 dark:bg-slate-800"
               }`}
             >
               <View className="flex-row items-center">
-                <View className="w-9 h-9 rounded-none bg-indigo-100 dark:bg-indigo-950/70 justify-center items-center mr-3">
+                <View className="w-9 h-9 rounded-[8px] bg-indigo-100 dark:bg-indigo-950/70 justify-center items-center mr-3">
                   <Clock size={16} color={isDark ? "#818cf8" : "#4f46e5"} />
                 </View>
                 <View>
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Due Time
                   </Text>
-                  <Text className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                  <Text className="text-sm font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
                     {formattedTime}
                   </Text>
                 </View>
               </View>
-              <ChevronRight size={16} color="#94a3b8" />
-            </TouchableOpacity>
+              <ChevronRight size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+            </PressableScale>
           </View>
 
           {/* Native Platform Picker */}
           {activeMode !== null && (
-            <View className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+            <View className="mt-3 pt-3">
               <DateTimePicker
                 value={value}
                 mode={activeMode}
@@ -211,12 +212,12 @@ export function DeadlinePickerCard({
               />
 
               {Platform.OS === "ios" && (
-                <TouchableOpacity
+                <PressableScale
                   onPress={() => setActiveMode(null)}
-                  className="mt-2 py-2.5 rounded-none bg-brand-600 items-center"
+                  className="mt-2 min-h-[48px] py-3 rounded-[12px] bg-blue-600 items-center justify-center"
                 >
                   <Text className="text-white font-semibold text-xs">Done</Text>
-                </TouchableOpacity>
+                </PressableScale>
               )}
             </View>
           )}

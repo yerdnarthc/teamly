@@ -12,6 +12,7 @@ import {
   PressableRow,
 } from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
 import {
   connectMicrosoftAccount,
   disconnectMicrosoftAccount,
@@ -71,24 +72,18 @@ export function MicrosoftAccountCard({
   const isConnected = Boolean(account?.is_connected);
   const needsReconnect = Boolean(account?.needs_reconnect);
 
-  const statusPill = isConnected
+  const statusPill: { tone: SemanticTone; label: string } = isConnected
     ? needsReconnect
       ? {
-          bg: "bg-amber-50 dark:bg-amber-950/70",
-          text: "text-amber-700 dark:text-amber-300",
-          dot: "bg-amber-500",
+          tone: "warning",
           label: "RECONNECT",
         }
       : {
-          bg: "bg-emerald-50 dark:bg-emerald-950/70",
-          text: "text-emerald-700 dark:text-emerald-300",
-          dot: "bg-emerald-500",
+          tone: "success",
           label: "CONNECTED",
         }
     : {
-        bg: "bg-slate-100 dark:bg-slate-800",
-        text: "text-slate-600 dark:text-slate-300",
-        dot: "bg-slate-400",
+        tone: "neutral",
         label: "NOT CONNECTED",
       };
 
@@ -155,16 +150,12 @@ export function MicrosoftAccountCard({
             </Text>
           </View>
         </View>
-        <View
-          className={`flex-row items-center px-2.5 py-1 rounded-[8px] ${statusPill.bg}`}
-        >
-          <View className={`w-1.5 h-1.5 rounded-full mr-1.5 ${statusPill.dot}`} />
-          <Text
-            className={`font-mono text-[11px] font-semibold ${statusPill.text}`}
-          >
-            {statusPill.label}
-          </Text>
-        </View>
+        <SemanticBadge
+          label={statusPill.label}
+          tone={statusPill.tone}
+          showDot
+          mono
+        />
       </View>
 
       {isConnected && needsReconnect ? (

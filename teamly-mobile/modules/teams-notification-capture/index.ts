@@ -1,4 +1,5 @@
 export {
+  _resetNativeModuleCacheForTests,
   addNotificationCapturedListener,
   drainPendingNotifications,
   isCaptureEnabled,

@@ -3,7 +3,8 @@ import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { queryKeys } from "@/services/queryKeys";
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,9 +20,9 @@ import {
   PressableRow,
 } from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge } from "@/components/SemanticBadge";
 import { apiClient } from "@/services/apiClient";
 import { useAssignmentFilterStore } from "@/stores/assignmentFilterStore";
-import { useThemeStore } from "@/stores/themeStore";
 
 interface AcademicTermItem {
   id: number;
@@ -54,9 +55,7 @@ function formatShortDate(isoDate: string): string {
 
 export default function AcademicSubjectsScreen() {
   const router = useRouter();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const setFilters = useAssignmentFilterStore((state) => state.setFilters);
   const [selectedTermId, setSelectedTermId] = useState<number | null>(null);
@@ -68,7 +67,7 @@ export default function AcademicSubjectsScreen() {
     isRefetching: refetchingTerms,
     refetch: refetchTerms,
   } = useQuery<AcademicTermItem[]>({
-    queryKey: ["academic-terms"],
+    queryKey: queryKeys.academicTerms,
     queryFn: async () => {
       const res = await apiClient.get("/academic/terms/");
       return res.data;
@@ -82,14 +81,14 @@ export default function AcademicSubjectsScreen() {
     isRefetching: refetchingSubjects,
     refetch: refetchSubjects,
   } = useQuery<SubjectDetailItem[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
     },
   });
 
-  const isLoading = loadingTerms || loadingSubjects;
+  const isLoading = !subjects && (loadingSubjects || loadingTerms);
   const isError = errorTerms || errorSubjects;
   const isRefreshing = refetchingTerms || refetchingSubjects;
 
@@ -314,23 +313,10 @@ export default function AcademicSubjectsScreen() {
                           </Text>
                         </View>
 
-                        <View
-                          className={`px-2 py-0.5 rounded-[8px] ${
-                            term.is_active
-                              ? "bg-emerald-50 dark:bg-emerald-950/70"
-                              : "bg-slate-100 dark:bg-slate-800"
-                          }`}
-                        >
-                          <Text
-                            className={`text-[10px] font-bold uppercase tracking-wider ${
-                              term.is_active
-                                ? "text-emerald-700 dark:text-emerald-300"
-                                : "text-slate-600 dark:text-slate-300"
-                            }`}
-                          >
-                            {term.is_active ? "Active" : "Archived"}
-                          </Text>
-                        </View>
+                        <SemanticBadge
+                          label={term.is_active ? "Active" : "Archived"}
+                          tone={term.is_active ? "success" : "neutral"}
+                        />
                       </View>
 
                       <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
@@ -401,16 +387,19 @@ export default function AcademicSubjectsScreen() {
                       </Text>
 
                       <View className="flex-row items-center gap-2">
-                        <View className="bg-brand-50 dark:bg-brand-950/70 px-2.5 py-1 rounded-[8px]">
-                          <Text className="text-[11px] font-semibold font-mono text-brand-700 dark:text-brand-300">
-                            {subject.active_assignment_count} active
-                          </Text>
-                        </View>
-                        <View className="bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-[8px]">
-                          <Text className="text-[11px] font-medium font-mono text-slate-600 dark:text-slate-300">
-                            {subject.assignment_count} total
-                          </Text>
-                        </View>
+                        <SemanticBadge
+                          label={`${subject.active_assignment_count} active`}
+                          tone={
+                            subject.active_assignment_count > 0
+                              ? "info"
+                              : "neutral"
+                          }
+                          mono
+                        />
+                        <SemanticBadge
+                          label={`${subject.assignment_count} total`}
+                          mono
+                        />
                       </View>
                     </View>
 

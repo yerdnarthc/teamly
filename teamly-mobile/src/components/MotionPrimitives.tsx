@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Pressable,
   Text,
@@ -14,9 +14,20 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { EASE_IN_OUT, TIMING_MICRO, TIMING_PRESS } from "@/constants/motion";
+import {
+  triggerPressableHaptic,
+  type PressableHaptic,
+} from "@/components/PressableScale";
+import {
+  EASE_IN_OUT,
+  SPRING_CHECK,
+  TIMING_MICRO,
+  TIMING_PRESS,
+  TIMING_PROGRESS,
+} from "@/constants/motion";
 
 const TIMING_SEGMENT = {
   duration: 200,
@@ -68,6 +79,11 @@ export function AnimatedStatusBanner({
       translateY.set(withTiming(0, TIMING_MICRO));
       scale.set(withTiming(1, TIMING_MICRO));
     }
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(translateY);
+      cancelAnimation(scale);
+    };
   }, [opacity, reducedMotion, scale, transitionKey, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -114,16 +130,20 @@ export function AnimatedSegmentedControl<T extends string>({
   const indicatorW = useSharedValue(0);
   const hasMeasuredRef = useRef(false);
 
-  const handleOptionLayout = (key: string) => (event: LayoutChangeEvent) => {
-    const { x, width } = event.nativeEvent.layout;
-    setLayouts((prev) => {
-      const existing = prev[key];
+  const layoutsRef = useRef<Record<string, { x: number; width: number }>>({});
+
+  const handleOptionLayout = useCallback(
+    (key: string) => (event: LayoutChangeEvent) => {
+      const { x, width } = event.nativeEvent.layout;
+      const existing = layoutsRef.current[key];
       if (existing && existing.x === x && existing.width === width) {
-        return prev;
+        return;
       }
-      return { ...prev, [key]: { x, width } };
-    });
-  };
+      layoutsRef.current = { ...layoutsRef.current, [key]: { x, width } };
+      setLayouts(layoutsRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     const target = layouts[value];
@@ -136,6 +156,10 @@ export function AnimatedSegmentedControl<T extends string>({
     }
     indicatorX.set(withTiming(target.x, TIMING_SEGMENT));
     indicatorW.set(withTiming(target.width, TIMING_SEGMENT));
+    return () => {
+      cancelAnimation(indicatorX);
+      cancelAnimation(indicatorW);
+    };
   }, [indicatorW, indicatorX, layouts, reducedMotion, value]);
 
   const indicatorStyle = useAnimatedStyle(() => ({
@@ -176,7 +200,12 @@ export function AnimatedSegmentedControl<T extends string>({
             key={opt.key}
             testID={opt.testID}
             onLayout={handleOptionLayout(opt.key)}
-            onPress={() => onChange(opt.key)}
+            onPress={() => {
+              if (opt.key !== value) {
+                triggerPressableHaptic("selection");
+                onChange(opt.key);
+              }
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: isSelected }}
             hitSlop={4}
@@ -203,12 +232,14 @@ interface PressableRowProps extends Omit<PressableProps, "children" | "style"> {
   children: React.ReactNode;
   className?: string;
   containerClassName?: string;
+  haptic?: PressableHaptic;
 }
 
 export function PressableRow({
   children,
   className,
   containerClassName,
+  haptic = "none",
   disabled,
   onPressIn,
   onPressOut,
@@ -229,13 +260,20 @@ export function PressableRow({
       pressRetentionOffset={16}
       className={containerClassName}
       onPressIn={(event) => {
-        if (!disabled && !reducedMotion) {
-          opacity.set(withTiming(0.78, TIMING_PRESS));
+        if (!disabled) {
+          triggerPressableHaptic(haptic);
+          if (reducedMotion) {
+            opacity.set(0.78);
+          } else {
+            opacity.set(withTiming(0.78, TIMING_PRESS));
+          }
         }
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
-        if (!reducedMotion) {
+        if (reducedMotion) {
+          opacity.set(1);
+        } else {
           opacity.set(withTiming(1, TIMING_PRESS));
         }
         onPressOut?.(event);
@@ -308,6 +346,10 @@ export function AnimatedContentFade({
       translateY.set(4);
       translateY.set(withTiming(0, TIMING_MICRO));
     }
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(translateY);
+    };
   }, [opacity, reducedMotion, transitionKey, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -343,6 +385,85 @@ export function SpinningIcon({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.get()}deg` }],
+  }));
+
+  return <Animated.View style={animatedStyle}>{children}</Animated.View>;
+}
+
+export function AnimatedProgressBar({
+  progress,
+  completed = false,
+  trackClassName,
+  testID,
+}: {
+  progress: number;
+  completed?: boolean;
+  trackClassName?: string;
+  testID?: string;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  const fill = useSharedValue(clamped);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      fill.set(clamped);
+    } else {
+      fill.set(withTiming(clamped, TIMING_PROGRESS));
+    }
+    return () => {
+      cancelAnimation(fill);
+    };
+  }, [clamped, fill, reducedMotion]);
+
+  const barStyle = useAnimatedStyle(() => ({
+    width: "100%",
+    transformOrigin: "left",
+    transform: [{ scaleX: fill.get() }],
+  }));
+
+  return (
+    <View
+      testID={testID}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      className={`h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 ${trackClassName ?? ""}`}
+    >
+      <Animated.View
+        style={barStyle}
+        className={`h-full rounded-full ${
+          completed ? "bg-emerald-600" : "bg-blue-600"
+        }`}
+      />
+    </View>
+  );
+}
+
+export function AnimatedCheckBounce({
+  checked,
+  children,
+}: {
+  checked: boolean;
+  children: React.ReactNode;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const scale = useSharedValue(1);
+  const prevCheckedRef = useRef(checked);
+
+  useEffect(() => {
+    const wasChecked = prevCheckedRef.current;
+    prevCheckedRef.current = checked;
+    if (!wasChecked && checked && !reducedMotion) {
+      scale.set(0.82);
+      scale.set(withSpring(1, SPRING_CHECK));
+    }
+    return () => {
+      cancelAnimation(scale);
+    };
+  }, [checked, reducedMotion, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
   }));
 
   return <Animated.View style={animatedStyle}>{children}</Animated.View>;

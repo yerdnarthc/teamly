@@ -70,6 +70,9 @@ object CaptureNotificationPoster {
   private const val CHANNEL_DESCRIPTION =
     "Heads-up alerts when Teamly captures a Microsoft Teams assignment or deadline shift."
 
+  @Volatile
+  private var channelCreated = false
+
   fun canPostNotifications(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
       return true
@@ -87,7 +90,7 @@ object CaptureNotificationPoster {
       context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         ?: return false
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !channelCreated) {
       val channel = NotificationChannel(
         CHANNEL_ID,
         CHANNEL_NAME,
@@ -96,6 +99,7 @@ object CaptureNotificationPoster {
         description = CHANNEL_DESCRIPTION
       }
       manager.createNotificationChannel(channel)
+      channelCreated = true
     }
 
     val content = CaptureNotificationFormatter.format(item)

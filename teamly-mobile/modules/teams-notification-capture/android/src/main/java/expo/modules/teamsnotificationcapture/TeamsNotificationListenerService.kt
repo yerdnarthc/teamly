@@ -67,7 +67,7 @@ class TeamsNotificationListenerService : NotificationListenerService() {
 
     val wasAdded = store.enqueue(captured)
     val foregroundListener = onNotificationCaptured
-    if (isAppInForeground && foregroundListener != null) {
+    if (wasAdded && isAppInForeground && foregroundListener != null) {
       foregroundListener.invoke(captured)
     } else if (wasAdded) {
       CaptureNotificationPoster.postIfPermitted(applicationContext, captured)

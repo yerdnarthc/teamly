@@ -129,4 +129,24 @@ Do:
 - Do separate surfaces using tonal stepping and whitespace without borders or drop shadows.
 - Do enforce `48×48 dp` minimum touch targets with at least `8 dp` spacing between interactive controls.
 - Do use the official Teamly SVG/PNG brand assets with Light/Dark ink parity.
+- Do render semantic status, priority, subject, and metadata badges using flat `SemanticBadge` indicators (neutral `bg-slate-100 dark:bg-slate-800` `6px` surface or borderless `inline` dot + label) rather than saturated pill fills or borders.
 Full: .impeccable/design-full.md (read a section when you need its detail)
+
+## Education Workspace Patterns
+
+Adopted from mobile education & study workspace references in `Danil0v3s/ui-catalogue` (credit: **Brilliant**, **Uxcel**, **Mimo**, **Karthik B** — _Minimalist Mobile Task Checklist and Tab Bar_, and **Endless** — _AI School Copilot Chatbot Mobile App_), adapted to Soft Minimalist rules:
+
+- **Hero Study Summary Card**: Consolidates subject pill, priority/status chips, assignment title, `font-mono` deadline chip (with semantic danger tint when overdue), external Teams link, and live **Study Progress** meter (`completed/total` + `AnimatedProgressBar`) into one `16px`-radius tonal surface.
+- **Segmented Workspace Tabs**: Uses `AnimatedSegmentedControl` (`Checklist` / `Brief` / `AI Tutor`) paired with `AnimatedContentFade` so students focus on one active study context without endless vertical scrolling.
+- **Calm Checklist Rows with Expandable Action Tray**: Keeps each subtask row focused on its toggle + title, revealing `48×48dp` reorder/edit/delete controls (`8dp` gap) on demand via a single `MoreHorizontal` trigger.
+- **Assistive AI Tutor Card**: Presents structured summary, date hints, one-click subtask adoption, and the mandatory non-authoritative AI disclaimer.
+
+## Motion & Animation System
+
+- **Tokens** (`teamly-mobile/src/constants/motion.ts`):
+  - Curves: `EASE_OUT` (`cubic-bezier(0.23, 1, 0.32, 1)`) for entrances/progress and `EASE_IN_OUT` (`cubic-bezier(0.77, 0, 0.175, 1)`) for tab indicator slides.
+  - Presets: `TIMING_PRESS` (`120ms`), `TIMING_MICRO` (`180ms`), `TIMING_PROGRESS` (`260ms`), `TIMING_STEP` (`280ms`), `SPRING_CHECK` (`240ms`, `dampingRatio: 0.62`), and `SPRING_ACTIVE_CELL` (`220ms`, `dampingRatio: 0.9`).
+- **Primitives** (`teamly-mobile/src/components/MotionPrimitives.tsx` & `PressableScale.tsx`):
+  - `PressableScale` (`0.97` scale on press), `AnimatedSegmentedControl`, `AnimatedContentFade`, `AnimatedProgressBar`, `AnimatedCheckBounce`, `AnimatedStatusBanner`, `AnimatedSkeletonBlock`, `PressableRow`, and `SpinningIcon`.
+- **Frame-0 Optimism & Tactile Pairing**: Checklist mutations update TanStack Query cache on frame 0 with `LayoutAnimation.Presets.easeInEaseOut` and `expo-haptics` (`impactAsync(Light)` on subtask completion, `selectionAsync()` on uncheck/add/reorder/delete).
+- **Accessibility**: Every Reanimated timing/spring preset sets `reduceMotion: ReduceMotion.System`, and `LayoutAnimation` / spring bounces are skipped when `useReducedMotion()` is true.

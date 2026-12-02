@@ -35,6 +35,9 @@ class Reminder(models.Model):
                 name="uniq_unsent_reminder_per_user_assignment",
             )
         ]
+        indexes = [
+            models.Index(fields=["user", "is_sent", "remind_at"], name="rem_user_sent_at_idx"),
+        ]
 
     def __str__(self):
         return f"Reminder for {self.assignment.title} at {self.remind_at}"
@@ -58,6 +61,9 @@ class NotificationLog(models.Model):
 
     class Meta:
         db_table = "notification_log"
+        indexes = [
+            models.Index(fields=["user", "-sent_at"], name="nlog_user_sent_idx"),
+        ]
 
     def __str__(self):
         return f"{self.kind} to {self.user.username}"

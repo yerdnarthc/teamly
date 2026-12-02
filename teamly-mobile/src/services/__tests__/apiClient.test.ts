@@ -157,10 +157,78 @@ describe("apiClient auth 401 handling", () => {
       await expect(apiClient.get("/assignments/")).rejects.toThrow();
 
       expect(refreshSpy).toHaveBeenCalledTimes(1);
-      expect(refreshSpy).toHaveBeenCalledWith(`${API_BASE_URL}/auth/token/refresh/`, {
-        refresh: "revoked-refresh",
-      });
+      expect(refreshSpy).toHaveBeenCalledWith(
+        `${API_BASE_URL}/auth/token/refresh/`,
+        { refresh: "revoked-refresh" },
+        { timeout: 10000 }
+      );
       expectSessionCleared();
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+      refreshSpy.mockRestore();
+    }
+  });
+
+  it("queues concurrent 401 requests behind a single refresh and sets _retry", async () => {
+    const originalAdapter = apiClient.defaults.adapter;
+    seedSession();
+    let currentAccess = "expired-access";
+    (tokenStorage.getAccessToken as jest.Mock).mockImplementation(async () => currentAccess);
+    (tokenStorage.setAccessToken as jest.Mock).mockImplementation(async (t: string) => {
+      currentAccess = t;
+    });
+    (tokenStorage.getRefreshToken as jest.Mock).mockResolvedValue("valid-refresh");
+
+    const refreshSpy = jest.spyOn(axios, "post").mockResolvedValue({
+      data: { access: "fresh-access" },
+    });
+
+    const adapterSpy = jest.fn(async (config: InternalAxiosRequestConfig) => {
+      if (config.headers?.Authorization === "Bearer fresh-access") {
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+          data: { ok: true },
+        };
+      }
+      throw makeUnauthorizedError(config.url || "/assignments/", "Expired");
+    });
+    apiClient.defaults.adapter = adapterSpy;
+
+    try {
+      const [r1, r2] = await Promise.all([
+        apiClient.get("/assignments/"),
+        apiClient.get("/profile/"),
+      ]);
+      expect(r1.data).toEqual({ ok: true });
+      expect(r2.data).toEqual({ ok: true });
+      expect(refreshSpy).toHaveBeenCalledTimes(1);
+      expect(tokenStorage.setAccessToken).toHaveBeenCalledWith("fresh-access");
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+      refreshSpy.mockRestore();
+    }
+  });
+
+  it("does not wipe session on transient network error during token refresh", async () => {
+    const originalAdapter = apiClient.defaults.adapter;
+    seedSession();
+    (tokenStorage.getAccessToken as jest.Mock).mockResolvedValue("expired-access");
+    (tokenStorage.getRefreshToken as jest.Mock).mockResolvedValue("valid-refresh");
+
+    apiClient.defaults.adapter = jest
+      .fn()
+      .mockRejectedValueOnce(makeUnauthorizedError("/assignments/", "Expired"));
+    const refreshSpy = jest
+      .spyOn(axios, "post")
+      .mockRejectedValueOnce(new Error("Network Error"));
+
+    try {
+      await expect(apiClient.get("/assignments/")).rejects.toThrow("Network Error");
+      expect(tokenStorage.clearTokens).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
     } finally {
       apiClient.defaults.adapter = originalAdapter;
       refreshSpy.mockRestore();

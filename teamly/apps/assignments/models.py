@@ -91,6 +91,11 @@ class Assignment(models.Model):
                 name="uniq_assignment_user_teams_id",
             ),
         ]
+        indexes = [
+            models.Index(fields=["user", "due_at", "-updated_at"], name="asg_user_due_upd_idx"),
+            models.Index(fields=["user", "status", "due_at"], name="asg_user_status_due_idx"),
+            models.Index(fields=["user", "-updated_at"], name="asg_user_upd_idx"),
+        ]
 
     def __str__(self):
         return self.title
@@ -125,6 +130,10 @@ class Subtask(models.Model):
     class Meta:
         db_table = "subtask"
         ordering = ["sort_order", "id"]
+        indexes = [
+            models.Index(fields=["assignment", "sort_order", "id"], name="subtask_asg_order_idx"),
+            models.Index(fields=["assignment", "is_done"], name="subtask_asg_done_idx"),
+        ]
 
     def __str__(self):
         return self.title

@@ -53,12 +53,14 @@ class LoginAccountRateThrottle(SimpleRateThrottle):
 
 
 class ApiTokenObtainPairView(TokenObtainPairView):
+    authentication_classes = []
     throttle_classes = [LoginAccountRateThrottle, ScopedRateThrottle]
     throttle_scope = "auth_login"
 
 
 class ApiRegisterView(generics.CreateAPIView):
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
     serializer_class = RegisterSerializer
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth_register"

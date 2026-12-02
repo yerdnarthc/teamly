@@ -13,12 +13,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, RotateCcw } from "lucide-react-native";
-import { useColorScheme } from "nativewind";
 import { AuthErrorBanner, AuthSuccessBanner } from "@/components/AuthField";
 import { ForgotPasswordStepIndicator } from "@/components/ForgotPasswordStepIndicator";
 import { OtpCodeInput } from "@/components/OtpCodeInput";
 import { PressableScale } from "@/components/PressableScale";
 import { TeamlyLogo } from "@/components/TeamlyLogo";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
 import {
   forgotPasswordVerifySchema,
   type ForgotPasswordVerifyValues,
@@ -28,7 +28,6 @@ import {
   verifyPasswordResetCode,
 } from "@/services/passwordResetService";
 import { usePasswordResetStore } from "@/stores/passwordResetStore";
-import { useThemeStore } from "@/stores/themeStore";
 
 function computeRemainingSeconds(
   resendAvailableAt: number | null,
@@ -37,6 +36,63 @@ function computeRemainingSeconds(
   if (!resendAvailableAt) return 0;
   return Math.max(0, Math.ceil((resendAvailableAt - now) / 1000));
 }
+
+const ResendCountdownAction = React.memo(function ResendCountdownAction({
+  resendAvailableAt,
+  resending,
+  loading,
+  isDark,
+  onResend,
+}: {
+  resendAvailableAt: number | null;
+  resending: boolean;
+  loading: boolean;
+  isDark: boolean;
+  onResend: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const remainingSeconds = computeRemainingSeconds(resendAvailableAt, now);
+
+  useEffect(() => {
+    if (!resendAvailableAt) return;
+    const interval = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= resendAvailableAt) {
+        clearInterval(interval);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [resendAvailableAt]);
+
+  return (
+    <PressableScale
+      haptic="selection"
+      onPress={onResend}
+      disabled={remainingSeconds > 0 || resending || loading}
+      className={`w-full min-h-[48px] bg-slate-200 dark:bg-slate-800 py-3.5 px-5 rounded-xl items-center flex-row justify-center mt-3 ${
+        remainingSeconds > 0 || resending || loading ? "opacity-60" : ""
+      }`}
+    >
+      {resending ? (
+        <ActivityIndicator color={isDark ? "#f8fafc" : "#090d16"} />
+      ) : (
+        <>
+          <RotateCcw size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+          <Text
+            className={`text-slate-900 dark:text-slate-100 font-semibold text-sm ml-2 ${
+              remainingSeconds > 0 ? "font-mono" : ""
+            }`}
+          >
+            {remainingSeconds > 0
+              ? `Resend code in ${remainingSeconds}s`
+              : "Resend code"}
+          </Text>
+        </>
+      )}
+    </PressableScale>
+  );
+});
 
 export default function ForgotPasswordVerifyScreen() {
   const router = useRouter();
@@ -51,17 +107,13 @@ export default function ForgotPasswordVerifyScreen() {
     (state) => state.setRequestSubmitted
   );
   const setResetToken = usePasswordResetStore((state) => state.setResetToken);
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [resendSuccess, setResendSuccess] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const remainingSeconds = computeRemainingSeconds(resendAvailableAt, now);
 
   const {
     control,
@@ -82,20 +134,6 @@ export default function ForgotPasswordVerifyScreen() {
       router.replace("/forgot-password");
     }
   }, [identifier, resetSuccessMessage, router]);
-
-  useEffect(() => {
-    if (!resendAvailableAt) return;
-
-    const interval = setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (current >= resendAvailableAt) {
-        clearInterval(interval);
-      }
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [resendAvailableAt]);
 
   if (!identifier) {
     return null;
@@ -152,7 +190,7 @@ export default function ForgotPasswordVerifyScreen() {
   };
 
   const handleResend = async () => {
-    if (remainingSeconds > 0 || resending || loading) return;
+    if (computeRemainingSeconds(resendAvailableAt, Date.now()) > 0 || resending || loading) return;
     setFormError(null);
     setCodeError(null);
     setResendSuccess(null);
@@ -161,7 +199,6 @@ export default function ForgotPasswordVerifyScreen() {
       await requestPasswordReset(identifier);
       setValue("code", "");
       clearErrors("code");
-      setNow(Date.now());
       setRequestSubmitted(identifier, 60);
       setResendSuccess("A new 6-digit verification code has been sent.");
     } catch (err: any) {
@@ -286,35 +323,15 @@ export default function ForgotPasswordVerifyScreen() {
               )}
             </PressableScale>
 
-            <PressableScale
-              onPress={() => {
+            <ResendCountdownAction
+              resendAvailableAt={resendAvailableAt}
+              resending={resending}
+              loading={loading}
+              isDark={isDark}
+              onResend={() => {
                 void handleResend();
               }}
-              disabled={remainingSeconds > 0 || resending || loading}
-              className={`w-full min-h-[48px] bg-slate-200 dark:bg-slate-800 py-3.5 px-5 rounded-xl items-center flex-row justify-center mt-3 ${
-                remainingSeconds > 0 || resending || loading ? "opacity-60" : ""
-              }`}
-            >
-              {resending ? (
-                <ActivityIndicator />
-              ) : (
-                <>
-                  <RotateCcw
-                    size={16}
-                    color={isDark ? "#94a3b8" : "#64748b"}
-                  />
-                  <Text
-                    className={`text-slate-900 dark:text-slate-100 font-semibold text-sm ml-2 ${
-                      remainingSeconds > 0 ? "font-mono" : ""
-                    }`}
-                  >
-                    {remainingSeconds > 0
-                      ? `Resend code in ${remainingSeconds}s`
-                      : "Resend code"}
-                  </Text>
-                </>
-              )}
-            </PressableScale>
+            />
           </View>
 
           <View className="flex-row justify-center items-center pt-6 mt-8">

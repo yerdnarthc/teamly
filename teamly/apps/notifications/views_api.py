@@ -20,8 +20,11 @@ class ApiNotificationPreferenceView(generics.RetrieveUpdateAPIView):
         return pref
 
     def perform_update(self, serializer):
-        serializer.save()
-        reschedule_user_reminders(self.request.user)
+        prev_enabled = serializer.instance.deadline_enabled
+        prev_lead = serializer.instance.lead_hours
+        updated = serializer.save()
+        if updated.deadline_enabled != prev_enabled or updated.lead_hours != prev_lead:
+            reschedule_user_reminders(self.request.user)
 
 
 class NotificationHistoryApiView(APIView):

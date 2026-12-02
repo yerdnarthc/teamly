@@ -81,6 +81,9 @@ let pendingQueue: CapturedTeamsNotification[] = [];
 let hasHydratedQueue = false;
 let flushInFlight: Promise<NotificationFlushSummary> | null = null;
 let flushQueued = false;
+let sessionGeneration = 0;
+let lastFlushAttemptAt = 0;
+const INTERCEPTOR_FLUSH_COOLDOWN_MS = 15_000;
 const pendingCountListeners = new Set<(count: number) => void>();
 
 function notifyPendingCount(): void {
@@ -288,15 +291,20 @@ async function runDrainAndFlush(): Promise<NotificationFlushSummary> {
   await persistPendingQueue();
   notifyPendingCount();
 
-  const remaining: CapturedTeamsNotification[] = [];
+  const gen = sessionGeneration;
+  lastFlushAttemptAt = Date.now();
+  const batch = pendingQueue.slice();
+  const processedIds = new Set<string>();
   const summary = emptyFlushSummary(0);
   let shouldInvalidate = false;
   let stopForBackoff = false;
 
-  for (let i = 0; i < pendingQueue.length; i += 1) {
-    const item = pendingQueue[i];
+  for (let i = 0; i < batch.length; i += 1) {
+    if (gen !== sessionGeneration) {
+      return emptyFlushSummary(0);
+    }
+    const item = batch[i];
     if (stopForBackoff) {
-      remaining.push(item);
       continue;
     }
 
@@ -305,6 +313,10 @@ async function runDrainAndFlush(): Promise<NotificationFlushSummary> {
         INGEST_ENDPOINT,
         mapCapturedNotificationToIngestPayload(item)
       );
+      if (gen !== sessionGeneration) {
+        return emptyFlushSummary(0);
+      }
+      processedIds.add(item.id);
       const outcome = response.data?.status;
       if (outcome === "created" || outcome === "updated") {
         if (outcome === "created") {
@@ -329,16 +341,20 @@ async function runDrainAndFlush(): Promise<NotificationFlushSummary> {
       const status = getHttpStatus(err);
       if (status === 400 || status === 422) {
         // Drop malformed/non-assignment poison payloads rather than retrying endlessly
+        processedIds.add(item.id);
         summary.dropped += 1;
         continue;
       }
-      remaining.push(item);
       stopForBackoff = true;
     }
   }
 
-  pendingQueue = remaining;
-  summary.queued = remaining.length;
+  if (gen !== sessionGeneration) {
+    return emptyFlushSummary(0);
+  }
+
+  pendingQueue = pendingQueue.filter((item) => !processedIds.has(item.id));
+  summary.queued = pendingQueue.length;
   await persistPendingQueue();
   notifyPendingCount();
 
@@ -385,12 +401,15 @@ export function enqueueAndFlushNotification(
 }
 
 export async function clearPendingNotificationQueue(): Promise<void> {
-  if (isSupported()) {
-    await drainPendingNotifications().catch(() => []);
-  }
+  sessionGeneration += 1;
   pendingQueue = [];
   hasHydratedQueue = true;
   flushQueued = false;
+  lastFlushAttemptAt = 0;
+  notifyPendingCount();
+  if (isSupported()) {
+    await drainPendingNotifications().catch(() => []);
+  }
   await SecureStore.deleteItemAsync(PENDING_QUEUE_STORAGE_KEY).catch(() => {});
   useCaptureToastStore.getState().clear();
   notifyPendingCount();
@@ -426,7 +445,8 @@ export function startNotificationCaptureBridge(): () => void {
     (response) => {
       if (
         pendingQueue.length > 0 &&
-        !String(response.config?.url ?? "").includes(INGEST_ENDPOINT)
+        !String(response.config?.url ?? "").includes(INGEST_ENDPOINT) &&
+        Date.now() - lastFlushAttemptAt >= INTERCEPTOR_FLUSH_COOLDOWN_MS
       ) {
         void drainAndFlushPendingNotifications();
       }

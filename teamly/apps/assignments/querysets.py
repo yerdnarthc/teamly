@@ -1,5 +1,5 @@
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 
@@ -8,7 +8,7 @@ PRIORITY_ALIASES = {"MED": "MEDIUM", "MEDIUM": "MED"}
 SORT_ORDERINGS = {
     "due_asc": (F("due_at").asc(nulls_last=True), "-updated_at", "-id"),
     "due_desc": (F("due_at").desc(nulls_last=True), "-updated_at", "-id"),
-    "priority": ("priority__rank", F("due_at").asc(nulls_last=True), "-id"),
+    "priority": ("-priority__rank", F("due_at").asc(nulls_last=True), "-id"),
     "subject": (
         F("subject__name").asc(nulls_last=True),
         F("due_at").asc(nulls_last=True),
@@ -45,6 +45,15 @@ class AssignmentQuerySet(models.QuerySet):
     def for_user(self, user):
         return self.filter(user=user)
 
+    def with_subtask_counts(self):
+        return self.annotate(
+            subtask_count=Count("subtasks"),
+            completed_subtask_count=Count(
+                "subtasks",
+                filter=Q(subtasks__is_done=True),
+            ),
+        )
+
     def search(self, query: str):
         cleaned = (query or "").strip()
         if not cleaned:
@@ -76,7 +85,7 @@ class AssignmentQuerySet(models.QuerySet):
             qs = qs.search(search_query)
         if status_code:
             qs = qs.filter(status__code=status_code)
-        if subject_id:
+        if subject_id is not None:
             qs = qs.filter(subject_id=subject_id)
         if priority_code:
             qs = qs.filter(priority__code__in=expand_priority_codes(priority_code))
@@ -117,11 +126,20 @@ class AssignmentQuerySet(models.QuerySet):
         if now is None:
             now = timezone.now()
 
+        counts = self.aggregate(
+            total_count=Count("id"),
+            completed_count=Count("id", filter=Q(status__code="COMPLETED")),
+            active_count=Count("id", filter=~Q(status__code="COMPLETED")),
+            overdue_count=Count(
+                "id",
+                filter=~Q(status__code="COMPLETED") & Q(due_at__lt=now),
+            ),
+        )
         return {
-            "total_count": self.count(),
-            "completed_count": self.completed().count(),
-            "active_count": self.active().count(),
-            "overdue_count": self.overdue(now=now).count(),
+            "total_count": counts["total_count"],
+            "completed_count": counts["completed_count"],
+            "active_count": counts["active_count"],
+            "overdue_count": counts["overdue_count"],
             "upcoming_assignments": self.upcoming(now=now, limit=5),
             "recent_assignments": self.recent(limit=4),
         }

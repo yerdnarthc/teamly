@@ -13,8 +13,8 @@ describe("BrandLoadingOverlay", () => {
       reason: null,
       isReady: false,
       shownAt: Date.now(),
-      minDurationMs: 750,
-      maxDurationMs: 2200,
+      minDurationMs: 120,
+      maxDurationMs: 800,
       triggerId: 0,
     });
   });
@@ -30,8 +30,8 @@ describe("BrandLoadingOverlay", () => {
       reason: "launch",
       isReady: false,
       shownAt: Date.now(),
-      minDurationMs: 750,
-      maxDurationMs: 2200,
+      minDurationMs: 120,
+      maxDurationMs: 800,
       triggerId: 1,
     });
 
@@ -44,27 +44,25 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.queryByText(/teamly/i)).toBeNull();
 
     await act(async () => {
-      jest.advanceTimersByTime(300);
+      jest.advanceTimersByTime(60);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
     await act(async () => {
       useLoadingOverlayStore.getState().markReady("launch");
     });
-    // Still within minDurationMs (750ms total -> 450ms left)
     await act(async () => {
-      jest.advanceTimersByTime(400);
+      jest.advanceTimersByTime(40);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
-    // Pass remaining minDurationMs (50ms) + exit duration (280ms)
     await act(async () => {
-      jest.advanceTimersByTime(50 + DURATION_SPLASH_EXIT);
+      jest.advanceTimersByTime(20 + DURATION_SPLASH_EXIT);
     });
     expect(screen.queryByTestId("brand-loading-screen")).toBeNull();
   });
 
-  it("flashes on resume and auto-dismisses after 650ms + exit duration", async () => {
+  it("flashes on resume and auto-dismisses after 120ms + exit duration", async () => {
     await render(<BrandLoadingOverlay />);
     expect(screen.queryByTestId("brand-loading-screen")).toBeNull();
 
@@ -74,7 +72,7 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(649);
+      jest.advanceTimersByTime(119);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
@@ -93,7 +91,7 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(800);
+      jest.advanceTimersByTime(200);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
@@ -106,7 +104,7 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.queryByTestId("brand-loading-screen")).toBeNull();
   });
 
-  it("auto-dismisses sign-in overlay at the 1600ms max ceiling if markReady never arrives", async () => {
+  it("auto-dismisses sign-in overlay at the 600ms max ceiling if markReady never arrives", async () => {
     await render(<BrandLoadingOverlay />);
 
     await act(async () => {
@@ -115,7 +113,7 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(1599);
+      jest.advanceTimersByTime(599);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
@@ -125,7 +123,7 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.queryByTestId("brand-loading-screen")).toBeNull();
   });
 
-  it("holds sign-out overlay until markReady('sign-out') + 650ms and respects 1400ms max ceiling", async () => {
+  it("holds sign-out overlay until markReady('sign-out') + 120ms and respects 600ms max ceiling", async () => {
     await render(<BrandLoadingOverlay />);
 
     await act(async () => {
@@ -134,11 +132,11 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(300);
+      jest.advanceTimersByTime(60);
       useLoadingOverlayStore.getState().markReady("sign-out");
     });
     await act(async () => {
-      jest.advanceTimersByTime(349);
+      jest.advanceTimersByTime(59);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
@@ -147,12 +145,12 @@ describe("BrandLoadingOverlay", () => {
     });
     expect(screen.queryByTestId("brand-loading-screen")).toBeNull();
 
-    // Verify 1400ms max ceiling when markReady('sign-out') never fires
+    // Verify 600ms max ceiling when markReady('sign-out') never fires
     await act(async () => {
       useLoadingOverlayStore.getState().show("sign-out");
     });
     await act(async () => {
-      jest.advanceTimersByTime(1399);
+      jest.advanceTimersByTime(599);
     });
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
@@ -173,7 +171,7 @@ describe("BrandLoadingOverlay", () => {
     expect(screen.getByTestId("brand-loading-screen")).toBeTruthy();
 
     await act(async () => {
-      jest.advanceTimersByTime(650 + DURATION_SPLASH_EXIT);
+      jest.advanceTimersByTime(120 + DURATION_SPLASH_EXIT);
     });
     expect(screen.queryByTestId("brand-loading-screen")).toBeNull();
   });

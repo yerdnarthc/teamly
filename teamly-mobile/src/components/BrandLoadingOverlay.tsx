@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
-import { useColorScheme } from "nativewind";
+import { useShallow } from "zustand/react/shallow";
 import Animated, {
   ReduceMotion,
   cancelAnimation,
@@ -22,24 +22,35 @@ import {
   TIMING_SPLASH_EXIT,
   TIMING_SPLASH_PULSE,
 } from "@/constants/motion";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
 import { useLoadingOverlayStore } from "@/stores/loadingOverlayStore";
-import { useThemeStore } from "@/stores/themeStore";
 
 const DURATION_SPLASH_ENTER_SETTLE = 320;
 
 export function BrandLoadingOverlay() {
-  const visible = useLoadingOverlayStore((state) => state.visible);
-  const reason = useLoadingOverlayStore((state) => state.reason);
-  const isReady = useLoadingOverlayStore((state) => state.isReady);
-  const shownAt = useLoadingOverlayStore((state) => state.shownAt);
-  const minDurationMs = useLoadingOverlayStore((state) => state.minDurationMs);
-  const maxDurationMs = useLoadingOverlayStore((state) => state.maxDurationMs);
-  const triggerId = useLoadingOverlayStore((state) => state.triggerId);
-  const hide = useLoadingOverlayStore((state) => state.hide);
+  const {
+    visible,
+    reason,
+    isReady,
+    shownAt,
+    minDurationMs,
+    maxDurationMs,
+    triggerId,
+    hide,
+  } = useLoadingOverlayStore(
+    useShallow((state) => ({
+      visible: state.visible,
+      reason: state.reason,
+      isReady: state.isReady,
+      shownAt: state.shownAt,
+      minDurationMs: state.minDurationMs,
+      maxDurationMs: state.maxDurationMs,
+      triggerId: state.triggerId,
+      hide: state.hide,
+    }))
+  );
 
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
   const reducedMotion = useReducedMotion();
 
   const [dismissingTriggerId, setDismissingTriggerId] = useState<number | null>(

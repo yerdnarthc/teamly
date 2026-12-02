@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react-native";
 import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
 import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
@@ -26,30 +27,22 @@ interface NotificationCaptureCardProps {
 
 const STATUS_PILL_STYLES: Record<
   NotificationCaptureStatus,
-  { bg: string; text: string; dot: string; label: string }
+  { tone: SemanticTone; label: string }
 > = {
   active: {
-    bg: "bg-emerald-50 dark:bg-emerald-950/70",
-    text: "text-emerald-700 dark:text-emerald-300",
-    dot: "bg-emerald-500",
+    tone: "success",
     label: "ACTIVE",
   },
   paused: {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-300",
-    dot: "bg-slate-400",
+    tone: "neutral",
     label: "PAUSED",
   },
   access_needed: {
-    bg: "bg-amber-50 dark:bg-amber-950/70",
-    text: "text-amber-700 dark:text-amber-300",
-    dot: "bg-amber-500",
+    tone: "warning",
     label: "ACCESS NEEDED",
   },
   unavailable: {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-300",
-    dot: "bg-slate-400",
+    tone: "neutral",
     label: "UNAVAILABLE",
   },
 };
@@ -65,30 +58,33 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
     setSnapshot(getNotificationCaptureSnapshot());
   }, []);
 
-  const syncOsAlertPermission = useCallback(async (autoPrompt: boolean) => {
-    const current = getNotificationCaptureSnapshot();
-    if (!current.supported || !current.permissionGranted || !current.captureEnabled) {
-      return;
-    }
+  const syncOsAlertPermission = useCallback(
+    async (autoPrompt: boolean, current = getNotificationCaptureSnapshot()) => {
+      if (!current.supported || !current.permissionGranted || !current.captureEnabled) {
+        return;
+      }
 
-    const granted = await isPostNotificationsGranted();
-    if (!granted && autoPrompt && !hasAutoPromptedRef.current) {
-      hasAutoPromptedRef.current = true;
-      const prompted = await requestPostNotificationsPermission();
-      setOsAlertsBlocked(!prompted);
-      return;
-    }
+      const granted = await isPostNotificationsGranted();
+      if (!granted && autoPrompt && !hasAutoPromptedRef.current) {
+        hasAutoPromptedRef.current = true;
+        const prompted = await requestPostNotificationsPermission();
+        setOsAlertsBlocked(!prompted);
+        return;
+      }
 
-    setOsAlertsBlocked(!granted);
-  }, []);
+      setOsAlertsBlocked(!granted);
+    },
+    []
+  );
 
   useEffect(() => {
     void syncOsAlertPermission(true);
 
     const appStateSub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
-        refreshSnapshot();
-        void syncOsAlertPermission(false);
+        const nextSnapshot = getNotificationCaptureSnapshot();
+        setSnapshot(nextSnapshot);
+        void syncOsAlertPermission(false, nextSnapshot);
       }
     });
     const unsubscribePending = subscribePendingCount(() => {
@@ -148,17 +144,13 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
             </Text>
           </View>
         </View>
-        <View
+        <SemanticBadge
           testID="notif-capture-status-pill"
-          className={`flex-row items-center px-2.5 py-1 rounded-[8px] ${statusPill.bg}`}
-        >
-          <View className={`w-1.5 h-1.5 rounded-full mr-1.5 ${statusPill.dot}`} />
-          <Text
-            className={`font-mono text-[11px] font-semibold ${statusPill.text}`}
-          >
-            {statusPill.label}
-          </Text>
-        </View>
+          label={statusPill.label}
+          tone={statusPill.tone}
+          showDot
+          mono
+        />
       </View>
 
       {!snapshot.supported ? (

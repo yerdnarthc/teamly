@@ -231,3 +231,30 @@ class NotificationPreferenceApiTests(TestCase):
         self.assertEqual(unsent.count(), 1)
         self.assertEqual(unsent.first().remind_at, due_at - timedelta(hours=48))
 
+    def test_preference_update_query_count_is_bounded(self):
+        status_todo = Status.objects.create(code="NOT_STARTED", label="Not Started")
+        priority_med = Priority.objects.create(code="MEDIUM", rank=2)
+        due_at = timezone.now() + datetime.timedelta(days=3)
+        for i in range(10):
+            Assignment.objects.create(
+                user=self.user,
+                title=f"Bulk Task {i}",
+                due_at=due_at,
+                status=status_todo,
+                priority=priority_med,
+            )
+        NotificationPreference.objects.get_or_create(user=self.user)
+        pref_url = reverse("api_v1_notifications:preferences")
+        # Toggling new_assignment only should not touch reminders
+        with self.assertNumQueries(2):
+            resp = self.client.patch(pref_url, {"new_assignment": False}, format="json")
+        self.assertEqual(resp.status_code, 200)
+
+        # Changing lead_hours reconciles all 10 reminders in bulk (8 queries, constant for N)
+        with self.assertNumQueries(8):
+            resp2 = self.client.patch(pref_url, {"lead_hours": 12}, format="json")
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(
+            Reminder.objects.filter(user=self.user, is_sent=False).count(), 10
+        )
+

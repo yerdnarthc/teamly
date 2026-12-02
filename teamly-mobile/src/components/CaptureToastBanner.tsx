@@ -39,8 +39,8 @@ const TOAST_STYLES: Record<
     containerBg: "bg-emerald-50 dark:bg-slate-800",
     iconTileBg: "bg-emerald-600 dark:bg-emerald-500/20",
     kickerText: "text-emerald-700 dark:text-emerald-300",
-    pillBg: "bg-emerald-100 dark:bg-emerald-500/20",
-    pillText: "text-emerald-700 dark:text-emerald-300",
+    pillBg: "bg-slate-900/5 dark:bg-white/10",
+    pillText: "text-slate-700 dark:text-slate-200",
     kicker: "ASSIGNMENT CAPTURED",
     duePrefix: "Due",
     iconLight: "#ffffff",
@@ -50,8 +50,8 @@ const TOAST_STYLES: Record<
     containerBg: "bg-amber-50 dark:bg-slate-800",
     iconTileBg: "bg-amber-500 dark:bg-amber-500/20",
     kickerText: "text-amber-700 dark:text-amber-300",
-    pillBg: "bg-amber-100 dark:bg-amber-500/20",
-    pillText: "text-amber-700 dark:text-amber-300",
+    pillBg: "bg-slate-900/5 dark:bg-white/10",
+    pillText: "text-slate-700 dark:text-slate-200",
     kicker: "DEADLINE SHIFTED",
     duePrefix: "Now due",
     iconLight: "#ffffff",
@@ -204,7 +204,7 @@ export function CaptureToastBanner() {
                 {style.kicker}
               </Text>
               {extraCount > 0 ? (
-                <View className={`ml-2 px-1.5 py-0.5 rounded-[8px] ${style.pillBg}`}>
+                <View className={`ml-2 px-1.5 py-0.5 rounded-[6px] ${style.pillBg}`}>
                   <Text
                     testID="capture-toast-extra-count"
                     className={`font-mono text-[10px] font-semibold ${style.pillText}`}

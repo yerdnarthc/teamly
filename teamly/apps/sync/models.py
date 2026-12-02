@@ -25,6 +25,9 @@ class SyncRun(models.Model):
 
     class Meta:
         db_table = "sync_run"
+        indexes = [
+            models.Index(fields=["user", "-started_at"], name="syncrun_user_start_idx"),
+        ]
 
     def __str__(self):
         return f"Sync {self.id} for {self.user.username} — {self.result}"
@@ -63,6 +66,9 @@ class AssignmentEvent(models.Model):
 
     class Meta:
         db_table = "assignment_event"
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="asgevt_user_created_idx"),
+        ]
 
     def __str__(self):
         return f"{self.kind} — {self.user.username}"

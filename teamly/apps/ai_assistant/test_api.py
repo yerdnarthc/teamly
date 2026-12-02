@@ -171,3 +171,34 @@ class AiAssistantApiTests(TestCase):
         matched = [s for s in ws_resp.data["summaries"] if s["assignment"]["id"] == deadline_asg.id]
         self.assertEqual(len(matched), 1)
         self.assertEqual(matched[0]["deadlines"], analyze_resp.data["deadlines"])
+
+    def test_workspace_query_count_remains_constant(self):
+        for i in range(5):
+            asg = Assignment.objects.create(
+                user=self.user,
+                title=f"Analyzed {i}",
+                status=self.status_todo,
+                priority=self.priority_high,
+            )
+            summary = AiSummary.objects.create(
+                assignment=asg,
+                summary=f"Summary {i}",
+                requirements=["Req 1"],
+                suggested_subtasks=["Step 1", "Step 2"],
+                model="test",
+            )
+            AiFeedback.objects.create(ai_summary=summary, rating="UP")
+        for i in range(3):
+            Assignment.objects.create(
+                user=self.user,
+                title=f"Pending {i}",
+                status=self.status_todo,
+                priority=self.priority_high,
+            )
+
+        ws_url = reverse("api_v1_assistant:workspace")
+        with self.assertNumQueries(5):
+            resp = self.client.get(ws_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data["summaries"]), 6)
+        self.assertEqual(len(resp.data["unanalyzed_assignments"]), 4)

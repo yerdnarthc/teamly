@@ -1,5 +1,12 @@
+import * as SecureStore from "expo-secure-store";
 import { apiClient } from "../../services/apiClient";
 import { useThemeStore } from "../themeStore";
+
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
 
 jest.mock("../../services/apiClient", () => ({
   apiClient: {
@@ -77,5 +84,14 @@ describe("useThemeStore", () => {
     await jest.advanceTimersByTimeAsync(300);
 
     expect(useThemeStore.getState().theme).toBe("DARK");
+  });
+
+  it("hydrates locally persisted theme and resets cleanly on logout", async () => {
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValueOnce("DARK");
+    await useThemeStore.getState().hydrateLocalTheme();
+    expect(useThemeStore.getState()).toMatchObject({ theme: "DARK", isLoading: false });
+
+    useThemeStore.getState().reset();
+    expect(useThemeStore.getState()).toMatchObject({ theme: "SYSTEM", isLoading: false });
   });
 });
