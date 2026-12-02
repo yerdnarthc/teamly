@@ -179,7 +179,7 @@ export default function NewAssignmentScreen() {
         {/* Subject Picker */}
         <View className="mb-5">
           <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-            Subject / Class
+            Subject
           </Text>
           {loadingSubjects ? (
             <ActivityIndicator size="small" color="#2563eb" />

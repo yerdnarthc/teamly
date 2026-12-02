@@ -638,4 +638,22 @@ class AssignmentApiTests(TestCase):
         self.assertEqual(created.priority.code, "MEDIUM")
         self.assertEqual(created.priority.rank, 2)
 
+        # Also verify explicit default codes on empty lookup tables (mobile payload)
+        Assignment.objects.all().delete()
+        Status.objects.all().delete()
+        Priority.objects.all().delete()
+        explicit_resp = self.client.post(
+            url,
+            {
+                "title": "Explicit Defaults Assignment",
+                "status_code": "NOT_STARTED",
+                "priority_code": "MEDIUM",
+            },
+            format="json",
+        )
+        self.assertEqual(explicit_resp.status_code, 201)
+        explicit_created = Assignment.objects.get(id=explicit_resp.data["id"])
+        self.assertEqual(explicit_created.status.code, "NOT_STARTED")
+        self.assertEqual(explicit_created.priority.code, "MEDIUM")
+
 

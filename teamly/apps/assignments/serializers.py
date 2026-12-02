@@ -149,6 +149,11 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_status_code(self, value):
+        if value == "NOT_STARTED":
+            status, _ = Status.objects.get_or_create(
+                code="NOT_STARTED", defaults={"label": "Not Started"}
+            )
+            return status
         try:
             return Status.objects.get(code=value)
         except Status.DoesNotExist:
@@ -156,6 +161,10 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
 
     def validate_priority_code(self, value):
         priority = Priority.objects.filter(code__in=expand_priority_codes(value)).first()
+        if priority is None and value in expand_priority_codes("MEDIUM"):
+            priority, _ = Priority.objects.get_or_create(
+                code="MEDIUM", defaults={"rank": 2}
+            )
         if priority is None:
             raise serializers.ValidationError(f"Invalid priority code: {value}")
         return priority
@@ -178,7 +187,9 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
             )
         priority = validated_data.pop("priority_code", None)
         if priority is None:
-            priority = Priority.objects.filter(code__in=["MEDIUM", "MED"]).first()
+            priority = Priority.objects.filter(
+                code__in=expand_priority_codes("MEDIUM")
+            ).first()
             if priority is None:
                 priority, _ = Priority.objects.get_or_create(
                     code="MEDIUM", defaults={"rank": 2}
