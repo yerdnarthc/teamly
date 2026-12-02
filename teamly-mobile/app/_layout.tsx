@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
+import { CaptureToastBanner } from "../src/components/CaptureToastBanner";
 import { queryClient } from "@/services/queryClient";
 import { useNotificationCaptureBridge } from "@/hooks/useNotificationCaptureBridge";
 import { useAuthStore } from "../src/stores/authStore";
@@ -229,6 +230,7 @@ export default function RootLayout() {
                   }}
                 />
               </Stack>
+              <CaptureToastBanner />
               <BrandLoadingOverlay />
             </View>
           </ThemeProvider>

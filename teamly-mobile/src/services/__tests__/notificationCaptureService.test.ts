@@ -13,6 +13,7 @@ import {
 import { apiClient } from "../apiClient";
 import { queryClient } from "../queryClient";
 import { useAuthStore } from "../../stores/authStore";
+import { useCaptureToastStore } from "../../stores/captureToastStore";
 import {
   clearPendingNotificationQueue,
   drainAndFlushPendingNotifications,
@@ -237,5 +238,66 @@ describe("notificationCaptureService", () => {
 
     await clearPendingNotificationQueue();
     expect(getNotificationCaptureSnapshot().pendingCount).toBe(0);
+  });
+
+  it("enqueues capture toasts for created and updated outcomes and stays silent for deduplicated, ignoredGraph, and 400 drops", async () => {
+    mockedDrain.mockResolvedValueOnce([
+      makeCaptured({ id: "notif-created", title: "CS 301" }),
+      makeCaptured({ id: "notif-updated", title: "CS 301" }),
+      makeCaptured({ id: "notif-dedup", title: "CS 301" }),
+      makeCaptured({ id: "notif-graph", title: "CS 301" }),
+      makeCaptured({ id: "notif-chat", title: "Juan Dela Cruz" }),
+    ]);
+
+    mockedPost
+      .mockResolvedValueOnce({
+        data: {
+          status: "created",
+          assignment_id: 101,
+          subject_name: "CS 301",
+          title: "Lab 4: Binary Trees",
+          due_at: "2026-11-20T23:59:00Z",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: "updated",
+          assignment_id: 102,
+          subject_name: "CS 301",
+          title: "Lab 4: Binary Trees",
+          due_at: "2026-11-25T17:00:00Z",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { status: "deduplicated" },
+      })
+      .mockResolvedValueOnce({
+        data: { status: "ignored_graph_precedence" },
+      })
+      .mockRejectedValueOnce({
+        response: { status: 400 },
+      });
+
+    await drainAndFlushPendingNotifications();
+
+    const toasts = useCaptureToastStore.getState().queue;
+    expect(toasts).toHaveLength(2);
+    expect(toasts[0]).toMatchObject({
+      kind: "created",
+      assignmentId: 101,
+      title: "Lab 4: Binary Trees",
+      subjectName: "CS 301",
+      dueAt: "2026-11-20T23:59:00Z",
+    });
+    expect(toasts[1]).toMatchObject({
+      kind: "updated",
+      assignmentId: 102,
+      title: "Lab 4: Binary Trees",
+      subjectName: "CS 301",
+      dueAt: "2026-11-25T17:00:00Z",
+    });
+
+    await clearPendingNotificationQueue();
+    expect(useCaptureToastStore.getState().queue).toHaveLength(0);
   });
 });

@@ -14,6 +14,7 @@ import {
 } from "../../modules/teams-notification-capture";
 import { apiClient } from "./apiClient";
 import { queryClient } from "./queryClient";
+import { useCaptureToastStore } from "../stores/captureToastStore";
 
 const PENDING_QUEUE_STORAGE_KEY = "teamly_pending_notif_capture_queue";
 const MAX_PENDING_QUEUE_SIZE = 25;
@@ -50,6 +51,14 @@ export interface NotificationFlushSummary {
   ignoredGraph: number;
   dropped: number;
   queued: number;
+}
+
+export interface NotificationIngestResponse {
+  status?: string;
+  assignment_id?: number | null;
+  subject_name?: string | null;
+  title?: string | null;
+  due_at?: string | null;
 }
 
 function emptyFlushSummary(queued: number = 0): NotificationFlushSummary {
@@ -232,17 +241,25 @@ async function runDrainAndFlush(): Promise<NotificationFlushSummary> {
     }
 
     try {
-      const response = await apiClient.post<{ status?: string }>(
+      const response = await apiClient.post<NotificationIngestResponse>(
         INGEST_ENDPOINT,
         mapCapturedNotificationToIngestPayload(item)
       );
       const outcome = response.data?.status;
-      if (outcome === "created") {
-        summary.created += 1;
+      if (outcome === "created" || outcome === "updated") {
+        if (outcome === "created") {
+          summary.created += 1;
+        } else {
+          summary.updated += 1;
+        }
         shouldInvalidate = true;
-      } else if (outcome === "updated") {
-        summary.updated += 1;
-        shouldInvalidate = true;
+        useCaptureToastStore.getState().enqueue({
+          kind: outcome,
+          assignmentId: response.data?.assignment_id ?? null,
+          title: response.data?.title || item.title,
+          subjectName: response.data?.subject_name ?? null,
+          dueAt: response.data?.due_at ?? null,
+        });
       } else if (outcome === "ignored_graph_precedence") {
         summary.ignoredGraph += 1;
       } else {
@@ -315,6 +332,7 @@ export async function clearPendingNotificationQueue(): Promise<void> {
   hasHydratedQueue = true;
   flushQueued = false;
   await SecureStore.deleteItemAsync(PENDING_QUEUE_STORAGE_KEY).catch(() => {});
+  useCaptureToastStore.getState().clear();
   notifyPendingCount();
 }
 
@@ -371,4 +389,5 @@ export function resetNotificationCaptureServiceForTests(): void {
   flushInFlight = null;
   flushQueued = false;
   pendingCountListeners.clear();
+  useCaptureToastStore.getState().clear();
 }
