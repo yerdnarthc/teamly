@@ -20,6 +20,7 @@ import {
   Sparkles,
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
+import { unwrapPaginatedResults } from "../../src/types/pagination";
 import { AssignmentListItem } from "./index";
 
 interface WorkloadMetrics {
@@ -104,8 +105,10 @@ export default function UpcomingScreen() {
   } = useQuery<AssignmentListItem[]>({
     queryKey: ["assignments", "upcoming"],
     queryFn: async () => {
-      const res = await apiClient.get("/assignments/?upcoming=true");
-      return res.data;
+      const res = await apiClient.get("/assignments/", {
+        params: { upcoming: "true", page_size: 100 },
+      });
+      return unwrapPaginatedResults<AssignmentListItem>(res.data);
     },
   });
 

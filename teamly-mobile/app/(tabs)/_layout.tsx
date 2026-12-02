@@ -12,7 +12,9 @@ export default function TabLayout() {
   const { colorScheme } = useColorScheme();
   const theme = useThemeStore((state) => state.theme);
   const isDark = colorScheme === "dark" || theme === "DARK";
-  const bgThemeColor = isDark ? "#0f172a" : "#f8fafc";
+  const canvasColor = isDark ? "#090d16" : "#f1f5f9";
+  const surfaceColor = isDark ? "#0f172a" : "#ffffff";
+  const inkColor = isDark ? "#f8fafc" : "#090d16";
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
@@ -27,7 +29,7 @@ export default function TabLayout() {
       <View
         style={{
           flex: 1,
-          backgroundColor: bgThemeColor,
+          backgroundColor: canvasColor,
           justifyContent: "center",
           alignItems: "center",
         }}
@@ -42,26 +44,25 @@ export default function TabLayout() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: bgThemeColor }}>
+    <View style={{ flex: 1, backgroundColor: canvasColor }}>
       <Tabs
         screenOptions={{
           headerShown: true,
           sceneStyle: {
-            backgroundColor: bgThemeColor,
+            backgroundColor: canvasColor,
           },
           headerStyle: {
-            backgroundColor: isDark ? "#0f172a" : "#ffffff",
+            backgroundColor: surfaceColor,
             elevation: 0,
             shadowOpacity: 0,
-            borderBottomWidth: 1,
-            borderBottomColor: isDark ? "#1e293b" : "#f1f5f9",
+            borderBottomWidth: 0,
           },
           headerTitleStyle: {
             fontWeight: "700",
             fontSize: 18,
-            color: isDark ? "#f8fafc" : "#0f172a",
+            color: inkColor,
           },
-          headerTintColor: isDark ? "#f8fafc" : "#0f172a",
+          headerTintColor: inkColor,
           tabBarActiveTintColor: isDark ? "#3b82f6" : "#2563eb",
           tabBarInactiveTintColor: isDark ? "#94a3b8" : "#64748b",
           tabBarLabelStyle: {
@@ -70,9 +71,10 @@ export default function TabLayout() {
             marginBottom: 4,
           },
           tabBarStyle: {
-            backgroundColor: isDark ? "#0f172a" : "#ffffff",
-            borderTopColor: isDark ? "#1e293b" : "#e2e8f0",
-            borderTopWidth: 1,
+            backgroundColor: surfaceColor,
+            borderTopWidth: 0,
+            elevation: 0,
+            shadowOpacity: 0,
             height: tabHeight,
             paddingTop: 8,
             paddingBottom: bottomPadding,

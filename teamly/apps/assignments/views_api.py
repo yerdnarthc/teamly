@@ -1,6 +1,8 @@
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,23 +17,41 @@ from .serializers import (
 )
 
 
+class AssignmentPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 class AssignmentViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = AssignmentPagination
 
     def get_queryset(self):
         params = self.request.query_params
-        return (
-            Assignment.objects.for_user(self.request.user)
-            .select_related("status", "priority", "subject")
-            .prefetch_related("subtasks", "attachments", "deadline_history")
-            .filter_by_params(
-                upcoming=params.get("upcoming") == "true",
-                search_query=params.get("q") or params.get("search") or "",
-                status_code=params.get("status"),
-                subject_id=params.get("subject"),
-                priority_code=params.get("priority"),
-                sort_by=params.get("sort"),
-            )
+        raw_subject = params.get("subject")
+        subject_id = None
+        if raw_subject not in (None, ""):
+            try:
+                subject_id = int(raw_subject)
+            except (TypeError, ValueError):
+                raise ValidationError({"subject": ["Must be a valid integer."]})
+
+        qs = Assignment.objects.for_user(self.request.user).select_related(
+            "status", "priority", "subject"
+        )
+        if self.action == "list":
+            qs = qs.with_subtask_counts()
+        else:
+            qs = qs.prefetch_related("subtasks", "attachments", "deadline_history")
+
+        return qs.filter_by_params(
+            upcoming=params.get("upcoming") == "true",
+            search_query=params.get("q") or params.get("search") or "",
+            status_code=params.get("status"),
+            subject_id=subject_id,
+            priority_code=params.get("priority"),
+            sort_by=params.get("sort"),
         )
 
     def get_serializer_class(self):

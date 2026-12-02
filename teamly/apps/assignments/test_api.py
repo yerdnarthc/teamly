@@ -32,11 +32,17 @@ class AssignmentApiTests(TestCase):
         self.status_done, _ = Status.objects.get_or_create(
             code="COMPLETED", defaults={"label": "Completed"}
         )
-        self.priority_high, _ = Priority.objects.get_or_create(
-            code="HIGH", defaults={"rank": 1}
+        self.priority_low, _ = Priority.objects.get_or_create(
+            code="LOW", defaults={"rank": 1}
         )
         self.priority_med, _ = Priority.objects.get_or_create(
             code="MED", defaults={"rank": 2}
+        )
+        self.priority_high, _ = Priority.objects.get_or_create(
+            code="HIGH", defaults={"rank": 3}
+        )
+        self.priority_urgent, _ = Priority.objects.get_or_create(
+            code="URGENT", defaults={"rank": 4}
         )
 
         self.term, _ = AcademicTerm.objects.get_or_create(
@@ -168,7 +174,8 @@ class AssignmentApiTests(TestCase):
         url = reverse("api_v1_assignments:assignment-list") + "?upcoming=true"
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        titles = [a["title"] for a in response.data]
+        results = response.data["results"]
+        titles = [a["title"] for a in results]
         self.assertIn("Due Tomorrow Task", titles)
         self.assertIn("Implement Sorting Algorithm", titles)
         self.assertNotIn("Completed Task (Should be excluded)", titles)
@@ -249,18 +256,24 @@ class AssignmentApiTests(TestCase):
         # Match by title
         resp_title = self.client.get(url, {"q": "sorting"})
         self.assertEqual(resp_title.status_code, 200)
-        titles = [a["title"] for a in resp_title.data]
+        titles = [a["title"] for a in resp_title.data["results"]]
         self.assertEqual(titles, ["Implement Sorting Algorithm"])
 
         # Match by instructions
         resp_instr = self.client.get(url, {"q": "B-tree"})
         self.assertEqual(resp_instr.status_code, 200)
-        self.assertEqual([a["title"] for a in resp_instr.data], ["Database Indexing Lab"])
+        self.assertEqual(
+            [a["title"] for a in resp_instr.data["results"]],
+            ["Database Indexing Lab"],
+        )
 
         # Match by subject name
         resp_subj = self.client.get(url, {"q": "CS 101"})
         self.assertEqual(resp_subj.status_code, 200)
-        self.assertEqual([a["title"] for a in resp_subj.data], ["Implement Sorting Algorithm"])
+        self.assertEqual(
+            [a["title"] for a in resp_subj.data["results"]],
+            ["Implement Sorting Algorithm"],
+        )
 
     def test_filter_assignments_combined_status_priority_and_subject(self):
         Assignment.objects.create(
@@ -280,14 +293,20 @@ class AssignmentApiTests(TestCase):
             },
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual([a["title"] for a in resp.data], ["Database Indexing Lab"])
+        self.assertEqual(
+            [a["title"] for a in resp.data["results"]],
+            ["Database Indexing Lab"],
+        )
 
         resp_subj = self.client.get(
             url,
             {"subject": self.subject.id, "status": "NOT_STARTED", "priority": "HIGH"},
         )
         self.assertEqual(resp_subj.status_code, 200)
-        self.assertEqual([a["title"] for a in resp_subj.data], ["Implement Sorting Algorithm"])
+        self.assertEqual(
+            [a["title"] for a in resp_subj.data["results"]],
+            ["Implement Sorting Algorithm"],
+        )
 
     def test_create_update_complete_assignment_manages_reminder(self):
         from datetime import timedelta
@@ -356,7 +375,7 @@ class AssignmentApiTests(TestCase):
 
         resp = self.client.get(reverse("api_v1_assignments:assignment-list"))
         self.assertEqual(resp.status_code, 200)
-        titles = [item["title"] for item in resp.data]
+        titles = [item["title"] for item in resp.data["results"]]
         self.assertEqual(titles, ["Sooner Task", self.assignment.title, "Undated Task"])
 
     def test_teams_assignment_external_fields_are_immutable(self):
@@ -451,7 +470,7 @@ class AssignmentApiTests(TestCase):
         resp_desc = self.client.get(url, {"sort": "due_desc"})
         self.assertEqual(resp_desc.status_code, 200)
         self.assertEqual(
-            [a["title"] for a in resp_desc.data],
+            [a["title"] for a in resp_desc.data["results"]],
             [self.assignment.title, asg_high.title],
         )
 
@@ -459,7 +478,7 @@ class AssignmentApiTests(TestCase):
         resp_prio = self.client.get(url, {"sort": "priority"})
         self.assertEqual(resp_prio.status_code, 200)
         self.assertEqual(
-            [a["title"] for a in resp_prio.data],
+            [a["title"] for a in resp_prio.data["results"]],
             [asg_high.title, self.assignment.title],
         )
 
@@ -467,7 +486,7 @@ class AssignmentApiTests(TestCase):
         resp_subj = self.client.get(url, {"sort": "subject"})
         self.assertEqual(resp_subj.status_code, 200)
         self.assertEqual(
-            [a["title"] for a in resp_subj.data],
+            [a["title"] for a in resp_subj.data["results"]],
             [asg_high.title, self.assignment.title],
         )
 
@@ -475,8 +494,98 @@ class AssignmentApiTests(TestCase):
         resp_status = self.client.get(url, {"sort": "status"})
         self.assertEqual(resp_status.status_code, 200)
         self.assertEqual(
-            [a["title"] for a in resp_status.data],
+            [a["title"] for a in resp_status.data["results"]],
             [asg_high.title, self.assignment.title],
         )
+
+    def test_priority_sort_orders_urgent_before_low(self):
+        self.assignment.delete()
+        for code, prio in [
+            ("LOW", self.priority_low),
+            ("MED", self.priority_med),
+            ("HIGH", self.priority_high),
+            ("URGENT", self.priority_urgent),
+        ]:
+            Assignment.objects.create(
+                user=self.user,
+                title=f"{code} Task",
+                status=self.status_todo,
+                priority=prio,
+            )
+
+        resp = self.client.get(
+            reverse("api_v1_assignments:assignment-list"), {"sort": "priority"}
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            [a["title"] for a in resp.data["results"]],
+            ["URGENT Task", "HIGH Task", "MED Task", "LOW Task"],
+        )
+
+    def test_invalid_subject_query_param_returns_400(self):
+        url = reverse("api_v1_assignments:assignment-list")
+        for bad_val in ("abc", "1.5"):
+            resp = self.client.get(url, {"subject": bad_val})
+            self.assertEqual(resp.status_code, 400)
+
+    def test_list_assignments_constant_query_count_and_subtask_annotations(self):
+        for i in range(5):
+            asg = Assignment.objects.create(
+                user=self.user,
+                subject=self.subject,
+                status=self.status_todo,
+                priority=self.priority_med,
+                title=f"Annotated Task {i}",
+            )
+            Subtask.objects.create(assignment=asg, title="Done sub", is_done=True)
+            Subtask.objects.create(assignment=asg, title="Todo sub", is_done=False)
+
+        url = reverse("api_v1_assignments:assignment-list")
+        with self.assertNumQueries(2):
+            resp = self.client.get(url)
+
+        self.assertEqual(resp.status_code, 200)
+        by_title = {item["title"]: item for item in resp.data["results"]}
+        self.assertEqual(by_title["Annotated Task 0"]["subtask_count"], 2)
+        self.assertEqual(by_title["Annotated Task 0"]["completed_subtask_count"], 1)
+        self.assertEqual(by_title["Implement Sorting Algorithm"]["subtask_count"], 1)
+        self.assertEqual(by_title["Implement Sorting Algorithm"]["completed_subtask_count"], 0)
+
+    def test_list_assignments_pagination_defaults_and_max_page_size(self):
+        for i in range(27):
+            Assignment.objects.create(
+                user=self.user,
+                status=self.status_todo,
+                priority=self.priority_med,
+                title=f"Paginated Task {i:02d}",
+            )
+
+        url = reverse("api_v1_assignments:assignment-list")
+        page1 = self.client.get(url)
+        self.assertEqual(page1.status_code, 200)
+        self.assertEqual(page1.data["count"], 28)
+        self.assertIsNotNone(page1.data["next"])
+        self.assertIsNone(page1.data["previous"])
+        self.assertEqual(len(page1.data["results"]), 25)
+
+        page2 = self.client.get(url, {"page": 2})
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.data["results"]), 3)
+
+        custom_page = self.client.get(url, {"page_size": 10})
+        self.assertEqual(custom_page.status_code, 200)
+        self.assertEqual(len(custom_page.data["results"]), 10)
+
+        # Ensure page_size=500 is capped at 100
+        for i in range(80):
+            Assignment.objects.create(
+                user=self.user,
+                status=self.status_todo,
+                priority=self.priority_med,
+                title=f"Extra Task {i:02d}",
+            )
+        capped = self.client.get(url, {"page_size": 500})
+        self.assertEqual(capped.status_code, 200)
+        self.assertEqual(len(capped.data["results"]), 100)
 
 

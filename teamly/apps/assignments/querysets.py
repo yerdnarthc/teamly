@@ -1,5 +1,5 @@
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 
@@ -8,7 +8,7 @@ PRIORITY_ALIASES = {"MED": "MEDIUM", "MEDIUM": "MED"}
 SORT_ORDERINGS = {
     "due_asc": (F("due_at").asc(nulls_last=True), "-updated_at", "-id"),
     "due_desc": (F("due_at").desc(nulls_last=True), "-updated_at", "-id"),
-    "priority": ("priority__rank", F("due_at").asc(nulls_last=True), "-id"),
+    "priority": ("-priority__rank", F("due_at").asc(nulls_last=True), "-id"),
     "subject": (
         F("subject__name").asc(nulls_last=True),
         F("due_at").asc(nulls_last=True),
@@ -44,6 +44,16 @@ class AssignmentQuerySet(models.QuerySet):
 
     def for_user(self, user):
         return self.filter(user=user)
+
+    def with_subtask_counts(self):
+        return self.annotate(
+            subtask_count=Count("subtasks", distinct=True),
+            completed_subtask_count=Count(
+                "subtasks",
+                filter=Q(subtasks__is_done=True),
+                distinct=True,
+            ),
+        )
 
     def search(self, query: str):
         cleaned = (query or "").strip()

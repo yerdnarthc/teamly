@@ -55,8 +55,8 @@ class AssignmentListSerializer(serializers.ModelSerializer):
     status = StatusSerializer(read_only=True)
     priority = PrioritySerializer(read_only=True)
     subject = SubjectBriefSerializer(read_only=True)
-    subtask_count = serializers.IntegerField(source="subtasks.count", read_only=True)
-    completed_subtask_count = serializers.SerializerMethodField()
+    subtask_count = serializers.IntegerField(read_only=True)
+    completed_subtask_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Assignment
@@ -73,9 +73,6 @@ class AssignmentListSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
-
-    def get_completed_subtask_count(self, obj) -> int:
-        return obj.subtasks.filter(is_done=True).count()
 
 
 class AssignmentDetailSerializer(serializers.ModelSerializer):
