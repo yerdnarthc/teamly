@@ -181,7 +181,10 @@ describe("notificationCaptureDevHarness", () => {
     expect(ignored.outcome).toBe("ignored");
   });
 
-  it("never renders dev simulation controls in non-dev or preview/production builds", async () => {
+  it("never renders dev simulation controls inside student-facing NotificationCaptureCard, even in Teamly (Dev)", async () => {
+    const devView = await render(<NotificationCaptureCard isDark={false} />);
+    expect(devView.queryByTestId("notif-capture-dev-harness")).toBeNull();
+
     setDevGlobal(false);
     const nonDevView = await render(<NotificationCaptureCard isDark={false} />);
     expect(nonDevView.queryByTestId("notif-capture-dev-harness")).toBeNull();
@@ -201,24 +204,5 @@ describe("notificationCaptureDevHarness", () => {
     process.env.APP_VARIANT = "production";
     const prodView = await render(<NotificationCaptureCard isDark={false} />);
     expect(prodView.queryByTestId("notif-capture-dev-harness")).toBeNull();
-  });
-
-  it("renders dev simulation controls in Teamly (Dev) and surfaces simulation banner", async () => {
-    mockedPost.mockResolvedValueOnce({ data: { status: "created" } });
-
-    const { getByTestId, getByText } = await render(
-      <NotificationCaptureCard isDark={false} />
-    );
-
-    expect(getByTestId("notif-capture-dev-harness")).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.press(getByTestId("dev-sim-new-assignment"));
-    });
-
-    await waitFor(() => {
-      expect(getByTestId("dev-sim-result-banner")).toBeTruthy();
-      expect(getByText(/created/i)).toBeTruthy();
-    });
   });
 });

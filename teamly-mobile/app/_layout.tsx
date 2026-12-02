@@ -229,6 +229,13 @@ export default function RootLayout() {
                     contentStyle: { backgroundColor: bgThemeColor },
                   }}
                 />
+                <Stack.Screen
+                  name="developer-tools"
+                  options={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: bgThemeColor },
+                  }}
+                />
               </Stack>
               <CaptureToastBanner />
               <BrandLoadingOverlay />

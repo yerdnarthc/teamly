@@ -4,18 +4,10 @@ import {
   BatteryCharging,
   BellRing,
   ExternalLink,
-  FlaskConical,
   Info,
   ShieldCheck,
 } from "lucide-react-native";
-import { AnimatedStatusBanner } from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
-import {
-  isDevNotificationSimulationAllowed,
-  simulateTeamsNotificationCapture,
-  type DevSimulationResult,
-  type DevSimulationScenario,
-} from "@/services/notificationCaptureDevHarness";
 import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
@@ -62,37 +54,12 @@ const STATUS_PILL_STYLES: Record<
   },
 };
 
-const DEV_SIMULATION_BUTTONS: {
-  scenario: DevSimulationScenario;
-  testID: string;
-  label: string;
-}[] = [
-  {
-    scenario: "new_assignment",
-    testID: "dev-sim-new-assignment",
-    label: "Simulate New Assignment",
-  },
-  {
-    scenario: "deadline_shift",
-    testID: "dev-sim-deadline-shift",
-    label: "Simulate Deadline Shift",
-  },
-  {
-    scenario: "non_assignment_chat",
-    testID: "dev-sim-chat-ignored",
-    label: "Simulate Chat (Ignored)",
-  },
-];
-
 export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps) {
   const [snapshot, setSnapshot] = useState<NotificationCaptureSnapshot>(() =>
     getNotificationCaptureSnapshot()
   );
-  const [simBusy, setSimBusy] = useState(false);
-  const [simResult, setSimResult] = useState<DevSimulationResult | null>(null);
   const [osAlertsBlocked, setOsAlertsBlocked] = useState(false);
   const hasAutoPromptedRef = useRef(false);
-  const showDevHarness = isDevNotificationSimulationAllowed();
 
   const refreshSnapshot = useCallback(() => {
     setSnapshot(getNotificationCaptureSnapshot());
@@ -158,27 +125,6 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
     setOsAlertsBlocked(!granted);
     if (!granted) {
       await Linking.openSettings().catch(() => {});
-    }
-  };
-
-  const handleSimulate = async (scenario: DevSimulationScenario) => {
-    if (simBusy) return;
-    setSimBusy(true);
-    try {
-      const result = await simulateTeamsNotificationCapture(scenario);
-      setSimResult(result);
-    } catch (err) {
-      setSimResult({
-        scenario,
-        outcome: "ignored",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Could not run notification capture simulation.",
-      });
-    } finally {
-      refreshSnapshot();
-      setSimBusy(false);
     }
   };
 
@@ -379,62 +325,6 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
               </Text>
             </View>
           </View>
-
-          {showDevHarness ? (
-            <View
-              testID="notif-capture-dev-harness"
-              className="bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3.5 mt-3"
-            >
-              <View className="flex-row items-center justify-between mb-2.5">
-                <View className="flex-row items-center">
-                  <FlaskConical
-                    size={14}
-                    color={isDark ? "#60a5fa" : "#2563eb"}
-                  />
-                  <Text className="font-mono text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 ml-1.5">
-                    Dev Simulation Harness
-                  </Text>
-                </View>
-                <View className="bg-brand-50 dark:bg-brand-950/60 px-2 py-0.5 rounded-[8px]">
-                  <Text className="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300">
-                    TEAMLY (DEV)
-                  </Text>
-                </View>
-              </View>
-
-              <View className="gap-2">
-                {DEV_SIMULATION_BUTTONS.map((btn) => (
-                  <PressableScale
-                    key={btn.scenario}
-                    testID={btn.testID}
-                    disabled={simBusy}
-                    onPress={() => {
-                      void handleSimulate(btn.scenario);
-                    }}
-                    className={`min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 px-4 justify-center ${
-                      simBusy ? "opacity-70" : ""
-                    }`}
-                  >
-                    <Text className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {btn.label}
-                    </Text>
-                  </PressableScale>
-                ))}
-              </View>
-
-              {simResult ? (
-                <AnimatedStatusBanner
-                  testID="dev-sim-result-banner"
-                  transitionKey={`${simResult.scenario}:${simResult.outcome}:${simResult.message}`}
-                  className="bg-white dark:bg-slate-900 rounded-[12px] p-3 mt-2.5"
-                >
-                  <Text className="text-xs text-slate-700 dark:text-slate-200 leading-4">
-                    {simResult.message}
-                  </Text>
-                </AnimatedStatusBanner>
-              ) : null}
-            </View>
-          ) : null}
         </>
       )}
     </View>

@@ -4,6 +4,8 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 
+from .demo_sandbox import SANDBOX_ACTIONS
+
 
 class FlexibleTimestampField(serializers.Field):
     """Accepts ISO-8601 datetime strings or Unix epoch seconds/milliseconds."""
@@ -57,3 +59,8 @@ class NotificationIngestSerializer(serializers.Serializer):
     package_name = serializers.CharField(
         max_length=120, required=False, allow_blank=True, allow_null=True, default=""
     )
+
+
+class DemoSandboxMutateSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=SANDBOX_ACTIONS, required=True)
+    seed = serializers.IntegerField(required=False, allow_null=True, default=None)

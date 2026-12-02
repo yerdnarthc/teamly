@@ -27,10 +27,13 @@ import {
   CheckCircle2,
   BookOpen,
   ChevronRight,
+  FlaskConical,
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
 import { MicrosoftAccountCard } from "../../src/components/MicrosoftAccountCard";
 import { NotificationCaptureCard } from "@/components/NotificationCaptureCard";
+import { PressableScale } from "@/components/PressableScale";
+import { isTeamlyDevBuild } from "@/utils/devGuard";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
 import { useLoadingOverlayStore } from "../../src/stores/loadingOverlayStore";
@@ -483,6 +486,37 @@ export default function ProfileScreen() {
 
         {/* 6. Android Notification Capture Card (Soft Minimalist · Student Direct Mode) */}
         <NotificationCaptureCard isDark={isDark} />
+
+        {/* 6b. Teamly (Dev) Developer Tools Entry Row */}
+        {isTeamlyDevBuild() ? (
+          <PressableScale
+            testID="profile-developer-tools-row"
+            onPress={() => router.push("/developer-tools")}
+            className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-5 flex-row items-center justify-between min-h-[48px]"
+          >
+            <View className="flex-row items-center flex-1 pr-2">
+              <View className="w-10 h-10 rounded-[8px] bg-brand-50 dark:bg-brand-950/60 items-center justify-center">
+                <FlaskConical size={18} color={isDark ? "#60a5fa" : "#2563eb"} />
+              </View>
+              <View className="ml-3 flex-1">
+                <View className="flex-row items-center gap-2">
+                  <Text className="text-base font-bold text-slate-950 dark:text-slate-50">
+                    Developer Tools
+                  </Text>
+                  <View className="bg-brand-50 dark:bg-brand-950/70 px-2 py-0.5 rounded-[8px]">
+                    <Text className="font-mono text-[10px] font-bold text-brand-700 dark:text-brand-300">
+                      TEAMLY (DEV)
+                    </Text>
+                  </View>
+                </View>
+                <Text className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Graph Education sandbox &amp; Notification simulator
+                </Text>
+              </View>
+            </View>
+            <ChevronRight size={18} color="#94a3b8" />
+          </PressableScale>
+        ) : null}
 
         {/* 5. Security & Hardware Keystore Info */}
         <View className="bg-white dark:bg-slate-800 rounded-none p-4 border border-slate-100 dark:border-slate-700 mb-6">

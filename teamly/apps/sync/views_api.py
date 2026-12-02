@@ -1,7 +1,13 @@
+from django.conf import settings
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .demo_sandbox import (
+    SandboxMutationError,
+    get_sandbox_status_for_user,
+    mutate_sandbox_for_user,
+)
 from .graph_client import (
     GraphApiError,
     MicrosoftAccountNotConnectedError,
@@ -19,7 +25,7 @@ from .microsoft_oauth import (
     serialize_microsoft_account_status,
 )
 from .notification_parser import NotificationParseError
-from .serializers import NotificationIngestSerializer
+from .serializers import DemoSandboxMutateSerializer, NotificationIngestSerializer
 from .services import get_sync_diagnostics, sync_teams_for_user
 
 
@@ -206,3 +212,59 @@ class NotificationIngestApiView(APIView):
             },
             status=http_status,
         )
+
+
+def _demo_fallback_disabled_response() -> Response:
+    return Response(
+        {
+            "error_code": "demo_fallback_disabled",
+            "detail": "Offline Graph sandbox is disabled (TEAMS_DEMO_FALLBACK=False).",
+        },
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
+class DemoSandboxStatusApiView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if not getattr(settings, "TEAMS_DEMO_FALLBACK", False):
+            return _demo_fallback_disabled_response()
+        return Response(
+            get_sandbox_status_for_user(request.user),
+            status=status.HTTP_200_OK,
+        )
+
+
+class DemoSandboxMutateApiView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        if not getattr(settings, "TEAMS_DEMO_FALLBACK", False):
+            return _demo_fallback_disabled_response()
+
+        serializer = DemoSandboxMutateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {
+                    "error_code": "invalid_payload",
+                    "detail": "Invalid sandbox mutation payload.",
+                    "errors": serializer.errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = serializer.validated_data
+        try:
+            result = mutate_sandbox_for_user(
+                request.user,
+                action=data["action"],
+                seed=data.get("seed"),
+            )
+        except SandboxMutationError as exc:
+            return Response(
+                {"error_code": exc.code, "detail": exc.message},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(result, status=status.HTTP_200_OK)

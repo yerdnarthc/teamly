@@ -74,31 +74,40 @@ class Command(BaseCommand):
             },
         )
 
-        subj_csit327, _ = Subject.objects.get_or_create(
+        subj_cs301, _ = Subject.objects.get_or_create(
             user=user,
-            teams_group_id="teams-csit327-f1",
+            teams_group_id="edu-class-cs301",
             defaults={
                 "term": term,
-                "name": "CSIT327 - Software Engineering",
+                "name": "CS 301 - Data Structures",
                 "color": "#2563EB",
             },
         )
-        subj_csit321, _ = Subject.objects.get_or_create(
+        subj_it312, _ = Subject.objects.get_or_create(
             user=user,
-            teams_group_id="teams-csit321-f1",
+            teams_group_id="edu-class-it312",
             defaults={
                 "term": term,
-                "name": "CSIT321 - Web Systems and Technologies",
+                "name": "IT 312 - Software Engineering",
                 "color": "#16A34A",
             },
         )
-        subj_math201, _ = Subject.objects.get_or_create(
+        subj_math204, _ = Subject.objects.get_or_create(
             user=user,
-            teams_group_id="teams-math201-f1",
+            teams_group_id="edu-class-math204",
             defaults={
                 "term": term,
-                "name": "MATH201 - Advanced Discrete Mathematics",
+                "name": "MATH 204 - Discrete Mathematics",
                 "color": "#D97706",
+            },
+        )
+        Subject.objects.get_or_create(
+            user=user,
+            teams_group_id="edu-class-eng201",
+            defaults={
+                "term": term,
+                "name": "ENG 201 - Technical Writing",
+                "color": "#7C3AED",
             },
         )
         self.stdout.write(self.style.SUCCESS("Academic term & subjects seeded."))
@@ -117,7 +126,7 @@ class Command(BaseCommand):
         sample_assignments = [
             {
                 "title": "Milestone 1: Vertical Slice Implementation",
-                "subject": subj_csit327,
+                "subject": subj_it312,
                 "status": status_in_progress,
                 "priority": prio_high,
                 "due_at": now + datetime.timedelta(days=2),
@@ -125,7 +134,7 @@ class Command(BaseCommand):
             },
             {
                 "title": "Lab Exercise 4: Django REST APIs",
-                "subject": subj_csit321,
+                "subject": subj_cs301,
                 "status": status_not_started,
                 "priority": prio_med,
                 "due_at": now + datetime.timedelta(days=5),
@@ -133,7 +142,7 @@ class Command(BaseCommand):
             },
             {
                 "title": "Problem Set 3: Graph Theory & Trees",
-                "subject": subj_math201,
+                "subject": subj_math204,
                 "status": status_completed,
                 "priority": prio_low,
                 "due_at": now - datetime.timedelta(days=1),
@@ -141,11 +150,11 @@ class Command(BaseCommand):
             },
             {
                 "title": "Final Project Development & Monitoring Submission",
-                "subject": subj_csit327,
+                "subject": subj_it312,
                 "status": status_in_progress,
                 "priority": prio_urgent,
                 "due_at": now + datetime.timedelta(hours=1),
-                "instructions": "Package git evidence, screenshots, and submission ZIP for CSIT327 session monitoring.",
+                "instructions": "Package git evidence, screenshots, and submission ZIP for IT 312 session monitoring.",
             },
         ]
 

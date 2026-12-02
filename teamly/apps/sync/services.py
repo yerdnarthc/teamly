@@ -6,8 +6,11 @@ from django.utils.dateparse import parse_date
 
 from apps.academic.models import AcademicTerm, Subject
 from apps.accounts.models import MicrosoftAccount
+from apps.assignments.models import Assignment
 from apps.assignments.querysets import serialize_assignment_brief
+from .demo_sandbox import OfflineGraphSandboxClient
 from .graph_client import (
+    EducationGraphSource,
     GraphApiError,
     GraphDeltaExpiredError,
     MicrosoftAccountNotConnectedError,
@@ -49,57 +52,75 @@ def _upsert_subject_from_graph(
     if not class_id:
         return None
     name = str(raw_class.get("displayName") or "Untitled Class").strip()[:120] or "Untitled Class"
+    color = str(raw_class.get("color") or "").strip()[:7]
     term = _resolve_academic_term(raw_class.get("term"), now=now)
-    subject, _ = Subject.objects.update_or_create(
-        user=user,
-        teams_group_id=class_id,
-        defaults={
-            "name": name,
-            "term": term,
-        },
+
+    subject = Subject.objects.filter(user=user, teams_group_id=class_id).first()
+    provisionals = list(
+        Subject.objects.filter(
+            user=user,
+            teams_group_id__startswith="notif-subj:",
+            name__iexact=name,
+        ).order_by("id")
     )
+
+    if subject is None and provisionals:
+        subject = provisionals.pop(0)
+        subject.teams_group_id = class_id
+        subject.name = name
+        subject.term = term
+        update_fields = ["teams_group_id", "name", "term"]
+        if color and not subject.color:
+            subject.color = color
+            update_fields.append("color")
+        subject.save(update_fields=update_fields)
+    elif subject is None:
+        subject = Subject.objects.create(
+            user=user,
+            teams_group_id=class_id,
+            name=name,
+            term=term,
+            color=color,
+        )
+    else:
+        update_fields: list[str] = []
+        if subject.name != name:
+            subject.name = name
+            update_fields.append("name")
+        if subject.term_id != term.id:
+            subject.term = term
+            update_fields.append("term")
+        if color and not subject.color:
+            subject.color = color
+            update_fields.append("color")
+        if update_fields:
+            subject.save(update_fields=update_fields)
+
+    for prov in provisionals:
+        Assignment.objects.filter(user=user, subject=prov).update(subject=subject)
+        prov.delete()
+
     return subject
 
 
-def sync_teams_for_user(
+def _run_graph_sync(
     user,
+    source: EducationGraphSource,
     *,
     subject_id: int | None = None,
-    http_transport: HttpTransport | None = None,
-    now: datetime.datetime | None = None,
+    now: datetime.datetime,
 ) -> dict:
     """
-    Shared live Microsoft Graph Education sync service for API and SSR triggers.
-    Falls back to demo ingestion only when TEAMS_DEMO_FALLBACK=True is explicitly enabled.
+    Unified Microsoft Graph Education sync orchestration shared by Institutional Mode
+    and the offline Graph v1.0 simulator adapter.
     """
-    current_now = now or timezone.now()
-    account = MicrosoftAccount.objects.filter(user=user).first()
-    if account is None:
-        if getattr(settings, "TEAMS_DEMO_FALLBACK", False):
-            return sync_demo_teams_for_user(user, subject_id=subject_id, now=current_now)
-        raise MicrosoftAccountNotConnectedError(
-            "No Microsoft account is connected. Connect your school Microsoft account before syncing."
-        )
-
-    if account.needs_reconnect:
-        raise MicrosoftReconnectRequiredError(
-            code="needs_reconnect",
-            message="Your Microsoft account requires reconnection before syncing.",
-        )
-
-    client = MicrosoftGraphClient(
-        account,
-        http_transport=http_transport,
-        now_fn=lambda: current_now,
-    )
-
     if subject_id is None:
         try:
-            raw_classes = client.list_enrolled_classes()
+            raw_classes = source.list_enrolled_classes()
         except GraphApiError:
             SyncRun.objects.create(
                 user=user,
-                started_at=current_now,
+                started_at=now,
                 finished_at=timezone.now(),
                 new_count=0,
                 updated_count=0,
@@ -109,7 +130,7 @@ def sync_teams_for_user(
         target_subjects = [
             subj
             for raw_cls in raw_classes
-            for subj in [_upsert_subject_from_graph(user, raw_cls, now=current_now)]
+            for subj in [_upsert_subject_from_graph(user, raw_cls, now=now)]
             if subj is not None
         ]
     else:
@@ -128,20 +149,20 @@ def sync_teams_for_user(
 
         try:
             try:
-                raw_assignments, new_delta_link = client.fetch_class_assignments_delta(
+                raw_assignments, new_delta_link = source.fetch_class_assignments_delta(
                     subj.teams_group_id, delta_link=delta_link
                 )
             except GraphDeltaExpiredError:
                 if cursor is not None and cursor.delta_link_ref:
                     cursor.delta_link_ref = ""
                     cursor.save(update_fields=["delta_link_ref"])
-                raw_assignments, new_delta_link = client.fetch_class_assignments_delta(
+                raw_assignments, new_delta_link = source.fetch_class_assignments_delta(
                     subj.teams_group_id, delta_link=""
                 )
         except MicrosoftReconnectRequiredError:
             SyncRun.objects.create(
                 user=user,
-                started_at=current_now,
+                started_at=now,
                 finished_at=timezone.now(),
                 new_count=total_created,
                 updated_count=total_updated,
@@ -168,7 +189,7 @@ def sync_teams_for_user(
                 resources_by_assignment[asg_id] = item["resources"]
                 continue
             try:
-                resources_by_assignment[asg_id] = client.fetch_assignment_resources(
+                resources_by_assignment[asg_id] = source.fetch_assignment_resources(
                     subj.teams_group_id, asg_id
                 )
             except GraphApiError:
@@ -180,7 +201,7 @@ def sync_teams_for_user(
             subject=subj,
             raw_assignments=raw_assignments,
             delta_token=new_delta_link,
-            now=current_now,
+            now=now,
             record_sync_run=False,
             resources_by_assignment=resources_by_assignment,
         )
@@ -199,7 +220,7 @@ def sync_teams_for_user(
 
     SyncRun.objects.create(
         user=user,
-        started_at=current_now,
+        started_at=now,
         finished_at=timezone.now(),
         new_count=total_created,
         updated_count=total_updated,
@@ -228,6 +249,51 @@ def sync_teams_for_user(
     }
 
 
+def sync_teams_for_user(
+    user,
+    *,
+    subject_id: int | None = None,
+    http_transport: HttpTransport | None = None,
+    now: datetime.datetime | None = None,
+) -> dict:
+    """
+    Shared live Microsoft Graph Education sync service for API and SSR triggers.
+    Falls back to the offline Graph v1.0 simulator only when TEAMS_DEMO_FALLBACK=True
+    is explicitly enabled.
+    """
+    current_now = now or timezone.now()
+    account = MicrosoftAccount.objects.filter(user=user).first()
+    if account is None:
+        if getattr(settings, "TEAMS_DEMO_FALLBACK", False):
+            return _run_graph_sync(
+                user,
+                OfflineGraphSandboxClient(user, now=current_now),
+                subject_id=subject_id,
+                now=current_now,
+            )
+        raise MicrosoftAccountNotConnectedError(
+            "No Microsoft account is connected. Connect your school Microsoft account before syncing."
+        )
+
+    if account.needs_reconnect:
+        raise MicrosoftReconnectRequiredError(
+            code="needs_reconnect",
+            message="Your Microsoft account requires reconnection before syncing.",
+        )
+
+    client = MicrosoftGraphClient(
+        account,
+        http_transport=http_transport,
+        now_fn=lambda: current_now,
+    )
+    return _run_graph_sync(
+        user,
+        client,
+        subject_id=subject_id,
+        now=current_now,
+    )
+
+
 def sync_demo_teams_for_user(
     user,
     *,
@@ -235,67 +301,16 @@ def sync_demo_teams_for_user(
     now: datetime.datetime | None = None,
 ) -> dict:
     """
-    Runs demo Microsoft Teams assignment ingestion across subjects owned by `user`
-    and returns aggregated counts plus a human-readable summary message.
+    Thin compatibility wrapper delegating offline demo sync to the unified
+    Education Graph Source orchestrator.
     """
     current_now = now or timezone.now()
-    subjects = Subject.objects.filter(user=user)
-    if subject_id is not None:
-        subjects = subjects.filter(pk=subject_id)
-
-    total_created = 0
-    total_updated = 0
-    total_unchanged = 0
-    total_events = 0
-
-    stable_due = (current_now + datetime.timedelta(days=7)).replace(
-        minute=0, second=0, microsecond=0
+    return _run_graph_sync(
+        user,
+        OfflineGraphSandboxClient(user, now=current_now),
+        subject_id=subject_id,
+        now=current_now,
     )
-
-    for subj in subjects:
-        sample_payload = [
-            {
-                "id": f"teams-{subj.teams_group_id}-milestone",
-                "displayName": f"{subj.name} — Core Milestone Requirement",
-                "instructions": {"content": f"Complete milestone tasks for {subj.name}."},
-                "dueDateTime": stable_due.isoformat(),
-                "webUrl": f"https://teams.microsoft.com/l/assignment/{subj.teams_group_id}",
-            }
-        ]
-        report = ingest_subject_assignments(
-            user=user,
-            subject=subj,
-            raw_assignments=sample_payload,
-            delta_token=f"delta-{subj.teams_group_id}-{int(current_now.timestamp())}",
-            now=current_now,
-            record_sync_run=False,
-        )
-        total_created += report.created_count
-        total_updated += report.updated_count
-        total_unchanged += report.unchanged_count
-        total_events += report.events_emitted
-
-    SyncRun.objects.create(
-        user=user,
-        started_at=current_now,
-        finished_at=timezone.now(),
-        new_count=total_created,
-        updated_count=total_updated,
-        result=SyncRun.Result.SUCCESS,
-    )
-
-    message = (
-        f"Synced {subjects.count()} class(es): {total_created} new, "
-        f"{total_updated} updated, {total_unchanged} up-to-date."
-    )
-    return {
-        "created_count": total_created,
-        "updated_count": total_updated,
-        "unchanged_count": total_unchanged,
-        "events_emitted": total_events,
-        "result": SyncRun.Result.SUCCESS,
-        "message": message,
-    }
 
 
 def get_sync_diagnostics(user) -> dict:
@@ -355,6 +370,7 @@ def get_sync_diagnostics(user) -> dict:
     ms_account = MicrosoftAccount.objects.filter(user=user).first()
 
     return {
+        "demo_fallback_enabled": bool(getattr(settings, "TEAMS_DEMO_FALLBACK", False)),
         "summary": {
             "total_runs": total_runs,
             "total_events": total_events,

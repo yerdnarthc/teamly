@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AssignmentEvent, SyncCursor, SyncRun
+from .models import AssignmentEvent, GraphSandboxState, SyncCursor, SyncRun
 
 
 @admin.register(SyncRun)
@@ -17,3 +17,8 @@ class SyncCursorAdmin(admin.ModelAdmin):
 @admin.register(AssignmentEvent)
 class AssignmentEventAdmin(admin.ModelAdmin):
     list_display = ("kind", "user", "assignment", "created_at")
+
+
+@admin.register(GraphSandboxState)
+class GraphSandboxStateAdmin(admin.ModelAdmin):
+    list_display = ("user", "revision", "anchor_at", "updated_at")

@@ -1,6 +1,6 @@
 import datetime
 import urllib.parse
-from typing import Any, Callable
+from typing import Any, Callable, Protocol, runtime_checkable
 
 from django.conf import settings
 from django.utils import timezone
@@ -60,6 +60,21 @@ class GraphApiError(Exception):
         self.status_code = status_code
         self.code = code
         self.message = message
+
+
+@runtime_checkable
+class EducationGraphSource(Protocol):
+    """Unified 3-method Microsoft Graph Education source seam."""
+
+    def list_enrolled_classes(self) -> list[dict[str, Any]]: ...
+
+    def fetch_class_assignments_delta(
+        self, class_id: str, delta_link: str = ""
+    ) -> tuple[list[dict[str, Any]], str]: ...
+
+    def fetch_assignment_resources(
+        self, class_id: str, assignment_id: str
+    ) -> list[dict[str, Any]]: ...
 
 
 def _extract_graph_error(payload: dict[str, Any], default_message: str) -> tuple[str, str]:

@@ -38,7 +38,7 @@ Return to **Teamly (Dev) → Profile → Notification Capture** and confirm:
 
 ## 2. Simulate a New Teams Assignment Notification
 
-In **Profile → Notification Capture → Dev Simulation Harness (`TEAMLY (DEV)`)**:
+Open **Profile → Developer Tools** (`TEAMLY (DEV)`) → **Android Notification Capture Simulator**:
 
 1. Tap **Simulate New Assignment**.
    - Sends `CS 301 - Data Structures` / `"New assignment: Lab 4: Binary Trees. Due Nov 20 at 11:59 PM"` (`channel_id: "edu_assignments"`, `package_name: "com.microsoft.teams"`) through `enqueueAndFlushNotification` → `POST /api/v1/sync/notifications/ingest/`.
@@ -61,7 +61,7 @@ In **Profile → Notification Capture → Dev Simulation Harness (`TEAMLY (DEV)`
 ## 4. Simulate a Deadline-Shift Update (`DeadlineHistory(source="NOTIF")`)
 
 1. Before shifting, optionally edit **Lab 4: Binary Trees** in the app (add a **Subtask**, **Personal Note**, or change status to **In Progress**) to verify **Teamly-Managed Data** preservation.
-2. In **Profile → Notification Capture → Dev Simulation Harness**, tap **Simulate Deadline Shift**.
+2. In **Profile → Developer Tools → Android Notification Capture Simulator**, tap **Simulate Deadline Shift**.
    - Sends `"Lab 4: Binary Trees due date changed to Nov 25 at 5:00 PM"`.
 3. Confirm the inline banner reports **Simulated deadline shift updated due date (Nov 25) and recorded `DeadlineHistory(source='NOTIF')`**.
 4. Verify:
@@ -87,15 +87,15 @@ In **Profile → Notification Capture → Dev Simulation Harness (`TEAMLY (DEV)`
 
 ## 6. Verify Non-Dev Build Guard (`preview` / `production`)
 
-The Dev Simulation Harness is strictly gated by `isDevNotificationSimulationAllowed()` (`__DEV__ === true` **and** `teamly-dev` / `com.yerdnarthc.teamly.dev` development variant). In `APP_VARIANT=preview` (`Teamly (Preview)`) and `APP_VARIANT=production` (`Teamly`):
-- The Dev Simulation Harness UI is never rendered.
-- `simulateTeamsNotificationCapture()` throws immediately without making any network call.
+The **Developer Tools** entry row, screen, Graph sandbox service, and Notification Capture simulator are strictly gated by `isTeamlyDevBuild()` (`__DEV__ === true` **and** `teamly-dev` / `com.yerdnarthc.teamly.dev` development variant). In `APP_VARIANT=preview` (`Teamly (Preview)`) and `APP_VARIANT=production` (`Teamly`):
+- The Profile **Developer Tools** row and `/developer-tools` screen are never rendered.
+- `simulateTeamsNotificationCapture()` and `graphSandboxService` throw immediately without making any network call.
 
 Automated verification:
 
 ```powershell
 cd teamly-mobile
-npm test -- --watchAll=false __tests__/notificationCaptureDevHarness.test.tsx
+npm test -- --watchAll=false __tests__/notificationCaptureDevHarness.test.tsx __tests__/developerToolsScreen.test.tsx
 ```
 
 ---
@@ -131,3 +131,15 @@ In debuggable builds (`ApplicationInfo.FLAG_DEBUGGABLE`, such as `Teamly (Dev)`)
    adb shell "cmd notification post -S bigtext -t 'Juan Dela Cruz' teamly_test_chat 'Hey did you finish the assignment?'"
    ```
    - Confirm **no** OS heads-up banner appears and **no** record is queued or created when Teamly opens.
+
+---
+
+## 9. Microsoft Graph Education Sandbox (`Profile → Developer Tools`)
+
+Simulate full **Institutional Mode** Microsoft Graph `v1.0` synchronization offline without university Entra ID admin consent:
+
+1. Set `TEAMS_DEMO_FALLBACK=True` in `teamly/.env` and restart the Django server (if disabled, **Developer Tools** displays **DISABLED (403)** with recovery instructions).
+2. Open **Profile → Developer Tools → Microsoft Graph Education Sandbox**.
+3. Tap **Run Graph Sync Now** to enroll the 4 university **Subjects** (`CS 301`, `IT 312`, `MATH 204`, `ENG 201`) and 7 baseline **Assignments**; verify the **Sync Report** banner and **View Sync Diagnostics** link.
+4. Trigger any professor action (**Drop New Assignment**, **Shift Random Deadline**, **Update Instructions & Rubric**, or **Upgrade Notification Assignment**) and tap **Run Graph Sync Now** again to observe delta updates while preserving **Teamly-Managed Data**.
+5. Tap **Reset Sandbox State** and confirm to restore the 7-assignment baseline.
