@@ -34,24 +34,15 @@ class SyncSliceTests(TestCase):
 
     @override_settings(TEAMS_DEMO_FALLBACK=True)
     def test_sync_trigger_post_executes_ingestion(self):
-        term = AcademicTerm.objects.create(
-            name="2026-Term-Sync",
-            starts_on=datetime.date(2026, 1, 1),
-            ends_on=datetime.date(2026, 6, 30),
-        )
-        Subject.objects.create(
-            user=self.user,
-            term=term,
-            name="Operating Systems",
-            teams_group_id="os-group-101",
-        )
         self.client.login(username="sync_user", password="Testpass123!")
         response = self.client.post(reverse("sync:trigger"))
         self.assertRedirects(response, reverse("sync:sync"))
 
+        self.assertEqual(Subject.objects.filter(user=self.user).count(), 4)
+        self.assertEqual(Assignment.objects.filter(user=self.user).count(), 7)
         self.assertTrue(
             Assignment.objects.filter(
-                user=self.user, teams_id="teams-os-group-101-milestone"
+                user=self.user, teams_id="edu-asg-cs301-avl"
             ).exists()
         )
 

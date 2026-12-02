@@ -66,3 +66,21 @@ class AssignmentEvent(models.Model):
 
     def __str__(self):
         return f"{self.kind} — {self.user.username}"
+
+
+class GraphSandboxState(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="graph_sandbox_state",
+    )
+    anchor_at = models.DateTimeField()
+    revision = models.PositiveIntegerField(default=1)
+    state = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "graph_sandbox_state"
+
+    def __str__(self):
+        return f"Sandbox state for {self.user.username} (rev {self.revision})"

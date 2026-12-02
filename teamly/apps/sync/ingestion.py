@@ -95,9 +95,10 @@ def _parse_due_date(raw_due) -> datetime.datetime | None:
 def _find_notification_captured_assignment(user, subject, title: str):
     """
     ADR-0012 Graph-authoritative precedence: locate an existing notification-captured
-    Assignment for `user` matching the same title (preferring the same subject) so
-    live Graph ingestion can upgrade its External Source Data in-place without
-    duplicating the record or hijacking manual student assignments.
+    Assignment for `user` matching the same title (preferring the same subject, then
+    a provisional notif-subj: Subject with the same class name) so live Graph ingestion
+    can upgrade its External Source Data in-place without duplicating the record or
+    hijacking manual student assignments.
     """
     cleaned_title = title.strip()
     if not cleaned_title:
@@ -106,17 +107,31 @@ def _find_notification_captured_assignment(user, subject, title: str):
         _NOTIF_TEAMS_ID_MARKER
         | (Q(source=Assignment.Source.TEAMS) & (Q(teams_id__isnull=True) | Q(teams_id="")))
     )
+    subject_filter = Q(subject=subject) | Q(subject__isnull=True)
+    priority_cases = [When(subject=subject, then=Value(0))]
+    subject_name = (subject.name or "").strip() if subject is not None else ""
+    if subject_name:
+        provisional_match = Q(
+            subject__teams_group_id__startswith="notif-subj:",
+            subject__name__iexact=subject_name,
+        )
+        subject_filter |= provisional_match
+        priority_cases.append(When(provisional_match, then=Value(1)))
+        default_priority = Value(2)
+    else:
+        default_priority = Value(1)
+
     return (
         Assignment.objects.filter(
             user=user,
             title__iexact=cleaned_title,
         )
-        .filter(Q(subject=subject) | Q(subject__isnull=True))
+        .filter(subject_filter)
         .filter(notif_marker)
         .annotate(
             subject_priority=Case(
-                When(subject=subject, then=Value(0)),
-                default=Value(1),
+                *priority_cases,
+                default=default_priority,
                 output_field=IntegerField(),
             )
         )
