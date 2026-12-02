@@ -1,11 +1,30 @@
 import datetime
+import random
 import urllib.parse
 from copy import deepcopy
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
 
 from .models import GraphSandboxState
+
+SANDBOX_ACTIONS: tuple[str, ...] = (
+    "drop_assignment",
+    "shift_deadline",
+    "update_instructions",
+    "upgrade_notification",
+    "reset",
+)
+
+
+class SandboxMutationError(Exception):
+    """Raised when a requested sandbox professor mutation cannot be applied."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 _SANDBOX_CLASSES: tuple[dict[str, str], ...] = (
     {
@@ -222,6 +241,328 @@ _BASELINE_BY_ID: dict[str, dict[str, Any]] = {
     item["id"]: item for item in _BASELINE_ASSIGNMENTS
 }
 
+_DROP_POOL_ASSIGNMENTS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "edu-asg-cs301-dijkstra",
+        "class_id": "edu-class-cs301",
+        "displayName": "Lab 5: Dijkstra Shortest Path Router",
+        "instructions": {
+            "contentType": "html",
+            "content": "<p>Implement Dijkstra's algorithm with a binary min-heap and benchmark sparse graphs.</p>",
+        },
+        "due_offset_hours": 120,
+        "max_points": 100,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-cs301/edu-asg-cs301-dijkstra",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-cs301-dijkstra-spec",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationFileResource",
+                    "displayName": "Lab_5_Dijkstra_Spec.pdf",
+                    "fileUrl": "https://university.sharepoint.com/sites/cs301/Lab_5_Dijkstra_Spec.pdf",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-cs301-hashing",
+        "class_id": "edu-class-cs301",
+        "displayName": "Lab 6: Open Addressing Hash Table",
+        "instructions": {
+            "contentType": "text",
+            "content": "Compare linear probing vs. Robin Hood hashing across load factors 0.5 to 0.9.",
+        },
+        "due_offset_hours": 156,
+        "max_points": 100,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-cs301/edu-asg-cs301-hashing",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-cs301-hashing-rubric",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationFileResource",
+                    "displayName": "Lab_6_Hash_Table_Rubric.pdf",
+                    "fileUrl": "https://university.sharepoint.com/sites/cs301/Lab_6_Hash_Table_Rubric.pdf",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-cs301-midterm-prep",
+        "class_id": "edu-class-cs301",
+        "displayName": "Quiz 2: Amortized Analysis & Heaps",
+        "instructions": {
+            "contentType": "text",
+            "content": "Timed 30-minute online quiz covering potential method and heapify bounds.",
+        },
+        "due_offset_hours": 84,
+        "max_points": 40,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-cs301/edu-asg-cs301-midterm-prep",
+        "resources": [],
+    },
+    {
+        "id": "edu-asg-it312-api-contract",
+        "class_id": "edu-class-it312",
+        "displayName": "Lab 2: OpenAPI 3.1 Contract & Mock Server",
+        "instructions": {
+            "contentType": "html",
+            "content": "<p>Author an OpenAPI 3.1 schema for your capstone service and validate sample payloads.</p>",
+        },
+        "due_offset_hours": 96,
+        "max_points": 80,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-it312/edu-asg-it312-api-contract",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-it312-openapi-link",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationLinkResource",
+                    "displayName": "OpenAPI 3.1 Specification Reference",
+                    "link": "https://spec.openapis.org/oas/v3.1.0",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-it312-ci-pipeline",
+        "class_id": "edu-class-it312",
+        "displayName": "Milestone 3: Automated CI & Test Gate",
+        "instructions": {
+            "contentType": "html",
+            "content": "<p>Configure GitHub Actions to run linting, typechecking, and unit tests on every PR.</p>",
+        },
+        "due_offset_hours": 192,
+        "max_points": 120,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-it312/edu-asg-it312-ci-pipeline",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-it312-ci-rubric",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationFileResource",
+                    "displayName": "CI_Pipeline_Rubric.pdf",
+                    "fileUrl": "https://university.sharepoint.com/sites/it312/CI_Pipeline_Rubric.pdf",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-it312-usability",
+        "class_id": "edu-class-it312",
+        "displayName": "Peer Review: Heuristic Usability Evaluation",
+        "instructions": {
+            "contentType": "text",
+            "content": "Evaluate two peer prototypes against Nielsen's 10 usability heuristics.",
+        },
+        "due_offset_hours": 132,
+        "max_points": 50,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-it312/edu-asg-it312-usability",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-it312-usability-template",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationWordResource",
+                    "displayName": "Usability_Evaluation_Template.docx",
+                    "fileUrl": "https://university.sharepoint.com/sites/it312/Usability_Evaluation_Template.docx",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-math204-pset4",
+        "class_id": "edu-class-math204",
+        "displayName": "Problem Set 4: Modular Arithmetic & RSA",
+        "instructions": {
+            "contentType": "html",
+            "content": "<p>Complete modular inverse derivations and verify RSA key generation by hand.</p>",
+        },
+        "due_offset_hours": 108,
+        "max_points": 90,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-math204/edu-asg-math204-pset4",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-math204-pset4-spec",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationFileResource",
+                    "displayName": "Problem_Set_4_Spec.pdf",
+                    "fileUrl": "https://university.sharepoint.com/sites/math204/Problem_Set_4_Spec.pdf",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-math204-graph-proofs",
+        "class_id": "edu-class-math204",
+        "displayName": "Problem Set 5: Planar Graphs & Euler's Formula",
+        "instructions": {
+            "contentType": "text",
+            "content": "Prove K5 and K3,3 non-planarity and solve chromatic polynomial exercises 1-5.",
+        },
+        "due_offset_hours": 180,
+        "max_points": 80,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-math204/edu-asg-math204-graph-proofs",
+        "resources": [],
+    },
+    {
+        "id": "edu-asg-math204-logic-check",
+        "class_id": "edu-class-math204",
+        "displayName": "Reading Check: Predicate Logic Quantifiers",
+        "instructions": {
+            "contentType": "text",
+            "content": "Complete the 10-question quantifier negation warm-up before lecture.",
+        },
+        "due_offset_hours": 48,
+        "max_points": 20,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-math204/edu-asg-math204-logic-check",
+        "resources": [],
+    },
+    {
+        "id": "edu-asg-eng201-proposal",
+        "class_id": "edu-class-eng201",
+        "displayName": "Capstone Proposal: Executive Summary Draft",
+        "instructions": {
+            "contentType": "html",
+            "content": "<p>Draft a one-page executive summary targeting non-technical stakeholders.</p>",
+        },
+        "due_offset_hours": 96,
+        "max_points": 75,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-eng201/edu-asg-eng201-proposal",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-eng201-proposal-template",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationWordResource",
+                    "displayName": "Executive_Summary_Template.docx",
+                    "fileUrl": "https://university.sharepoint.com/sites/eng201/Executive_Summary_Template.docx",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-eng201-runbook",
+        "class_id": "edu-class-eng201",
+        "displayName": "Technical Lab: Incident Response Runbook",
+        "instructions": {
+            "contentType": "text",
+            "content": "Write a concise, actionable runbook for triaging a database connection-pool outage.",
+        },
+        "due_offset_hours": 168,
+        "max_points": 100,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-eng201/edu-asg-eng201-runbook",
+        "resources": [
+            {
+                "@odata.type": "#microsoft.graph.educationAssignmentResource",
+                "id": "res-eng201-runbook-rubric",
+                "resource": {
+                    "@odata.type": "#microsoft.graph.educationFileResource",
+                    "displayName": "Runbook_Grading_Rubric.pdf",
+                    "fileUrl": "https://university.sharepoint.com/sites/eng201/Runbook_Grading_Rubric.pdf",
+                },
+            },
+        ],
+    },
+    {
+        "id": "edu-asg-eng201-style-audit",
+        "class_id": "edu-class-eng201",
+        "displayName": "Editing Workshop: Active Voice & Plain Language",
+        "instructions": {
+            "contentType": "text",
+            "content": "Revise the provided 400-word legacy manual excerpt for clarity and conciseness.",
+        },
+        "due_offset_hours": 72,
+        "max_points": 40,
+        "webUrl": "https://teams.microsoft.com/l/entity/edu-class-eng201/edu-asg-eng201-style-audit",
+        "resources": [],
+    },
+)
+
+_NOTIFICATION_UPGRADE_ASSIGNMENT: dict[str, Any] = {
+    "id": "edu-asg-cs301-lab4-binary-trees",
+    "class_id": "edu-class-cs301",
+    "displayName": "Lab 4: Binary Trees",
+    "instructions": {
+        "contentType": "html",
+        "content": (
+            "<p>Implement binary tree traversals (preorder, inorder, postorder, level-order) "
+            "and lowest common ancestor queries with full edge-case coverage.</p>"
+        ),
+    },
+    "due_offset_hours": 96,
+    "max_points": 100,
+    "webUrl": "https://teams.microsoft.com/l/entity/edu-class-cs301/edu-asg-cs301-lab4-binary-trees",
+    "resources": [
+        {
+            "@odata.type": "#microsoft.graph.educationAssignmentResource",
+            "id": "res-cs301-lab4-spec",
+            "resource": {
+                "@odata.type": "#microsoft.graph.educationFileResource",
+                "displayName": "Lab_4_Binary_Trees_Spec.pdf",
+                "fileUrl": "https://university.sharepoint.com/sites/cs301/Lab_4_Binary_Trees_Spec.pdf",
+            },
+        },
+        {
+            "@odata.type": "#microsoft.graph.educationAssignmentResource",
+            "id": "res-cs301-lab4-rubric",
+            "resource": {
+                "@odata.type": "#microsoft.graph.educationFileResource",
+                "displayName": "Lab_4_Binary_Trees_Rubric.pdf",
+                "fileUrl": "https://university.sharepoint.com/sites/cs301/Lab_4_Binary_Trees_Rubric.pdf",
+            },
+        },
+    ],
+}
+
+_DROP_POOL_BY_ID: dict[str, dict[str, Any]] = {
+    item["id"]: item for item in _DROP_POOL_ASSIGNMENTS
+}
+_ALL_CATALOG_BY_ID: dict[str, dict[str, Any]] = {
+    **_BASELINE_BY_ID,
+    **_DROP_POOL_BY_ID,
+    _NOTIFICATION_UPGRADE_ASSIGNMENT["id"]: _NOTIFICATION_UPGRADE_ASSIGNMENT,
+}
+
+_DEADLINE_SHIFT_DELTAS: tuple[int, ...] = (-24, -12, 24, 48, 72)
+
+_INSTRUCTION_ADDONS: tuple[tuple[str, dict[str, Any]], ...] = (
+    (
+        "Clarification: Include complexity analysis and edge-case test results in your submission.",
+        {
+            "@odata.type": "#microsoft.graph.educationAssignmentResource",
+            "resource": {
+                "@odata.type": "#microsoft.graph.educationFileResource",
+                "displayName": "Updated_Grading_Rubric.pdf",
+                "fileUrl": "https://university.sharepoint.com/sites/shared/Updated_Grading_Rubric_{slug}.pdf",
+            },
+        },
+    ),
+    (
+        "Update: Added reference checklist and formatting guidelines from today's lecture.",
+        {
+            "@odata.type": "#microsoft.graph.educationAssignmentResource",
+            "resource": {
+                "@odata.type": "#microsoft.graph.educationFileResource",
+                "displayName": "Submission_Checklist_Spec.pdf",
+                "fileUrl": "https://university.sharepoint.com/sites/shared/Submission_Checklist_{slug}.pdf",
+            },
+        },
+    ),
+    (
+        "Note: Office-hours FAQ link attached below for common setup questions.",
+        {
+            "@odata.type": "#microsoft.graph.educationAssignmentResource",
+            "resource": {
+                "@odata.type": "#microsoft.graph.educationLinkResource",
+                "displayName": "Course FAQ & Worked Examples",
+                "link": "https://university.sharepoint.com/sites/shared/faq/{slug}",
+            },
+        },
+    ),
+)
+
 
 def default_sandbox_state() -> dict[str, Any]:
     return {
@@ -304,12 +645,17 @@ class OfflineGraphSandboxClient:
             due_dt_iso = due_dt.isoformat()
 
         instructions = deepcopy(spec["instructions"])
-        extra_note = (state.get("instruction_revisions") or {}).get(asg_id)
-        if extra_note:
-            if instructions.get("contentType") == "html":
-                instructions["content"] = f"{instructions['content']}<p>{extra_note}</p>"
-            else:
-                instructions["content"] = f"{instructions['content']}\n\n{extra_note}"
+        extra_notes = (state.get("instruction_revisions") or {}).get(asg_id)
+        if isinstance(extra_notes, str) and extra_notes:
+            extra_notes = [extra_notes]
+        if isinstance(extra_notes, list):
+            for note in extra_notes:
+                if not note:
+                    continue
+                if instructions.get("contentType") == "html":
+                    instructions["content"] = f"{instructions['content']}<p>{note}</p>"
+                else:
+                    instructions["content"] = f"{instructions['content']}\n\n{note}"
 
         return {
             "id": asg_id,
@@ -329,14 +675,32 @@ class OfflineGraphSandboxClient:
             "webUrl": spec["webUrl"],
         }
 
+    def _active_specs_for_class(
+        self, class_id: str, state: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        specs = [
+            spec for spec in _BASELINE_ASSIGNMENTS if spec["class_id"] == class_id
+        ]
+        dropped_ids = state.get("dropped_assignment_ids") or []
+        for asg_id in dropped_ids:
+            spec = _DROP_POOL_BY_ID.get(asg_id)
+            if spec is not None and spec["class_id"] == class_id:
+                specs.append(spec)
+        if (
+            state.get("notification_upgrade_enabled")
+            and class_id == _NOTIFICATION_UPGRADE_ASSIGNMENT["class_id"]
+        ):
+            specs.append(_NOTIFICATION_UPGRADE_ASSIGNMENT)
+        return specs
+
     def fetch_class_assignments_delta(
         self, class_id: str, delta_link: str = ""
     ) -> tuple[list[dict[str, Any]], str]:
         sandbox = self._get_state()
+        state = sandbox.state or {}
         assignments = [
             self._build_assignment_payload(spec, sandbox)
-            for spec in _BASELINE_ASSIGNMENTS
-            if spec["class_id"] == class_id
+            for spec in self._active_specs_for_class(class_id, state)
         ]
         encoded_class_id = urllib.parse.quote(class_id, safe="")
         new_delta_link = (
@@ -349,7 +713,7 @@ class OfflineGraphSandboxClient:
         self, class_id: str, assignment_id: str
     ) -> list[dict[str, Any]]:
         sandbox = self._get_state()
-        spec = _BASELINE_BY_ID.get(assignment_id)
+        spec = _ALL_CATALOG_BY_ID.get(assignment_id)
         resources: list[dict[str, Any]] = []
         if spec is not None and spec["class_id"] == class_id:
             resources.extend(deepcopy(spec.get("resources") or []))
@@ -360,3 +724,163 @@ class OfflineGraphSandboxClient:
         if isinstance(added, list):
             resources.extend(deepcopy(added))
         return resources
+
+
+def _normalized_state(raw_state: Any) -> dict[str, Any]:
+    base = default_sandbox_state()
+    if isinstance(raw_state, dict):
+        for key in base:
+            if key in raw_state and raw_state[key] is not None:
+                base[key] = deepcopy(raw_state[key])
+    return base
+
+
+def _active_assignments_from_state(state: dict[str, Any]) -> list[dict[str, Any]]:
+    active = list(_BASELINE_ASSIGNMENTS)
+    for asg_id in state.get("dropped_assignment_ids") or []:
+        spec = _DROP_POOL_BY_ID.get(asg_id)
+        if spec is not None:
+            active.append(spec)
+    if state.get("notification_upgrade_enabled"):
+        active.append(_NOTIFICATION_UPGRADE_ASSIGNMENT)
+    return active
+
+
+def get_sandbox_status_for_user(
+    user, *, now: datetime.datetime | None = None
+) -> dict[str, Any]:
+    sandbox = get_or_create_sandbox_state(user, now=now)
+    state = _normalized_state(sandbox.state)
+    dropped_ids = state["dropped_assignment_ids"]
+    active = _active_assignments_from_state(state)
+    return {
+        "enabled": bool(getattr(settings, "TEAMS_DEMO_FALLBACK", False)),
+        "revision": sandbox.revision,
+        "anchor_at": sandbox.anchor_at.isoformat(),
+        "class_count": len(_SANDBOX_CLASSES),
+        "baseline_assignment_count": len(_BASELINE_ASSIGNMENTS),
+        "active_assignment_count": len(active),
+        "dropped_count": len(dropped_ids),
+        "remaining_pool_count": max(0, len(_DROP_POOL_ASSIGNMENTS) - len(dropped_ids)),
+        "shifted_deadline_count": len(state["deadline_shift_hours"]),
+        "updated_instructions_count": len(state["instruction_revisions"]),
+        "notification_upgrade_enabled": bool(state["notification_upgrade_enabled"]),
+        "last_action": state["last_action"],
+    }
+
+
+def mutate_sandbox_for_user(
+    user,
+    *,
+    action: str,
+    seed: int | None = None,
+    now: datetime.datetime | None = None,
+) -> dict[str, Any]:
+    if action not in SANDBOX_ACTIONS:
+        raise SandboxMutationError(
+            "invalid_action",
+            f"Unsupported sandbox action '{action}'.",
+        )
+
+    current_now = now or timezone.now()
+    sandbox = get_or_create_sandbox_state(user, now=current_now)
+    state = _normalized_state(sandbox.state)
+    rng = random.Random(seed) if seed is not None else random.Random()
+
+    target_id: str | None = None
+    target_title: str | None = None
+    summary = ""
+
+    if action == "drop_assignment":
+        already_dropped = set(state["dropped_assignment_ids"])
+        remaining = [
+            spec for spec in _DROP_POOL_ASSIGNMENTS if spec["id"] not in already_dropped
+        ]
+        if not remaining:
+            raise SandboxMutationError(
+                "pool_exhausted",
+                "All curated pool assignments have already been dropped. Reset the sandbox to start over.",
+            )
+        chosen = rng.choice(remaining)
+        state["dropped_assignment_ids"].append(chosen["id"])
+        target_id = chosen["id"]
+        target_title = chosen["displayName"]
+        summary = f"Dropped new assignment '{target_title}'."
+
+    elif action == "shift_deadline":
+        candidates = [
+            spec
+            for spec in _active_assignments_from_state(state)
+            if spec.get("due_offset_hours") is not None
+        ]
+        chosen = rng.choice(candidates)
+        delta_hours = rng.choice(_DEADLINE_SHIFT_DELTAS)
+        target_id = chosen["id"]
+        target_title = chosen["displayName"]
+        prev_shift = int(state["deadline_shift_hours"].get(target_id, 0))
+        state["deadline_shift_hours"][target_id] = prev_shift + delta_hours
+        direction = f"+{delta_hours}h" if delta_hours > 0 else f"{delta_hours}h"
+        summary = f"Shifted deadline for '{target_title}' by {direction}."
+
+    elif action == "update_instructions":
+        candidates = _active_assignments_from_state(state)
+        chosen = rng.choice(candidates)
+        note, resource_template = rng.choice(_INSTRUCTION_ADDONS)
+        target_id = chosen["id"]
+        target_title = chosen["displayName"]
+
+        revisions = state["instruction_revisions"].get(target_id)
+        if not isinstance(revisions, list):
+            revisions = [revisions] if revisions else []
+        revisions.append(f"[Rev {sandbox.revision + 1}] {note}")
+        state["instruction_revisions"][target_id] = revisions
+
+        slug = f"{target_id}-r{sandbox.revision + 1}"
+        new_res = deepcopy(resource_template)
+        new_res["id"] = f"res-addon-{slug}"
+        res_inner = new_res["resource"]
+        if "fileUrl" in res_inner:
+            res_inner["fileUrl"] = res_inner["fileUrl"].format(slug=slug)
+        if "link" in res_inner:
+            res_inner["link"] = res_inner["link"].format(slug=slug)
+
+        added = state["added_resources"].get(target_id)
+        if not isinstance(added, list):
+            added = []
+        added.append(new_res)
+        state["added_resources"][target_id] = added
+        summary = (
+            f"Updated instructions and attached '{res_inner['displayName']}' "
+            f"for '{target_title}'."
+        )
+
+    elif action == "upgrade_notification":
+        state["notification_upgrade_enabled"] = True
+        target_id = _NOTIFICATION_UPGRADE_ASSIGNMENT["id"]
+        target_title = _NOTIFICATION_UPGRADE_ASSIGNMENT["displayName"]
+        summary = (
+            "Enabled authoritative Graph fixture for 'CS 301 - Data Structures' / "
+            f"'{target_title}'."
+        )
+
+    elif action == "reset":
+        state = default_sandbox_state()
+        summary = "Reset offline Graph sandbox to baseline state."
+
+    sandbox.revision += 1
+    state["last_action"] = {
+        "action": action,
+        "summary": summary,
+        "target_assignment_id": target_id,
+        "target_title": target_title,
+        "revision": sandbox.revision,
+        "at": current_now.isoformat(),
+    }
+    sandbox.state = state
+    sandbox.save(update_fields=["revision", "state", "updated_at"])
+
+    return {
+        "action": action,
+        "summary": summary,
+        "sandbox": get_sandbox_status_for_user(user, now=current_now),
+    }

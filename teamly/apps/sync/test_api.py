@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.academic.models import AcademicTerm, Subject
 from apps.assignments.models import Assignment, Priority, Status
-from apps.sync.models import AssignmentEvent
+from apps.sync.models import AssignmentEvent, GraphSandboxState
 
 
 @override_settings(TEAMS_DEMO_FALLBACK=True)
@@ -153,3 +153,64 @@ class SyncApiTests(TestCase):
         self.assertEqual(repeat_a.data["created_count"], 0)
         self.assertEqual(repeat_a.data["unchanged_count"], 7)
         self.assertEqual(Assignment.objects.filter(teams_id=shared_teams_id).count(), 2)
+
+
+class DemoSandboxApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="sandbox_api_user", password="Password123!"
+        )
+        self.client.force_authenticate(user=self.user)
+
+    @override_settings(TEAMS_DEMO_FALLBACK=False)
+    def test_demo_endpoints_return_403_when_fallback_disabled(self):
+        status_resp = self.client.get(reverse("api_v1_sync:sync-demo-status"))
+        self.assertEqual(status_resp.status_code, 403)
+        self.assertEqual(status_resp.data["error_code"], "demo_fallback_disabled")
+
+        mutate_resp = self.client.post(
+            reverse("api_v1_sync:sync-demo-mutate"),
+            {"action": "drop_assignment"},
+            format="json",
+        )
+        self.assertEqual(mutate_resp.status_code, 403)
+        self.assertFalse(GraphSandboxState.objects.filter(user=self.user).exists())
+
+        history_resp = self.client.get(reverse("api_v1_sync:sync-history"))
+        self.assertEqual(history_resp.status_code, 200)
+        self.assertFalse(history_resp.data["demo_fallback_enabled"])
+
+    @override_settings(TEAMS_DEMO_FALLBACK=True)
+    def test_demo_endpoints_require_auth_and_mutate_sandbox_when_enabled(self):
+        self.client.force_authenticate(user=None)
+        self.assertEqual(
+            self.client.get(reverse("api_v1_sync:sync-demo-status")).status_code, 401
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("api_v1_sync:sync-demo-mutate"),
+                {"action": "drop_assignment"},
+                format="json",
+            ).status_code,
+            401,
+        )
+
+        self.client.force_authenticate(user=self.user)
+        history_resp = self.client.get(reverse("api_v1_sync:sync-history"))
+        self.assertTrue(history_resp.data["demo_fallback_enabled"])
+
+        status_resp = self.client.get(reverse("api_v1_sync:sync-demo-status"))
+        self.assertEqual(status_resp.status_code, 200)
+        self.assertTrue(status_resp.data["enabled"])
+        self.assertEqual(status_resp.data["revision"], 1)
+
+        mutate_resp = self.client.post(
+            reverse("api_v1_sync:sync-demo-mutate"),
+            {"action": "drop_assignment", "seed": 123},
+            format="json",
+        )
+        self.assertEqual(mutate_resp.status_code, 200)
+        self.assertEqual(mutate_resp.data["action"], "drop_assignment")
+        self.assertEqual(mutate_resp.data["sandbox"]["revision"], 2)
+        self.assertEqual(mutate_resp.data["sandbox"]["dropped_count"], 1)

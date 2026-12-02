@@ -330,6 +330,7 @@ def get_sync_diagnostics(user) -> dict:
     ms_account = MicrosoftAccount.objects.filter(user=user).first()
 
     return {
+        "demo_fallback_enabled": bool(getattr(settings, "TEAMS_DEMO_FALLBACK", False)),
         "summary": {
             "total_runs": total_runs,
             "total_events": total_events,

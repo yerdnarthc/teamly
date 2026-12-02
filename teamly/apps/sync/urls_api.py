@@ -1,5 +1,7 @@
 from django.urls import path
 from .views_api import (
+    DemoSandboxMutateApiView,
+    DemoSandboxStatusApiView,
     MicrosoftAuthUrlApiView,
     MicrosoftCallbackApiView,
     MicrosoftDisconnectApiView,
@@ -13,6 +15,8 @@ app_name = "api_v1_sync"
 urlpatterns = [
     path("teams/", SyncTeamsApiView.as_view(), name="sync-teams"),
     path("history/", SyncHistoryApiView.as_view(), name="sync-history"),
+    path("demo/status/", DemoSandboxStatusApiView.as_view(), name="sync-demo-status"),
+    path("demo/mutate/", DemoSandboxMutateApiView.as_view(), name="sync-demo-mutate"),
     path(
         "notifications/ingest/",
         NotificationIngestApiView.as_view(),
