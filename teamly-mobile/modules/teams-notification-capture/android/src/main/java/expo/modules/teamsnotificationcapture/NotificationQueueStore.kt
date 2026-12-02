@@ -21,6 +21,45 @@ object NotificationQueueCodec {
     }
   }
 
+  fun dedupKey(item: CapturedNotification): String {
+    val pkg = item.packageName.trim().lowercase()
+    val title = item.title.trim().lowercase()
+    val text = item.text.trim().lowercase()
+    return "$pkg|$title|$text"
+  }
+
+  private fun serializeBounded(
+    items: List<CapturedNotification>,
+    maxSize: Int
+  ): String {
+    val bounded = if (items.size > maxSize) {
+      items.subList(items.size - maxSize, items.size)
+    } else {
+      items
+    }
+    val array = JSONArray()
+    bounded.forEach { array.put(it.toJson()) }
+    return array.toString()
+  }
+
+  fun appendIfNew(
+    existingJson: String?,
+    item: CapturedNotification,
+    maxSize: Int = MAX_QUEUE_SIZE
+  ): Pair<String, Boolean> {
+    val current = parse(existingJson).toMutableList()
+    val candidateKey = dedupKey(item)
+    val alreadyExists = current.any { existing ->
+      existing.id == item.id || dedupKey(existing) == candidateKey
+    }
+    if (alreadyExists) {
+      return (existingJson ?: "[]") to false
+    }
+
+    current.add(item)
+    return serializeBounded(current, maxSize) to true
+  }
+
   fun append(
     existingJson: String?,
     item: CapturedNotification,
@@ -28,15 +67,7 @@ object NotificationQueueCodec {
   ): String {
     val current = parse(existingJson).toMutableList()
     current.add(item)
-    val bounded = if (current.size > maxSize) {
-      current.subList(current.size - maxSize, current.size)
-    } else {
-      current
-    }
-
-    val array = JSONArray()
-    bounded.forEach { array.put(it.toJson()) }
-    return array.toString()
+    return serializeBounded(current, maxSize)
   }
 }
 
@@ -54,12 +85,15 @@ class NotificationQueueStore(context: Context) {
     prefs.edit().putBoolean(KEY_CAPTURE_ENABLED, enabled).apply()
   }
 
-  fun enqueue(item: CapturedNotification) = synchronized(LOCK) {
-    val updated = NotificationQueueCodec.append(
+  fun enqueue(item: CapturedNotification): Boolean = synchronized(LOCK) {
+    val (updated, wasAdded) = NotificationQueueCodec.appendIfNew(
       prefs.getString(KEY_PENDING_QUEUE, null),
       item
     )
-    prefs.edit().putString(KEY_PENDING_QUEUE, updated).apply()
+    if (wasAdded) {
+      prefs.edit().putString(KEY_PENDING_QUEUE, updated).apply()
+    }
+    wasAdded
   }
 
   fun drainAll(): List<CapturedNotification> = synchronized(LOCK) {

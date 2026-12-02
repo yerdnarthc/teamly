@@ -1,4 +1,4 @@
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { onlineManager } from "@tanstack/react-query";
 
@@ -19,6 +19,7 @@ import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
   mapCapturedNotificationToIngestPayload,
+  requestPostNotificationsPermission,
   resetNotificationCaptureServiceForTests,
   startNotificationCaptureBridge,
 } from "../notificationCaptureService";
@@ -299,5 +300,53 @@ describe("notificationCaptureService", () => {
 
     await clearPendingNotificationQueue();
     expect(useCaptureToastStore.getState().queue).toHaveLength(0);
+  });
+
+  it("handles POST_NOTIFICATIONS runtime permission across Android 33+, Android <33, and iOS", async () => {
+    const originalOs = Platform.OS;
+    const originalVersionDescriptor = Object.getOwnPropertyDescriptor(
+      Platform,
+      "Version"
+    );
+    const setPlatformVersion = (version: number | string) => {
+      Object.defineProperty(Platform, "Version", {
+        configurable: true,
+        value: version,
+      });
+    };
+    const checkSpy = jest.spyOn(PermissionsAndroid, "check");
+    const requestSpy = jest.spyOn(PermissionsAndroid, "request");
+
+    try {
+      Platform.OS = "ios";
+      await expect(requestPostNotificationsPermission()).resolves.toBe(true);
+      expect(checkSpy).not.toHaveBeenCalled();
+
+      Platform.OS = "android";
+      setPlatformVersion(32);
+      await expect(requestPostNotificationsPermission()).resolves.toBe(true);
+      expect(checkSpy).not.toHaveBeenCalled();
+
+      setPlatformVersion(33);
+      checkSpy.mockResolvedValueOnce(true);
+      await expect(requestPostNotificationsPermission()).resolves.toBe(true);
+      expect(requestSpy).not.toHaveBeenCalled();
+
+      checkSpy.mockResolvedValueOnce(false);
+      requestSpy.mockResolvedValueOnce(PermissionsAndroid.RESULTS.GRANTED);
+      await expect(requestPostNotificationsPermission()).resolves.toBe(true);
+      expect(requestSpy).toHaveBeenCalledWith("android.permission.POST_NOTIFICATIONS");
+
+      checkSpy.mockResolvedValueOnce(false);
+      requestSpy.mockResolvedValueOnce(PermissionsAndroid.RESULTS.DENIED);
+      await expect(requestPostNotificationsPermission()).resolves.toBe(false);
+    } finally {
+      Platform.OS = originalOs;
+      if (originalVersionDescriptor) {
+        Object.defineProperty(Platform, "Version", originalVersionDescriptor);
+      }
+      checkSpy.mockRestore();
+      requestSpy.mockRestore();
+    }
   });
 });

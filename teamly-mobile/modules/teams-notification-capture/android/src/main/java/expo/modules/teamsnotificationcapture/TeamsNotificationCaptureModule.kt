@@ -17,7 +17,18 @@ class TeamsNotificationCaptureModule : Module() {
 
     Events(EVENT_NOTIFICATION_CAPTURED)
 
+    OnActivityEntersForeground {
+      TeamsNotificationListenerService.isAppInForeground = true
+    }
+
+    OnActivityEntersBackground {
+      TeamsNotificationListenerService.isAppInForeground = false
+    }
+
     OnStartObserving(EVENT_NOTIFICATION_CAPTURED) {
+      if (appContext.currentActivity != null) {
+        TeamsNotificationListenerService.isAppInForeground = true
+      }
       TeamsNotificationListenerService.onNotificationCaptured = { captured ->
         sendEvent(EVENT_NOTIFICATION_CAPTURED, captured.toMap())
       }
@@ -28,6 +39,7 @@ class TeamsNotificationCaptureModule : Module() {
     }
 
     OnDestroy {
+      TeamsNotificationListenerService.isAppInForeground = false
       TeamsNotificationListenerService.onNotificationCaptured = null
     }
 

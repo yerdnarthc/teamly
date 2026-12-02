@@ -6,6 +6,7 @@ import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
   openNotificationAccessSettings,
+  requestPostNotificationsPermission,
   setCaptureEnabled,
   subscribePendingCount,
   type NotificationCaptureSnapshot,
@@ -23,6 +24,7 @@ jest.mock("lucide-react-native", () => ({
 jest.mock("../src/services/notificationCaptureService", () => ({
   getNotificationCaptureSnapshot: jest.fn(),
   openNotificationAccessSettings: jest.fn(),
+  requestPostNotificationsPermission: jest.fn(async () => true),
   setCaptureEnabled: jest.fn(),
   drainAndFlushPendingNotifications: jest.fn(async () => {}),
   subscribePendingCount: jest.fn(() => () => {}),
@@ -30,6 +32,7 @@ jest.mock("../src/services/notificationCaptureService", () => ({
 
 const mockedGetSnapshot = getNotificationCaptureSnapshot as jest.Mock;
 const mockedOpenSettings = openNotificationAccessSettings as jest.Mock;
+const mockedRequestPostNotif = requestPostNotificationsPermission as jest.Mock;
 const mockedSetCaptureEnabled = setCaptureEnabled as jest.Mock;
 const mockedDrainAndFlush = drainAndFlushPendingNotifications as jest.Mock;
 const mockedSubscribePending = subscribePendingCount as jest.Mock;
@@ -133,6 +136,7 @@ describe("NotificationCaptureCard", () => {
     });
 
     expect(mockedSetCaptureEnabled).toHaveBeenCalledWith(true);
+    expect(mockedRequestPostNotif).toHaveBeenCalledTimes(1);
     expect(mockedDrainAndFlush).toHaveBeenCalledTimes(1);
     expect(getByText("ACTIVE")).toBeTruthy();
 

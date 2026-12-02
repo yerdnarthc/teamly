@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification
 class TeamsNotificationListenerService : NotificationListenerService() {
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
     if (sbn == null) return
+    if (sbn.packageName == applicationContext.packageName) return
     if (sbn.packageName != TeamsNotificationFilter.TEAMS_PACKAGE_NAME) return
 
     val store = NotificationQueueStore(applicationContext)
@@ -54,11 +55,19 @@ class TeamsNotificationListenerService : NotificationListenerService() {
       capturedAt = System.currentTimeMillis()
     )
 
-    store.enqueue(captured)
-    onNotificationCaptured?.invoke(captured)
+    val wasAdded = store.enqueue(captured)
+    val foregroundListener = onNotificationCaptured
+    if (isAppInForeground && foregroundListener != null) {
+      foregroundListener.invoke(captured)
+    } else if (wasAdded) {
+      CaptureNotificationPoster.postIfPermitted(applicationContext, captured)
+    }
   }
 
   companion object {
+    @Volatile
+    var isAppInForeground: Boolean = false
+
     @Volatile
     var onNotificationCaptured: ((CapturedNotification) -> Unit)? = null
   }

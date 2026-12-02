@@ -114,8 +114,19 @@ describe("withTeamsNotificationCapture config plugin", () => {
   const withTeamsNotificationCapture = require("../modules/teams-notification-capture/app.plugin.js");
 
   it("injects the NotificationListenerService entry idempotently and preserves existing services", () => {
-    const modResults = {
+    const modResults: {
       manifest: {
+        "uses-permission"?: { $: { "android:name": string } }[];
+        application: {
+          $: { "android:name": string };
+          service: { $: { "android:name": string } }[];
+        }[];
+      };
+    } = {
+      manifest: {
+        "uses-permission": [
+          { $: { "android:name": "android.permission.INTERNET" } },
+        ],
         application: [
           {
             $: { "android:name": ".MainApplication" },
@@ -138,6 +149,12 @@ describe("withTeamsNotificationCapture config plugin", () => {
 
     runPlugin({});
     runPlugin({});
+
+    const permissions = modResults.manifest["uses-permission"];
+    expect(permissions).toEqual([
+      { $: { "android:name": "android.permission.INTERNET" } },
+      { $: { "android:name": "android.permission.POST_NOTIFICATIONS" } },
+    ]);
 
     const services = modResults.manifest.application[0].service;
     expect(services).toHaveLength(2);

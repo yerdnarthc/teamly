@@ -1,4 +1,9 @@
-import { AppState, type AppStateStatus } from "react-native";
+import {
+  AppState,
+  PermissionsAndroid,
+  Platform,
+  type AppStateStatus,
+} from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { onlineManager } from "@tanstack/react-query";
 
@@ -207,6 +212,35 @@ export function subscribePendingCount(
 }
 
 export { openNotificationAccessSettings, setCaptureEnabled };
+
+export async function requestPostNotificationsPermission(): Promise<boolean> {
+  if (Platform.OS !== "android") {
+    return true;
+  }
+
+  const apiLevel =
+    typeof Platform.Version === "number"
+      ? Platform.Version
+      : Number(Platform.Version);
+  if (Number.isNaN(apiLevel) || apiLevel < 33) {
+    return true;
+  }
+
+  const permission =
+    PermissionsAndroid.PERMISSIONS?.POST_NOTIFICATIONS ??
+    ("android.permission.POST_NOTIFICATIONS" as const);
+
+  try {
+    const alreadyGranted = await PermissionsAndroid.check(permission);
+    if (alreadyGranted) {
+      return true;
+    }
+    const result = await PermissionsAndroid.request(permission);
+    return result === PermissionsAndroid.RESULTS.GRANTED;
+  } catch {
+    return false;
+  }
+}
 
 async function runDrainAndFlush(): Promise<NotificationFlushSummary> {
   await hydratePendingQueue();

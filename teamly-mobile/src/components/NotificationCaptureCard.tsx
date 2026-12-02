@@ -20,6 +20,7 @@ import {
   drainAndFlushPendingNotifications,
   getNotificationCaptureSnapshot,
   openNotificationAccessSettings,
+  requestPostNotificationsPermission,
   setCaptureEnabled,
   subscribePendingCount,
   type NotificationCaptureSnapshot,
@@ -119,6 +120,7 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
     setCaptureEnabled(nextEnabled);
     refreshSnapshot();
     if (nextEnabled) {
+      void requestPostNotificationsPermission();
       void drainAndFlushPendingNotifications();
     }
   };
