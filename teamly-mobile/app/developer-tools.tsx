@@ -112,9 +112,6 @@ function DeveloperToolsContent() {
     retry: false,
   });
 
-  const sandboxDisabled =
-    statusQuery.isError && isDemoFallbackDisabledError(statusQuery.error);
-
   const mutateMutation = useMutation({
     mutationFn: (action: GraphSandboxAction) => mutateGraphSandbox(action),
     onSuccess: (res) => {
@@ -194,7 +191,36 @@ function DeveloperToolsContent() {
   };
 
   const sandbox = statusQuery.data;
+  const sandboxDisabled =
+    (statusQuery.isError && isDemoFallbackDisabledError(statusQuery.error)) ||
+    sandbox?.enabled === false;
+  const sandboxUnavailable =
+    statusQuery.isLoading || statusQuery.isError || sandboxDisabled;
   const sandboxBusy = mutateMutation.isPending || syncMutation.isPending;
+
+  const statusPill = sandboxDisabled
+    ? {
+        bg: "bg-amber-50 dark:bg-amber-950/70",
+        text: "text-amber-700 dark:text-amber-300",
+        label: "DISABLED (403)",
+      }
+    : statusQuery.isLoading
+      ? {
+          bg: "bg-slate-100 dark:bg-slate-800",
+          text: "text-slate-600 dark:text-slate-300",
+          label: "CHECKING...",
+        }
+      : statusQuery.isError
+        ? {
+            bg: "bg-amber-50 dark:bg-amber-950/70",
+            text: "text-amber-700 dark:text-amber-300",
+            label: "UNAVAILABLE",
+          }
+        : {
+            bg: "bg-emerald-50 dark:bg-emerald-950/70",
+            text: "text-emerald-700 dark:text-emerald-300",
+            label: "SANDBOX ACTIVE",
+          };
 
   return (
     <SafeAreaView
@@ -269,20 +295,10 @@ function DeveloperToolsContent() {
 
             <View
               testID="sandbox-status-pill"
-              className={`px-2.5 py-1 rounded-[8px] ${
-                sandboxDisabled
-                  ? "bg-amber-50 dark:bg-amber-950/70"
-                  : "bg-emerald-50 dark:bg-emerald-950/70"
-              }`}
+              className={`px-2.5 py-1 rounded-[8px] ${statusPill.bg}`}
             >
-              <Text
-                className={`font-mono text-[10px] font-bold ${
-                  sandboxDisabled
-                    ? "text-amber-700 dark:text-amber-300"
-                    : "text-emerald-700 dark:text-emerald-300"
-                }`}
-              >
-                {sandboxDisabled ? "DISABLED (403)" : "SANDBOX ACTIVE"}
+              <Text className={`font-mono text-[10px] font-bold ${statusPill.text}`}>
+                {statusPill.label}
               </Text>
             </View>
           </View>
@@ -292,38 +308,24 @@ function DeveloperToolsContent() {
               testID="sandbox-metrics-row"
               className="flex-row gap-2 mb-4"
             >
-              <View className="flex-1 bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Classes
-                </Text>
-                <Text className="font-mono text-base font-bold text-slate-950 dark:text-slate-50 mt-0.5">
-                  {sandbox.class_count}
-                </Text>
-              </View>
-              <View className="flex-1 bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Active
-                </Text>
-                <Text className="font-mono text-base font-bold text-slate-950 dark:text-slate-50 mt-0.5">
-                  {sandbox.active_assignment_count}
-                </Text>
-              </View>
-              <View className="flex-1 bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Revision
-                </Text>
-                <Text className="font-mono text-base font-bold text-slate-950 dark:text-slate-50 mt-0.5">
-                  r{sandbox.revision}
-                </Text>
-              </View>
-              <View className="flex-1 bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Pool
-                </Text>
-                <Text className="font-mono text-base font-bold text-slate-950 dark:text-slate-50 mt-0.5">
-                  {sandbox.remaining_pool_count}
-                </Text>
-              </View>
+              {[
+                { label: "Classes", value: String(sandbox.class_count) },
+                { label: "Active", value: String(sandbox.active_assignment_count) },
+                { label: "Revision", value: `r${sandbox.revision}` },
+                { label: "Pool", value: String(sandbox.remaining_pool_count) },
+              ].map((metric) => (
+                <View
+                  key={metric.label}
+                  className="flex-1 bg-slate-50 dark:bg-slate-800 rounded-[12px] p-3"
+                >
+                  <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {metric.label}
+                  </Text>
+                  <Text className="font-mono text-base font-bold text-slate-950 dark:text-slate-50 mt-0.5">
+                    {metric.value}
+                  </Text>
+                </View>
+              ))}
             </View>
           ) : null}
 
@@ -354,10 +356,10 @@ function DeveloperToolsContent() {
               <PressableScale
                 key={btn.action}
                 testID={btn.testID}
-                disabled={sandboxBusy || sandboxDisabled}
+                disabled={sandboxBusy || sandboxUnavailable}
                 onPress={() => mutateMutation.mutate(btn.action)}
                 className={`min-h-[48px] rounded-[12px] bg-slate-50 dark:bg-slate-800 px-4 py-3 justify-center ${
-                  sandboxBusy || sandboxDisabled ? "opacity-60" : ""
+                  sandboxBusy || sandboxUnavailable ? "opacity-60" : ""
                 }`}
               >
                 <Text className="text-xs font-bold text-slate-950 dark:text-slate-50">
@@ -395,10 +397,10 @@ function DeveloperToolsContent() {
           {/* Primary 1-tap Sync CTA */}
           <PressableScale
             testID="sandbox-run-sync"
-            disabled={sandboxBusy || sandboxDisabled}
+            disabled={sandboxBusy || sandboxUnavailable}
             onPress={() => syncMutation.mutate()}
             className={`min-h-[48px] rounded-[12px] bg-brand-600 px-5 flex-row items-center justify-center mb-3 ${
-              sandboxBusy || sandboxDisabled ? "opacity-60" : ""
+              sandboxBusy || sandboxUnavailable ? "opacity-60" : ""
             }`}
           >
             <SpinningIcon spinning={syncMutation.isPending}>
@@ -440,10 +442,10 @@ function DeveloperToolsContent() {
 
           <PressableScale
             testID="sandbox-action-reset"
-            disabled={sandboxBusy || sandboxDisabled}
+            disabled={sandboxBusy || sandboxUnavailable}
             onPress={handleConfirmReset}
             className={`min-h-[48px] rounded-[12px] bg-slate-100 dark:bg-slate-800 px-4 flex-row items-center justify-center ${
-              sandboxBusy || sandboxDisabled ? "opacity-60" : ""
+              sandboxBusy || sandboxUnavailable ? "opacity-60" : ""
             }`}
           >
             <RotateCcw size={15} color={isDark ? "#cbd5e1" : "#334155"} />
