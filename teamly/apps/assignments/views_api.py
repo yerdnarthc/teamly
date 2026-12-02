@@ -1,5 +1,4 @@
-from django.db import transaction
-from django.db.models import Max, Prefetch
+from django.db.models import Prefetch
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -18,6 +17,7 @@ from .serializers import (
     AssignmentListSerializer,
     SubtaskSerializer,
 )
+from .services import create_subtask, reorder_assignment_subtasks
 
 
 class AssignmentPagination(PageNumberPagination):
@@ -155,50 +155,23 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         assignment = self.get_object()
         serializer = SubtaskSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if "sort_order" in serializer.validated_data:
-            sort_order = serializer.validated_data["sort_order"]
-        else:
-            max_order = assignment.subtasks.aggregate(max_order=Max("sort_order"))[
-                "max_order"
-            ]
-            sort_order = 0 if max_order is None else max_order + 1
-        subtask = serializer.save(assignment=assignment, sort_order=sort_order)
+        subtask = create_subtask(assignment=assignment, **serializer.validated_data)
         return Response(SubtaskSerializer(subtask).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="subtasks/reorder")
     def reorder_subtasks(self, request, pk=None):
         """Atomically updates subtask sort_order for an owned assignment."""
         assignment = self.get_object()
-        subtask_ids = request.data.get("subtask_ids")
-        if (
-            not isinstance(subtask_ids, list)
-            or not subtask_ids
-            or not all(isinstance(sid, int) and not isinstance(sid, bool) for sid in subtask_ids)
-            or len(set(subtask_ids)) != len(subtask_ids)
-        ):
+        try:
+            ordered_subtasks = reorder_assignment_subtasks(
+                assignment=assignment,
+                subtask_ids=request.data.get("subtask_ids"),
+            )
+        except ValueError as exc:
             return Response(
-                {"subtask_ids": ["Provide a non-empty list of unique subtask IDs."]},
+                {"subtask_ids": [str(exc)]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        subtasks_by_id = {
-            st.id: st
-            for st in Subtask.objects.filter(assignment=assignment, id__in=subtask_ids)
-        }
-        if len(subtasks_by_id) != len(subtask_ids):
-            return Response(
-                {"subtask_ids": ["One or more subtasks do not belong to this assignment."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        ordered_subtasks = []
-        for index, sid in enumerate(subtask_ids):
-            st = subtasks_by_id[sid]
-            st.sort_order = index
-            ordered_subtasks.append(st)
-
-        with transaction.atomic():
-            Subtask.objects.bulk_update(ordered_subtasks, ["sort_order"])
 
         return Response(
             SubtaskSerializer(ordered_subtasks, many=True).data,

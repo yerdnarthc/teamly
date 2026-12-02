@@ -940,11 +940,7 @@ export default function AssignmentDetailScreen() {
                         exiting={
                           reducedMotion ? undefined : FadeOut.duration(140)
                         }
-                        className={`py-1.5 ${
-                          index > 0
-                            ? "border-t border-slate-100 dark:border-slate-800"
-                            : ""
-                        }`}
+                        className={index > 0 ? "mt-2 py-1.5" : "py-1.5"}
                       >
                         {isEditing ? (
                           <Animated.View
@@ -1168,10 +1164,8 @@ export default function AssignmentDetailScreen() {
                               ? undefined
                               : LinearTransition.duration(200).easing(EASE_OUT)
                           }
-                          className={`flex-row items-center justify-between py-3 ${
-                            index > 0
-                              ? "border-t border-slate-100 dark:border-slate-800"
-                              : ""
+                          className={`flex-row items-center justify-between py-2.5 px-3 rounded-[12px] bg-slate-50 dark:bg-slate-800/50 ${
+                            index > 0 ? "mt-2" : ""
                           }`}
                         >
                           <Text

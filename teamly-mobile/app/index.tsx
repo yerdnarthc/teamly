@@ -8,9 +8,9 @@ import {
   ListChecks,
   ShieldCheck,
 } from "lucide-react-native";
-import { useResolvedDark } from "../src/hooks/useResolvedDark";
-import { useAuthStore } from "../src/stores/authStore";
-import { TeamlyLogo } from "../src/components/TeamlyLogo";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { useAuthStore } from "@/stores/authStore";
+import { TeamlyLogo } from "@/components/TeamlyLogo";
 
 const CAPABILITIES = [
   {
