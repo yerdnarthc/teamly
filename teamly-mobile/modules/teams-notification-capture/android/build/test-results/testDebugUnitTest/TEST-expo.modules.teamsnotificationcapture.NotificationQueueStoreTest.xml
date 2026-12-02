@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="expo.modules.teamsnotificationcapture.NotificationQueueStoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-01T17:26:22.979Z" hostname="ARTH-ANDREY" time="0.121">
-  <properties/>
-  <testcase name="handlesMalformedJsonGracefully" classname="expo.modules.teamsnotificationcapture.NotificationQueueStoreTest" time="0.024"/>
-  <testcase name="roundTripsFifoOrder" classname="expo.modules.teamsnotificationcapture.NotificationQueueStoreTest" time="0.034"/>
-  <testcase name="evictsOldestEntriesWhenExceedingMaxSize" classname="expo.modules.teamsnotificationcapture.NotificationQueueStoreTest" time="0.057"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
