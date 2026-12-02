@@ -34,4 +34,5 @@ npx eas-cli@latest <cmd>     # EAS Build, Submit, Update, and Workflows
 
 - Mobile stack rules & NativeWind gotchas → `../.agents/rules/expo-mobile.md`.
 - Design tokens & product constraints → `../DESIGN.md`, `../PRODUCT.md`.
+- Android Notification Capture QA & ADB runbook → `../docs/guides/android-notification-capture-qa.md`.
 - Domain vocabulary, stack & monorepo overview → `../GLOSSARY.md`, `../docs/TECH_STACK.md`, `../AGENTS.md`.

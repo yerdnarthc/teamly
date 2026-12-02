@@ -15,6 +15,7 @@ jest.mock("lucide-react-native", () => ({
   BatteryCharging: () => null,
   BellRing: () => null,
   ExternalLink: () => null,
+  FlaskConical: () => null,
   Info: () => null,
   ShieldCheck: () => null,
 }));

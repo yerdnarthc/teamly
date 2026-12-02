@@ -43,9 +43,29 @@ export interface NotificationIngestPayload {
   package_name: string;
 }
 
+export interface NotificationFlushSummary {
+  created: number;
+  updated: number;
+  deduplicated: number;
+  ignoredGraph: number;
+  dropped: number;
+  queued: number;
+}
+
+function emptyFlushSummary(queued: number = 0): NotificationFlushSummary {
+  return {
+    created: 0,
+    updated: 0,
+    deduplicated: 0,
+    ignoredGraph: 0,
+    dropped: 0,
+    queued,
+  };
+}
+
 let pendingQueue: CapturedTeamsNotification[] = [];
 let hasHydratedQueue = false;
-let flushInFlight: Promise<void> | null = null;
+let flushInFlight: Promise<NotificationFlushSummary> | null = null;
 let flushQueued = false;
 const pendingCountListeners = new Set<(count: number) => void>();
 
@@ -179,7 +199,7 @@ export function subscribePendingCount(
 
 export { openNotificationAccessSettings, setCaptureEnabled };
 
-async function runDrainAndFlush(): Promise<void> {
+async function runDrainAndFlush(): Promise<NotificationFlushSummary> {
   await hydratePendingQueue();
 
   if (isSupported()) {
@@ -193,13 +213,14 @@ async function runDrainAndFlush(): Promise<void> {
 
   if (pendingQueue.length === 0) {
     notifyPendingCount();
-    return;
+    return emptyFlushSummary(0);
   }
 
   await persistPendingQueue();
   notifyPendingCount();
 
   const remaining: CapturedTeamsNotification[] = [];
+  const summary = emptyFlushSummary(0);
   let shouldInvalidate = false;
   let stopForBackoff = false;
 
@@ -216,13 +237,22 @@ async function runDrainAndFlush(): Promise<void> {
         mapCapturedNotificationToIngestPayload(item)
       );
       const outcome = response.data?.status;
-      if (outcome === "created" || outcome === "updated") {
+      if (outcome === "created") {
+        summary.created += 1;
         shouldInvalidate = true;
+      } else if (outcome === "updated") {
+        summary.updated += 1;
+        shouldInvalidate = true;
+      } else if (outcome === "ignored_graph_precedence") {
+        summary.ignoredGraph += 1;
+      } else {
+        summary.deduplicated += 1;
       }
     } catch (err) {
       const status = getHttpStatus(err);
       if (status === 400 || status === 422) {
         // Drop malformed/non-assignment poison payloads rather than retrying endlessly
+        summary.dropped += 1;
         continue;
       }
       remaining.push(item);
@@ -231,26 +261,36 @@ async function runDrainAndFlush(): Promise<void> {
   }
 
   pendingQueue = remaining;
+  summary.queued = remaining.length;
   await persistPendingQueue();
   notifyPendingCount();
 
   if (shouldInvalidate) {
     invalidateCapturedAssignmentCaches();
   }
+  return summary;
 }
 
-export function drainAndFlushPendingNotifications(): Promise<void> {
+export function drainAndFlushPendingNotifications(): Promise<NotificationFlushSummary> {
   if (flushInFlight) {
     flushQueued = true;
     return flushInFlight;
   }
 
   flushInFlight = (async () => {
+    const total = emptyFlushSummary(0);
     try {
       do {
         flushQueued = false;
-        await runDrainAndFlush();
+        const pass = await runDrainAndFlush();
+        total.created += pass.created;
+        total.updated += pass.updated;
+        total.deduplicated += pass.deduplicated;
+        total.ignoredGraph += pass.ignoredGraph;
+        total.dropped += pass.dropped;
+        total.queued = pass.queued;
       } while (flushQueued);
+      return total;
     } finally {
       flushInFlight = null;
     }
@@ -261,7 +301,7 @@ export function drainAndFlushPendingNotifications(): Promise<void> {
 
 export function enqueueAndFlushNotification(
   item: CapturedTeamsNotification
-): Promise<void> {
+): Promise<NotificationFlushSummary> {
   mergeIntoQueue([item]);
   notifyPendingCount();
   return drainAndFlushPendingNotifications();
