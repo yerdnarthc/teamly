@@ -30,6 +30,12 @@ class SubtaskSerializer(serializers.ModelSerializer):
         fields = ("id", "title", "is_done", "sort_order")
         read_only_fields = ("id",)
 
+    def validate_title(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Subtask title cannot be blank.")
+        return cleaned
+
 
 class AiSummaryBriefSerializer(serializers.ModelSerializer):
     class Meta:

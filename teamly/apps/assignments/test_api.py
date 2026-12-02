@@ -656,4 +656,64 @@ class AssignmentApiTests(TestCase):
         self.assertEqual(explicit_created.status.code, "NOT_STARTED")
         self.assertEqual(explicit_created.priority.code, "MEDIUM")
 
+    def test_create_manual_subtask_and_reject_blank_or_other_user(self):
+        url = reverse(
+            "api_v1_assignments:assignment-subtasks", args=[self.assignment.id]
+        )
+        resp = self.client.post(url, {"title": "  Write edge cases  "}, format="json")
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["title"], "Write edge cases")
+        self.assertFalse(resp.data["is_done"])
+        self.assertEqual(resp.data["sort_order"], 1)
+
+        blank_resp = self.client.post(url, {"title": "   "}, format="json")
+        self.assertEqual(blank_resp.status_code, 400)
+
+        other_url = reverse(
+            "api_v1_assignments:assignment-subtasks", args=[self.other_assignment.id]
+        )
+        other_resp = self.client.post(
+            other_url, {"title": "Unauthorized"}, format="json"
+        )
+        self.assertEqual(other_resp.status_code, 404)
+
+    def test_update_and_reorder_subtask_scoped_to_owner(self):
+        url = reverse("api_v1_assignments:subtask-detail", args=[self.subtask.id])
+        resp = self.client.patch(
+            url,
+            {"title": "  Refined scaffolding  ", "is_done": True, "sort_order": 3},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.subtask.refresh_from_db()
+        self.assertEqual(self.subtask.title, "Refined scaffolding")
+        self.assertTrue(self.subtask.is_done)
+        self.assertEqual(self.subtask.sort_order, 3)
+
+        blank_resp = self.client.patch(url, {"title": "   "}, format="json")
+        self.assertEqual(blank_resp.status_code, 400)
+
+        other_subtask = Subtask.objects.create(
+            assignment=self.other_assignment, title="Secret Subtask"
+        )
+        other_url = reverse("api_v1_assignments:subtask-detail", args=[other_subtask.id])
+        other_resp = self.client.patch(other_url, {"title": "Hijacked"}, format="json")
+        self.assertEqual(other_resp.status_code, 404)
+        other_subtask.refresh_from_db()
+        self.assertEqual(other_subtask.title, "Secret Subtask")
+
+    def test_delete_subtask_scoped_to_owner(self):
+        url = reverse("api_v1_assignments:subtask-detail", args=[self.subtask.id])
+        resp = self.client.delete(url)
+        self.assertEqual(resp.status_code, 204)
+        self.assertFalse(Subtask.objects.filter(id=self.subtask.id).exists())
+
+        other_subtask = Subtask.objects.create(
+            assignment=self.other_assignment, title="Protected Subtask"
+        )
+        other_url = reverse("api_v1_assignments:subtask-detail", args=[other_subtask.id])
+        other_resp = self.client.delete(other_url)
+        self.assertEqual(other_resp.status_code, 404)
+        self.assertTrue(Subtask.objects.filter(id=other_subtask.id).exists())
+
 

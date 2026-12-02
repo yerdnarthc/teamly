@@ -103,6 +103,44 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         subtask = adopt_suggested_subtask(assignment=assignment, suggestion_title=title)
         return Response(SubtaskSerializer(subtask).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"], url_path="subtasks")
+    def subtasks(self, request, pk=None):
+        """Creates a manual student-owned subtask on this assignment."""
+        assignment = self.get_object()
+        serializer = SubtaskSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sort_order = serializer.validated_data.get(
+            "sort_order", assignment.subtasks.count()
+        )
+        subtask = serializer.save(assignment=assignment, sort_order=sort_order)
+        return Response(SubtaskSerializer(subtask).data, status=status.HTTP_201_CREATED)
+
+
+class SubtaskDetailApiView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, pk):
+        """Updates title, completion state, or sort order for an owned subtask."""
+        subtask = get_object_or_404(
+            Subtask.objects.select_related("assignment"),
+            id=pk,
+            assignment__user=request.user,
+        )
+        serializer = SubtaskSerializer(subtask, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk):
+        """Deletes an owned subtask."""
+        subtask = get_object_or_404(
+            Subtask.objects.select_related("assignment"),
+            id=pk,
+            assignment__user=request.user,
+        )
+        subtask.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class SubtaskToggleApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]

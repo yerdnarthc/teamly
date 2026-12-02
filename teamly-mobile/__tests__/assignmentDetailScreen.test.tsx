@@ -1,0 +1,161 @@
+import React from "react";
+import { View } from "react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import * as Haptics from "expo-haptics";
+import AssignmentDetailScreen from "../app/assignment/[id]";
+import { apiClient } from "@/services/apiClient";
+
+const mockBack = jest.fn();
+const mockPush = jest.fn();
+
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({ id: "50" }),
+  useRouter: () => ({ back: mockBack, push: mockPush }),
+}));
+
+jest.mock("nativewind", () => ({
+  useColorScheme: () => ({ colorScheme: "light" }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock("expo-haptics", () => ({
+  impactAsync: jest.fn().mockResolvedValue(undefined),
+  ImpactFeedbackStyle: { Light: "Light", Medium: "Medium", Heavy: "Heavy" },
+}));
+
+jest.mock("lucide-react-native", () => ({
+  ArrowDown: () => null,
+  ArrowLeft: () => null,
+  ArrowUp: () => null,
+  Calendar: () => null,
+  Check: () => null,
+  CheckCircle2: () => null,
+  Circle: () => null,
+  ExternalLink: () => null,
+  Pencil: () => null,
+  Plus: () => null,
+  Sparkles: () => null,
+  Trash2: () => null,
+  X: () => null,
+}));
+
+jest.mock("@/services/apiClient", () => ({
+  apiClient: {
+    get: jest.fn(),
+    post: jest.fn(),
+    patch: jest.fn(),
+    delete: jest.fn(),
+  },
+}));
+
+const mockedGet = apiClient.get as jest.Mock;
+const mockedPost = apiClient.post as jest.Mock;
+const mockedPatch = apiClient.patch as jest.Mock;
+const mockedDelete = apiClient.delete as jest.Mock;
+
+const BASE_ASSIGNMENT = {
+  id: 50,
+  title: "Operating Systems Lab",
+  instructions: "Implement round-robin scheduler.",
+  due_at: "2026-12-18T23:59:00Z",
+  source: "MANUAL",
+  teams_url: "",
+  status: { id: 1, code: "IN_PROGRESS", label: "In Progress" },
+  priority: { id: 3, code: "HIGH", rank: 3 },
+  subject: { id: 10, name: "CS 320", color: "#2563eb" },
+  subtasks: [
+    { id: 101, title: "Read starter code", is_done: false, sort_order: 0 },
+    { id: 102, title: "Write unit tests", is_done: true, sort_order: 1 },
+  ],
+  ai_summary: null,
+};
+
+function renderScreen() {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+    },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <View>
+        <AssignmentDetailScreen />
+      </View>
+    </QueryClientProvider>
+  );
+}
+
+describe("AssignmentDetailScreen", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedGet.mockResolvedValue({ data: BASE_ASSIGNMENT });
+    mockedPost.mockResolvedValue({ data: {} });
+    mockedPatch.mockResolvedValue({ data: {} });
+    mockedDelete.mockResolvedValue({ data: {} });
+  });
+
+  it("toggles subtask optimistically and triggers expo-haptics on completion", async () => {
+    const { getByTestId, getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText("Operating Systems Lab")).toBeTruthy();
+    });
+    expect(getByTestId("subtask-ratio-badge").props.children.join("")).toBe("1/2");
+
+    await fireEvent.press(getByTestId("subtask-toggle-101"));
+
+    await waitFor(() => {
+      expect(mockedPost).toHaveBeenCalledWith("/assignments/subtasks/101/toggle/");
+    });
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+  });
+
+  it("supports adding, renaming, reordering, and deleting manual subtasks", async () => {
+    mockedPost.mockResolvedValueOnce({
+      data: { id: 103, title: "Benchmark latency", is_done: false, sort_order: 2 },
+    });
+
+    const { getByTestId, getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText("Read starter code")).toBeTruthy();
+    });
+
+    // Add manual subtask
+    await fireEvent.changeText(getByTestId("add-subtask-input"), "Benchmark latency");
+    await fireEvent.press(getByTestId("add-subtask-button"));
+    await waitFor(() => {
+      expect(mockedPost).toHaveBeenCalledWith("/assignments/50/subtasks/", {
+        title: "Benchmark latency",
+      });
+    });
+
+    // Rename subtask 101
+    await fireEvent.press(getByTestId("subtask-edit-101"));
+    await fireEvent.changeText(getByTestId("subtask-edit-input-101"), "Review starter code");
+    await fireEvent.press(getByTestId("subtask-save-101"));
+    await waitFor(() => {
+      expect(mockedPatch).toHaveBeenCalledWith("/assignments/subtasks/101/", {
+        title: "Review starter code",
+      });
+    });
+
+    // Reorder subtask 102 up
+    await fireEvent.press(getByTestId("subtask-up-102"));
+    await waitFor(() => {
+      expect(mockedPatch).toHaveBeenCalledWith("/assignments/subtasks/102/", {
+        sort_order: 0,
+      });
+    });
+
+    // Delete subtask 101
+    await fireEvent.press(getByTestId("subtask-delete-101"));
+    await waitFor(() => {
+      expect(mockedDelete).toHaveBeenCalledWith("/assignments/subtasks/101/");
+    });
+  });
+});
