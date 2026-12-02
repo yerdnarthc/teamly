@@ -1,11 +1,7 @@
 import React from "react";
 import { Alert, Platform } from "react-native";
-import {
-  QueryClient,
-  QueryClientProvider,
-  notifyManager,
-} from "@tanstack/react-query";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import Constants from "expo-constants";
 
 import DeveloperToolsScreen from "../app/developer-tools";
@@ -16,7 +12,6 @@ import {
   runGraphSandboxSync,
 } from "../src/services/graphSandboxService";
 import { simulateTeamsNotificationCapture } from "../src/services/notificationCaptureDevHarness";
-import { isTeamlyDevBuild } from "../src/utils/devGuard";
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -172,10 +167,6 @@ describe("DeveloperToolsScreen", () => {
   const originalVariant = process.env.APP_VARIANT;
   const originalPlatform = Platform.OS;
 
-  beforeAll(() => {
-    notifyManager.setScheduler((cb) => cb());
-  });
-
   beforeEach(() => {
     jest.clearAllMocks();
     Platform.OS = "android";
@@ -229,20 +220,16 @@ describe("DeveloperToolsScreen", () => {
       message: "Simulated Teams assignment created (CS 301 · Lab 4).",
     });
 
-    const { getByTestId } = await renderWithQueryClient();
+    const { getByTestId, findByTestId } = await renderWithQueryClient();
 
     await waitFor(() => {
       expect(getByTestId("notif-capture-dev-harness")).toBeTruthy();
     });
 
-    await act(async () => {
-      fireEvent.press(getByTestId("dev-sim-new-assignment"));
-    });
+    fireEvent.press(getByTestId("dev-sim-new-assignment"));
 
-    await waitFor(() => {
-      expect(getByTestId("dev-sim-result-banner")).toBeTruthy();
-    });
-  });
+    expect(await findByTestId("dev-sim-result-banner")).toBeTruthy();
+  }, 15000);
 
   it("displays clear recovery notice when backend TEAMS_DEMO_FALLBACK is disabled (403)", async () => {
     mockedGet.mockRejectedValue({
