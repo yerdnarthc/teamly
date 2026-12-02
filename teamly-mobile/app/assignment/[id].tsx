@@ -27,9 +27,17 @@ import {
   ExternalLink,
   Check,
   X,
+  MoreHorizontal,
+  FileText,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
+import {
+  AnimatedCheckBounce,
+  AnimatedContentFade,
+  AnimatedProgressBar,
+  AnimatedSegmentedControl,
+} from "@/components/MotionPrimitives";
 import { PressableScale } from "@/components/PressableScale";
 import { apiClient } from "@/services/apiClient";
 import { useThemeStore } from "@/stores/themeStore";
@@ -62,6 +70,8 @@ interface AssignmentDetail {
   subtasks: Subtask[];
   ai_summary: AiSummary | null;
 }
+
+type DetailTab = "checklist" | "brief" | "ai";
 
 const PRIORITY_BADGE: Record<string, { label: string; bg: string; text: string }> = {
   URGENT: {
@@ -100,6 +110,9 @@ export default function AssignmentDetailScreen() {
   const isDark = colorScheme === "dark" || theme === "DARK";
   const reducedMotion = useReducedMotion();
 
+  const [activeTab, setActiveTab] = useState<DetailTab>("checklist");
+  const [nowMs] = useState(() => Date.now());
+  const [expandedSubtaskId, setExpandedSubtaskId] = useState<number | null>(null);
   const [adoptingTitle, setAdoptingTitle] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<number | null>(null);
@@ -250,6 +263,7 @@ export default function AssignmentDetailScreen() {
     onMutate: async ({ subtaskId, title }) => {
       setEditingSubtaskId(null);
       setEditingSubtaskTitle("");
+      setExpandedSubtaskId(null);
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
       if (previous) {
@@ -338,6 +352,7 @@ export default function AssignmentDetailScreen() {
     onMutate: async (subtaskId) => {
       Haptics.selectionAsync().catch(() => {});
       animateChecklistChange();
+      setExpandedSubtaskId(null);
       await queryClient.cancelQueries({ queryKey: ["assignment", id] });
       const previous = queryClient.getQueryData<AssignmentDetail>(["assignment", id]);
       if (previous) {
@@ -485,6 +500,11 @@ export default function AssignmentDetailScreen() {
     reorderSubtaskMutation.mutate({ orderedIds: ids });
   };
 
+  const handleToggleActionsTray = (subtaskId: number) => {
+    animateChecklistChange();
+    setExpandedSubtaskId((prev) => (prev === subtaskId ? null : subtaskId));
+  };
+
   if (isLoading) {
     return (
       <View className="flex-1 justify-center items-center bg-slate-100 dark:bg-[#090d16]">
@@ -507,6 +527,13 @@ export default function AssignmentDetailScreen() {
     assignment.subtasks.map((s) => s.title.toLowerCase().trim())
   );
   const completedCount = assignment.subtasks.filter((s) => s.is_done).length;
+  const totalCount = assignment.subtasks.length;
+  const progressRatio = totalCount > 0 ? completedCount / totalCount : 0;
+  const isAllDone = totalCount > 0 && completedCount === totalCount;
+  const isOverdue =
+    Boolean(assignment.due_at) &&
+    assignment.status.code !== "COMPLETED" &&
+    new Date(assignment.due_at as string).getTime() < nowMs;
   const pBadge = PRIORITY_BADGE[assignment.priority?.code] || PRIORITY_BADGE.MEDIUM;
 
   return (
@@ -520,8 +547,8 @@ export default function AssignmentDetailScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Back navigation & action header */}
-        <View className="flex-row items-center justify-between mb-5">
+        {/* Top Action Bar */}
+        <View className="flex-row items-center justify-between mb-4">
           <PressableScale
             onPress={() => router.back()}
             accessibilityLabel="Go back"
@@ -558,372 +585,463 @@ export default function AssignmentDetailScreen() {
           </View>
         </View>
 
-        {/* Subject, Priority & Status */}
-        <View className="flex-row items-center justify-between mb-3">
-          <View className="flex-1 mr-2">
-            {assignment.subject ? (
-              <View
-                className="px-3 py-1 rounded-[8px] self-start max-w-full"
-                style={{ backgroundColor: `${assignment.subject.color}18` }}
-              >
-                <Text
-                  className="text-xs font-bold"
-                  style={{ color: assignment.subject.color }}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {assignment.subject.name}
-                </Text>
-              </View>
-            ) : (
-              <View className="bg-white dark:bg-slate-900 px-3 py-1 rounded-[8px] self-start">
-                <Text className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  General
-                </Text>
-              </View>
-            )}
-          </View>
-
-          <View className="flex-row items-center gap-1.5 flex-shrink-0">
-            <View className={`px-2.5 py-1 rounded-[8px] ${pBadge.bg}`}>
-              <Text className={`text-xs font-semibold ${pBadge.text}`}>
-                {pBadge.label}
-              </Text>
-            </View>
-            <View className="bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-[8px]">
-              <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-                {assignment.status.label}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Title */}
-        <Text className="text-2xl font-bold text-[#090d16] dark:text-[#f8fafc] mb-3">
-          {assignment.title}
-        </Text>
-
-        {/* Deadline & Teams Link */}
-        <View className="flex-row items-center justify-between flex-wrap gap-2 mb-6">
-          <View className="flex-row items-center">
-            <Calendar size={16} color={isDark ? "#94a3b8" : "#64748b"} />
-            <Text className="text-xs font-mono text-slate-500 dark:text-slate-400 ml-2">
-              Due:{" "}
-              {assignment.due_at
-                ? new Date(assignment.due_at).toLocaleString()
-                : "No deadline"}
-            </Text>
-          </View>
-
-          {assignment.teams_url ? (
-            <PressableScale
-              onPress={() => Linking.openURL(assignment.teams_url).catch(() => {})}
-              className="flex-row items-center bg-blue-50 dark:bg-blue-950/60 px-3.5 min-h-[48px] rounded-[12px]"
-            >
-              <ExternalLink size={14} color={isDark ? "#93c5fd" : "#2563eb"} />
-              <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300 ml-1.5">
-                Open in Teams
-              </Text>
-            </PressableScale>
-          ) : null}
-        </View>
-
-        {/* Subtask Checklist Card */}
-        <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-5">
+        {/* Hero Study Summary Card (Brilliant / Uxcel pattern) */}
+        <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-4">
           <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-lg font-bold text-[#090d16] dark:text-[#f8fafc]">
-              Checklist
-            </Text>
-            <View className="px-2.5 py-1 rounded-[8px] bg-slate-100 dark:bg-slate-800">
+            <View className="flex-1 mr-2">
+              {assignment.subject ? (
+                <View
+                  className="px-3 py-1 rounded-[8px] self-start max-w-full"
+                  style={{ backgroundColor: `${assignment.subject.color}18` }}
+                >
+                  <Text
+                    className="text-xs font-bold"
+                    style={{ color: assignment.subject.color }}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {assignment.subject.name}
+                  </Text>
+                </View>
+              ) : (
+                <View className="bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-[8px] self-start">
+                  <Text className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    General
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View className="flex-row items-center gap-1.5 flex-shrink-0">
+              <View className={`px-2.5 py-1 rounded-[8px] ${pBadge.bg}`}>
+                <Text className={`text-xs font-semibold ${pBadge.text}`}>
+                  {pBadge.label}
+                </Text>
+              </View>
+              <View className="bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-[8px]">
+                <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                  {assignment.status.label}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <Text className="text-2xl font-bold text-[#090d16] dark:text-[#f8fafc] mb-3">
+            {assignment.title}
+          </Text>
+
+          <View className="flex-row items-center justify-between flex-wrap gap-2 mb-4">
+            <View
+              className={`flex-row items-center px-3 py-1.5 rounded-[8px] ${
+                isOverdue
+                  ? "bg-rose-50 dark:bg-rose-950/50"
+                  : "bg-slate-100 dark:bg-slate-800"
+              }`}
+            >
+              <Calendar
+                size={14}
+                color={isOverdue ? "#e11d48" : isDark ? "#94a3b8" : "#64748b"}
+              />
+              <Text
+                className={`text-xs font-mono ml-2 ${
+                  isOverdue
+                    ? "text-rose-700 dark:text-rose-300 font-semibold"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {assignment.due_at
+                  ? new Date(assignment.due_at).toLocaleString()
+                  : "No deadline"}
+              </Text>
+            </View>
+
+            {assignment.teams_url ? (
+              <PressableScale
+                onPress={() => Linking.openURL(assignment.teams_url).catch(() => {})}
+                className="flex-row items-center bg-blue-50 dark:bg-blue-950/60 px-3.5 min-h-[48px] rounded-[12px]"
+              >
+                <ExternalLink size={14} color={isDark ? "#93c5fd" : "#2563eb"} />
+                <Text className="text-xs font-semibold text-blue-700 dark:text-blue-300 ml-1.5">
+                  Open in Teams
+                </Text>
+              </PressableScale>
+            ) : null}
+          </View>
+
+          {/* Live Study Progress Meter */}
+          <View className="bg-slate-100 dark:bg-slate-800/80 rounded-[12px] p-3.5">
+            <View className="flex-row items-center justify-between mb-2">
+              <Text
+                className={`text-xs font-bold uppercase tracking-wider ${
+                  isAllDone
+                    ? "text-emerald-700 dark:text-emerald-300"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {isAllDone ? "All steps complete" : "Study Progress"}
+              </Text>
               <Text
                 testID="subtask-ratio-badge"
-                className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300"
+                className="text-xs font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
               >
-                {completedCount}/{assignment.subtasks.length}
+                {completedCount}/{totalCount}
               </Text>
             </View>
-          </View>
-
-          {/* Inline Manual Subtask Creation */}
-          <View className="flex-row items-center gap-2 mb-3">
-            <TextInput
-              testID="add-subtask-input"
-              value={newSubtaskTitle}
-              onChangeText={setNewSubtaskTitle}
-              placeholder="Add a subtask..."
-              placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
-              returnKeyType="done"
-              blurOnSubmit={false}
-              onSubmitEditing={handleAddSubtask}
-              className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+            <AnimatedProgressBar
+              testID="study-progress-bar"
+              progress={progressRatio}
+              completed={isAllDone}
             />
-            <PressableScale
-              testID="add-subtask-button"
-              onPress={handleAddSubtask}
-              disabled={!newSubtaskTitle.trim()}
-              accessibilityLabel="Add subtask"
-              className="w-12 h-12 min-h-[48px] rounded-[12px] bg-blue-600 justify-center items-center"
-            >
-              <Plus size={18} color="#ffffff" />
-            </PressableScale>
           </View>
+        </View>
 
-          {assignment.subtasks.length > 0 ? (
-            <View className="gap-2">
-              {assignment.subtasks.map((subtask, index) => {
-                const isEditing = editingSubtaskId === subtask.id;
-                const isSyncingTemp = subtask.id < 0;
-                return (
-                  <View
-                    key={subtask.id}
-                    className="bg-slate-100 dark:bg-slate-800 rounded-[12px] px-3 py-2"
-                  >
-                    {isEditing ? (
-                      <View className="flex-row items-center gap-2">
-                        <TextInput
-                          testID={`subtask-edit-input-${subtask.id}`}
-                          value={editingSubtaskTitle}
-                          onChangeText={setEditingSubtaskTitle}
-                          autoFocus
-                          returnKeyType="done"
-                          onSubmitEditing={() => handleSaveSubtaskEdit(subtask.id)}
-                          className="flex-1 bg-white dark:bg-slate-900 rounded-[8px] min-h-[48px] px-3 text-sm text-[#090d16] dark:text-[#f8fafc]"
-                        />
-                        <PressableScale
-                          testID={`subtask-save-${subtask.id}`}
-                          onPress={() => handleSaveSubtaskEdit(subtask.id)}
-                          accessibilityLabel="Save subtask title"
-                          className="w-12 h-12 min-h-[48px] rounded-[8px] bg-blue-600 justify-center items-center"
-                        >
-                          <Check size={16} color="#ffffff" />
-                        </PressableScale>
-                        <PressableScale
-                          onPress={() => {
-                            setEditingSubtaskId(null);
-                            setEditingSubtaskTitle("");
-                          }}
-                          accessibilityLabel="Cancel editing subtask"
-                          className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
-                        >
-                          <X size={16} color={isDark ? "#94a3b8" : "#64748b"} />
-                        </PressableScale>
-                      </View>
-                    ) : (
-                      <View>
-                        <PressableScale
-                          testID={`subtask-toggle-${subtask.id}`}
-                          disabled={isSyncingTemp}
-                          onPress={() => toggleSubtaskMutation.mutate(subtask)}
-                          className="flex-row items-center min-h-[48px] py-1"
-                        >
-                          {subtask.is_done ? (
-                            <CheckCircle2 size={20} color="#16a34a" />
-                          ) : (
-                            <Circle size={20} color={isDark ? "#94a3b8" : "#64748b"} />
-                          )}
-                          <Text
-                            className={`ml-3 text-sm flex-1 ${
-                              subtask.is_done
-                                ? "line-through text-slate-400 dark:text-slate-500"
-                                : "text-[#090d16] dark:text-[#f8fafc]"
-                            }`}
-                          >
-                            {subtask.title}
-                          </Text>
-                        </PressableScale>
+        {/* Animated Segmented Workspace Tabs (Uxcel / Mimo pattern) */}
+        <AnimatedSegmentedControl<DetailTab>
+          value={activeTab}
+          onChange={setActiveTab}
+          className="mb-4"
+          options={[
+            { key: "checklist", label: "Checklist", testID: "detail-tab-checklist" },
+            { key: "brief", label: "Brief", testID: "detail-tab-brief" },
+            { key: "ai", label: "AI Tutor", testID: "detail-tab-ai" },
+          ]}
+        />
 
-                        {!isSyncingTemp && (
-                          <View className="flex-row items-center justify-end gap-2 mt-1">
-                            {index > 0 && (
-                              <PressableScale
-                                testID={`subtask-up-${subtask.id}`}
-                                onPress={() => handleMoveSubtask(index, -1)}
-                                accessibilityLabel="Move subtask up"
-                                className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
-                              >
-                                <ArrowUp size={15} color={isDark ? "#cbd5e1" : "#475569"} />
-                              </PressableScale>
-                            )}
-                            {index < assignment.subtasks.length - 1 && (
-                              <PressableScale
-                                testID={`subtask-down-${subtask.id}`}
-                                onPress={() => handleMoveSubtask(index, 1)}
-                                accessibilityLabel="Move subtask down"
-                                className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
-                              >
-                                <ArrowDown size={15} color={isDark ? "#cbd5e1" : "#475569"} />
-                              </PressableScale>
-                            )}
+        {/* Active Tab Workspace */}
+        <AnimatedContentFade transitionKey={activeTab}>
+          {activeTab === "checklist" && (
+            <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
+              {/* Inline Manual Subtask Creation */}
+              <View className="flex-row items-center gap-2 mb-3.5">
+                <TextInput
+                  testID="add-subtask-input"
+                  value={newSubtaskTitle}
+                  onChangeText={setNewSubtaskTitle}
+                  placeholder="Add a study step..."
+                  placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
+                  returnKeyType="done"
+                  blurOnSubmit={false}
+                  onSubmitEditing={handleAddSubtask}
+                  className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                />
+                <PressableScale
+                  testID="add-subtask-button"
+                  onPress={handleAddSubtask}
+                  disabled={!newSubtaskTitle.trim()}
+                  accessibilityLabel="Add subtask"
+                  className="w-12 h-12 min-h-[48px] rounded-[12px] bg-blue-600 justify-center items-center"
+                >
+                  <Plus size={18} color="#ffffff" />
+                </PressableScale>
+              </View>
+
+              {assignment.subtasks.length > 0 ? (
+                <View className="gap-2">
+                  {assignment.subtasks.map((subtask, index) => {
+                    const isEditing = editingSubtaskId === subtask.id;
+                    const isSyncingTemp = subtask.id < 0;
+                    const isExpanded = expandedSubtaskId === subtask.id;
+                    return (
+                      <View
+                        key={subtask.id}
+                        className="bg-slate-100 dark:bg-slate-800 rounded-[12px] px-3 py-2"
+                      >
+                        {isEditing ? (
+                          <View className="flex-row items-center gap-2">
+                            <TextInput
+                              testID={`subtask-edit-input-${subtask.id}`}
+                              value={editingSubtaskTitle}
+                              onChangeText={setEditingSubtaskTitle}
+                              autoFocus
+                              returnKeyType="done"
+                              onSubmitEditing={() => handleSaveSubtaskEdit(subtask.id)}
+                              className="flex-1 bg-white dark:bg-slate-900 rounded-[8px] min-h-[48px] px-3 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                            />
                             <PressableScale
-                              testID={`subtask-edit-${subtask.id}`}
+                              testID={`subtask-save-${subtask.id}`}
+                              onPress={() => handleSaveSubtaskEdit(subtask.id)}
+                              accessibilityLabel="Save subtask title"
+                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-blue-600 justify-center items-center"
+                            >
+                              <Check size={16} color="#ffffff" />
+                            </PressableScale>
+                            <PressableScale
                               onPress={() => {
-                                setEditingSubtaskId(subtask.id);
-                                setEditingSubtaskTitle(subtask.title);
+                                setEditingSubtaskId(null);
+                                setEditingSubtaskTitle("");
                               }}
-                              accessibilityLabel="Edit subtask"
+                              accessibilityLabel="Cancel editing subtask"
                               className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
                             >
-                              <Pencil size={15} color={isDark ? "#cbd5e1" : "#475569"} />
+                              <X size={16} color={isDark ? "#94a3b8" : "#64748b"} />
                             </PressableScale>
-                            <PressableScale
-                              testID={`subtask-delete-${subtask.id}`}
-                              onPress={() => deleteSubtaskMutation.mutate(subtask.id)}
-                              accessibilityLabel="Delete subtask"
-                              className="w-12 h-12 min-h-[48px] rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
-                            >
-                              <Trash2 size={15} color="#e11d48" />
-                            </PressableScale>
+                          </View>
+                        ) : (
+                          <View>
+                            <View className="flex-row items-center">
+                              <PressableScale
+                                testID={`subtask-toggle-${subtask.id}`}
+                                disabled={isSyncingTemp}
+                                onPress={() => toggleSubtaskMutation.mutate(subtask)}
+                                containerClassName="flex-1"
+                                className="flex-row items-center min-h-[48px] py-1 pr-2"
+                              >
+                                <AnimatedCheckBounce checked={subtask.is_done}>
+                                  {subtask.is_done ? (
+                                    <CheckCircle2 size={20} color="#16a34a" />
+                                  ) : (
+                                    <Circle
+                                      size={20}
+                                      color={isDark ? "#94a3b8" : "#64748b"}
+                                    />
+                                  )}
+                                </AnimatedCheckBounce>
+                                <Text
+                                  className={`ml-3 text-sm flex-1 ${
+                                    subtask.is_done
+                                      ? "line-through text-slate-400 dark:text-slate-500"
+                                      : "text-[#090d16] dark:text-[#f8fafc]"
+                                  }`}
+                                >
+                                  {subtask.title}
+                                </Text>
+                              </PressableScale>
+
+                              {!isSyncingTemp && (
+                                <PressableScale
+                                  testID={`subtask-actions-${subtask.id}`}
+                                  onPress={() => handleToggleActionsTray(subtask.id)}
+                                  accessibilityLabel="Toggle subtask actions"
+                                  className={`w-12 h-12 min-h-[48px] rounded-[8px] justify-center items-center ${
+                                    isExpanded
+                                      ? "bg-blue-50 dark:bg-blue-950/60"
+                                      : "bg-white dark:bg-slate-900"
+                                  }`}
+                                >
+                                  <MoreHorizontal
+                                    size={16}
+                                    color={
+                                      isExpanded
+                                        ? "#2563eb"
+                                        : isDark
+                                        ? "#cbd5e1"
+                                        : "#475569"
+                                    }
+                                  />
+                                </PressableScale>
+                              )}
+                            </View>
+
+                            {isExpanded && !isSyncingTemp && (
+                              <View className="flex-row items-center justify-end gap-2 mt-2">
+                                {index > 0 && (
+                                  <PressableScale
+                                    testID={`subtask-up-${subtask.id}`}
+                                    onPress={() => handleMoveSubtask(index, -1)}
+                                    accessibilityLabel="Move subtask up"
+                                    className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                                  >
+                                    <ArrowUp
+                                      size={15}
+                                      color={isDark ? "#cbd5e1" : "#475569"}
+                                    />
+                                  </PressableScale>
+                                )}
+                                {index < assignment.subtasks.length - 1 && (
+                                  <PressableScale
+                                    testID={`subtask-down-${subtask.id}`}
+                                    onPress={() => handleMoveSubtask(index, 1)}
+                                    accessibilityLabel="Move subtask down"
+                                    className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                                  >
+                                    <ArrowDown
+                                      size={15}
+                                      color={isDark ? "#cbd5e1" : "#475569"}
+                                    />
+                                  </PressableScale>
+                                )}
+                                <PressableScale
+                                  testID={`subtask-edit-${subtask.id}`}
+                                  onPress={() => {
+                                    setEditingSubtaskId(subtask.id);
+                                    setEditingSubtaskTitle(subtask.title);
+                                  }}
+                                  accessibilityLabel="Edit subtask"
+                                  className="w-12 h-12 min-h-[48px] rounded-[8px] bg-white dark:bg-slate-900 justify-center items-center"
+                                >
+                                  <Pencil
+                                    size={15}
+                                    color={isDark ? "#cbd5e1" : "#475569"}
+                                  />
+                                </PressableScale>
+                                <PressableScale
+                                  testID={`subtask-delete-${subtask.id}`}
+                                  onPress={() => deleteSubtaskMutation.mutate(subtask.id)}
+                                  accessibilityLabel="Delete subtask"
+                                  className="w-12 h-12 min-h-[48px] rounded-[8px] bg-rose-50 dark:bg-rose-950/60 justify-center items-center"
+                                >
+                                  <Trash2 size={15} color="#e11d48" />
+                                </PressableScale>
+                              </View>
+                            )}
                           </View>
                         )}
                       </View>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          ) : (
-            <Text className="text-sm text-slate-500 dark:text-slate-400 py-2">
-              No subtasks yet. Add your own above or adopt an AI suggestion below.
-            </Text>
-          )}
-        </View>
-
-        {/* AI Assistant Section */}
-        {assignment.ai_summary ? (
-          <View className="bg-blue-50 dark:bg-slate-900 p-5 rounded-[16px] mb-5">
-            <View className="flex-row items-center mb-3">
-              <View className="w-8 h-8 rounded-[8px] bg-blue-600 justify-center items-center mr-2.5">
-                <Sparkles size={16} color="#ffffff" />
-              </View>
-              <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
-                AI Analysis & Task Proposals
-              </Text>
-            </View>
-
-            <Text className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
-              {assignment.ai_summary.summary}
-            </Text>
-
-            {assignment.ai_summary.deadlines &&
-              assignment.ai_summary.deadlines.length > 0 && (
-                <View className="flex-row flex-wrap gap-1.5 mb-4">
-                  {assignment.ai_summary.deadlines.map((dl, dlIdx) => (
-                    <View
-                      key={dlIdx}
-                      className="px-2.5 py-1 rounded-[8px] bg-amber-50 dark:bg-amber-950/50"
-                    >
-                      <Text className="text-xs font-mono font-medium text-amber-800 dark:text-amber-300">
-                        Date hint: {dl}
-                      </Text>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
+              ) : (
+                <Text className="text-sm text-slate-500 dark:text-slate-400 py-2">
+                  No subtasks yet. Add your first study step above or switch to AI Tutor for suggestions.
+                </Text>
               )}
-
-            {/* Suggested Subtasks with One-Click Adoption */}
-            <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Suggested Action Items
-            </Text>
-            <View className="gap-2">
-              {assignment.ai_summary.suggested_subtasks.map((suggestion, index) => {
-                const isAlreadyAdopted = existingSubtaskTitles.has(
-                  suggestion.toLowerCase().trim()
-                );
-                const isAdopting = adoptingTitle === suggestion;
-
-                return (
-                  <View
-                    key={index}
-                    className="flex-row items-center justify-between py-2.5 px-3 rounded-[12px] bg-white dark:bg-slate-800"
-                  >
-                    <Text
-                      className="text-sm text-slate-700 dark:text-slate-300 flex-1 mr-2"
-                      numberOfLines={2}
-                    >
-                      {suggestion}
-                    </Text>
-
-                    {isAlreadyAdopted ? (
-                      <View className="bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-[8px]">
-                        <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                          ✓ In Checklist
-                        </Text>
-                      </View>
-                    ) : (
-                      <PressableScale
-                        onPress={() =>
-                          adoptSubtaskMutation.mutate({
-                            title: suggestion,
-                            tempId: -Date.now(),
-                          })
-                        }
-                        disabled={isAdopting}
-                        className="bg-blue-600 px-3.5 min-h-[48px] rounded-[8px] flex-row items-center justify-center"
-                      >
-                        {isAdopting ? (
-                          <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                          <>
-                            <Plus size={14} color="#ffffff" />
-                            <Text className="text-xs font-semibold text-white ml-1">
-                              Adopt
-                            </Text>
-                          </>
-                        )}
-                      </PressableScale>
-                    )}
-                  </View>
-                );
-              })}
             </View>
+          )}
 
-            <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-4 leading-4">
-              AI Disclaimer: Generated as a study aid only — verify against the original professor instructions and official deadline.
-            </Text>
-          </View>
-        ) : (
-          <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-5">
-            <View className="flex-row items-center mb-2">
-              <View className="w-8 h-8 rounded-[8px] bg-blue-50 dark:bg-blue-950/60 justify-center items-center mr-2.5">
-                <Sparkles size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+          {activeTab === "brief" && (
+            <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
+              <View className="flex-row items-center mb-3">
+                <View className="w-8 h-8 rounded-[8px] bg-slate-100 dark:bg-slate-800 justify-center items-center mr-2.5">
+                  <FileText size={16} color={isDark ? "#94a3b8" : "#475569"} />
+                </View>
+                <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                  Original Instructions
+                </Text>
               </View>
-              <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
-                AI Study Assistant
+              <Text className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {assignment.instructions || "No instructions provided."}
               </Text>
             </View>
-            <Text className="text-xs text-slate-500 dark:text-slate-400 mb-3.5 leading-5">
-              Generate a structured summary, key requirements, and checklist subtasks from these instructions.
-            </Text>
-            <PressableScale
-              onPress={() => {
-                if (!generateAiMutation.isPending) generateAiMutation.mutate();
-              }}
-              disabled={generateAiMutation.isPending}
-              className="w-full bg-blue-600 min-h-[48px] py-3 rounded-[12px] flex-row items-center justify-center"
-            >
-              {generateAiMutation.isPending ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Sparkles size={16} color="#ffffff" />
-                  <Text className="text-white font-semibold text-sm ml-2">
-                    Generate AI Breakdown
-                  </Text>
-                </>
-              )}
-            </PressableScale>
-          </View>
-        )}
+          )}
 
-        {/* Instructions */}
-        <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-8">
-          <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] mb-2">
-            Original Instructions
-          </Text>
-          <Text className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            {assignment.instructions || "No instructions provided."}
-          </Text>
-        </View>
+          {activeTab === "ai" &&
+            (assignment.ai_summary ? (
+              <View className="bg-blue-50 dark:bg-slate-900 p-5 rounded-[16px] mb-6">
+                <View className="flex-row items-center mb-3">
+                  <View className="w-8 h-8 rounded-[8px] bg-blue-600 justify-center items-center mr-2.5">
+                    <Sparkles size={16} color="#ffffff" />
+                  </View>
+                  <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                    AI Analysis & Task Proposals
+                  </Text>
+                </View>
+
+                <Text className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
+                  {assignment.ai_summary.summary}
+                </Text>
+
+                {assignment.ai_summary.deadlines &&
+                  assignment.ai_summary.deadlines.length > 0 && (
+                    <View className="flex-row flex-wrap gap-1.5 mb-4">
+                      {assignment.ai_summary.deadlines.map((dl, dlIdx) => (
+                        <View
+                          key={dlIdx}
+                          className="px-2.5 py-1 rounded-[8px] bg-amber-50 dark:bg-amber-950/50"
+                        >
+                          <Text className="text-xs font-mono font-medium text-amber-800 dark:text-amber-300">
+                            Date hint: {dl}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                  Suggested Action Items
+                </Text>
+                <View className="gap-2">
+                  {assignment.ai_summary.suggested_subtasks.map(
+                    (suggestion, index) => {
+                      const isAlreadyAdopted = existingSubtaskTitles.has(
+                        suggestion.toLowerCase().trim()
+                      );
+                      const isAdopting = adoptingTitle === suggestion;
+
+                      return (
+                        <View
+                          key={index}
+                          className="flex-row items-center justify-between py-2.5 px-3 rounded-[12px] bg-white dark:bg-slate-800"
+                        >
+                          <Text
+                            className="text-sm text-slate-700 dark:text-slate-300 flex-1 mr-2"
+                            numberOfLines={2}
+                          >
+                            {suggestion}
+                          </Text>
+
+                          {isAlreadyAdopted ? (
+                            <View className="bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-[8px]">
+                              <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                ✓ In Checklist
+                              </Text>
+                            </View>
+                          ) : (
+                            <PressableScale
+                              onPress={() =>
+                                adoptSubtaskMutation.mutate({
+                                  title: suggestion,
+                                  tempId: -Date.now(),
+                                })
+                              }
+                              disabled={isAdopting}
+                              className="bg-blue-600 px-3.5 min-h-[48px] rounded-[8px] flex-row items-center justify-center"
+                            >
+                              {isAdopting ? (
+                                <ActivityIndicator size="small" color="#ffffff" />
+                              ) : (
+                                <>
+                                  <Plus size={14} color="#ffffff" />
+                                  <Text className="text-xs font-semibold text-white ml-1">
+                                    Adopt
+                                  </Text>
+                                </>
+                              )}
+                            </PressableScale>
+                          )}
+                        </View>
+                      );
+                    }
+                  )}
+                </View>
+
+                <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-4 leading-4">
+                  AI Disclaimer: Generated as a study aid only — verify against the original professor instructions and official deadline.
+                </Text>
+              </View>
+            ) : (
+              <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
+                <View className="flex-row items-center mb-2">
+                  <View className="w-8 h-8 rounded-[8px] bg-blue-50 dark:bg-blue-950/60 justify-center items-center mr-2.5">
+                    <Sparkles size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+                  </View>
+                  <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                    AI Study Assistant
+                  </Text>
+                </View>
+                <Text className="text-xs text-slate-500 dark:text-slate-400 mb-3.5 leading-5">
+                  Generate a structured summary, key requirements, and checklist subtasks from these instructions.
+                </Text>
+                <PressableScale
+                  onPress={() => {
+                    if (!generateAiMutation.isPending) generateAiMutation.mutate();
+                  }}
+                  disabled={generateAiMutation.isPending}
+                  className="w-full bg-blue-600 min-h-[48px] py-3 rounded-[12px] flex-row items-center justify-center"
+                >
+                  {generateAiMutation.isPending ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <>
+                      <Sparkles size={16} color="#ffffff" />
+                      <Text className="text-white font-semibold text-sm ml-2">
+                        Generate AI Breakdown
+                      </Text>
+                    </>
+                  )}
+                </PressableScale>
+              </View>
+            ))}
+        </AnimatedContentFade>
       </ScrollView>
     </SafeAreaView>
   );

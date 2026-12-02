@@ -5,6 +5,7 @@ export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
 export const DURATION_PRESS = 120;
 export const DURATION_MICRO = 180;
+export const DURATION_PROGRESS = 260;
 export const DURATION_STEP = 280;
 export const DURATION_SPLASH_BACKDROP_IN = 150;
 export const DURATION_SPLASH_ENTER = 240;
@@ -62,5 +63,17 @@ export const TIMING_SPLASH_PULSE = {
 export const SPRING_ACTIVE_CELL = {
   duration: 220,
   dampingRatio: 0.9,
+  reduceMotion: ReduceMotion.System,
+} as const;
+
+export const TIMING_PROGRESS = {
+  duration: DURATION_PROGRESS,
+  easing: EASE_OUT,
+  reduceMotion: ReduceMotion.System,
+} as const;
+
+export const SPRING_CHECK = {
+  duration: 240,
+  dampingRatio: 0.62,
   reduceMotion: ReduceMotion.System,
 } as const;

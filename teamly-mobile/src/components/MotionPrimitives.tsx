@@ -3,6 +3,7 @@ import {
   Pressable,
   Text,
   View,
+  type DimensionValue,
   type LayoutChangeEvent,
   type PressableProps,
 } from "react-native";
@@ -14,9 +15,16 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { EASE_IN_OUT, TIMING_MICRO, TIMING_PRESS } from "@/constants/motion";
+import {
+  EASE_IN_OUT,
+  SPRING_CHECK,
+  TIMING_MICRO,
+  TIMING_PRESS,
+  TIMING_PROGRESS,
+} from "@/constants/motion";
 
 const TIMING_SEGMENT = {
   duration: 200,
@@ -343,6 +351,77 @@ export function SpinningIcon({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.get()}deg` }],
+  }));
+
+  return <Animated.View style={animatedStyle}>{children}</Animated.View>;
+}
+
+export function AnimatedProgressBar({
+  progress,
+  completed = false,
+  trackClassName,
+  testID,
+}: {
+  progress: number;
+  completed?: boolean;
+  trackClassName?: string;
+  testID?: string;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  const fill = useSharedValue(clamped);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      fill.set(clamped);
+    } else {
+      fill.set(withTiming(clamped, TIMING_PROGRESS));
+    }
+  }, [clamped, fill, reducedMotion]);
+
+  const barStyle = useAnimatedStyle(() => ({
+    width: `${Math.round(fill.get() * 100)}%` as DimensionValue,
+  }));
+
+  return (
+    <View
+      testID={testID}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      className={`h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 ${trackClassName ?? ""}`}
+    >
+      <Animated.View
+        style={barStyle}
+        className={`h-full rounded-full ${
+          completed ? "bg-emerald-600" : "bg-blue-600"
+        }`}
+      />
+    </View>
+  );
+}
+
+export function AnimatedCheckBounce({
+  checked,
+  children,
+}: {
+  checked: boolean;
+  children: React.ReactNode;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const scale = useSharedValue(1);
+  const prevCheckedRef = useRef(checked);
+
+  useEffect(() => {
+    const wasChecked = prevCheckedRef.current;
+    prevCheckedRef.current = checked;
+    if (!wasChecked && checked && !reducedMotion) {
+      scale.set(0.82);
+      scale.set(withSpring(1, SPRING_CHECK));
+    }
+  }, [checked, reducedMotion, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
   }));
 
   return <Animated.View style={animatedStyle}>{children}</Animated.View>;

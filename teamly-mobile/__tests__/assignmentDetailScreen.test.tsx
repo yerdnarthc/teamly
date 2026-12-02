@@ -37,6 +37,8 @@ jest.mock("lucide-react-native", () => ({
   CheckCircle2: () => null,
   Circle: () => null,
   ExternalLink: () => null,
+  FileText: () => null,
+  MoreHorizontal: () => null,
   Pencil: () => null,
   Plus: () => null,
   Sparkles: () => null,
@@ -99,23 +101,42 @@ describe("AssignmentDetailScreen", () => {
     mockedDelete.mockResolvedValue({ data: {} });
   });
 
-  it("toggles subtask optimistically and triggers expo-haptics on completion", async () => {
+  it("renders hero summary progress bar, switches workspace tabs, and triggers expo-haptics on toggle", async () => {
     const { getByTestId, getByText } = await renderScreen();
 
     await waitFor(() => {
       expect(getByText("Operating Systems Lab")).toBeTruthy();
     });
+    expect(getByTestId("study-progress-bar")).toBeTruthy();
     expect(getByTestId("subtask-ratio-badge").props.children.join("")).toBe("1/2");
 
     await fireEvent.press(getByTestId("subtask-toggle-101"));
-
     await waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith("/assignments/subtasks/101/toggle/");
     });
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+
+    // Switch to Brief tab
+    await fireEvent.press(getByTestId("detail-tab-brief"));
+    await waitFor(() => {
+      expect(getByText("Original Instructions")).toBeTruthy();
+      expect(getByText("Implement round-robin scheduler.")).toBeTruthy();
+    });
+
+    // Switch to AI Tutor tab
+    await fireEvent.press(getByTestId("detail-tab-ai"));
+    await waitFor(() => {
+      expect(getByText("AI Study Assistant")).toBeTruthy();
+    });
+
+    // Switch back to Checklist tab
+    await fireEvent.press(getByTestId("detail-tab-checklist"));
+    await waitFor(() => {
+      expect(getByTestId("add-subtask-input")).toBeTruthy();
+    });
   });
 
-  it("supports adding, renaming, reordering, and deleting manual subtasks", async () => {
+  it("supports frame-0 manual subtask add, expandable tray rename, bulk reorder, and delete", async () => {
     mockedPost.mockResolvedValueOnce({
       data: { id: 103, title: "Benchmark latency", is_done: false, sort_order: 2 },
     });
@@ -137,7 +158,8 @@ describe("AssignmentDetailScreen", () => {
       });
     });
 
-    // Rename subtask 101
+    // Expand action tray for subtask 101 and rename it
+    await fireEvent.press(getByTestId("subtask-actions-101"));
     await fireEvent.press(getByTestId("subtask-edit-101"));
     await fireEvent.changeText(getByTestId("subtask-edit-input-101"), "Review starter code");
     await fireEvent.press(getByTestId("subtask-save-101"));
@@ -147,7 +169,8 @@ describe("AssignmentDetailScreen", () => {
       });
     });
 
-    // Reorder subtask 102 up via atomic bulk reorder endpoint
+    // Expand action tray for subtask 102 and reorder up via bulk reorder endpoint
+    await fireEvent.press(getByTestId("subtask-actions-102"));
     await fireEvent.press(getByTestId("subtask-up-102"));
     await waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith("/assignments/50/subtasks/reorder/", {
@@ -155,7 +178,8 @@ describe("AssignmentDetailScreen", () => {
       });
     });
 
-    // Delete subtask 101
+    // Expand action tray for subtask 101 and delete it
+    await fireEvent.press(getByTestId("subtask-actions-101"));
     await fireEvent.press(getByTestId("subtask-delete-101"));
     await waitFor(() => {
       expect(mockedDelete).toHaveBeenCalledWith("/assignments/subtasks/101/");
