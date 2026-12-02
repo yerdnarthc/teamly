@@ -99,7 +99,7 @@ class OfflineSandboxSyncTests(TestCase):
         cursors = SyncCursor.objects.filter(subject__user=self.user)
         self.assertEqual(cursors.count(), 4)
         for cursor in cursors:
-            self.assertIn("@odata.deltaLink" if False else "$deltatoken=sandbox-r1", cursor.delta_link_ref)
+            self.assertIn("$deltatoken=sandbox-r1", cursor.delta_link_ref)
 
         self.assertEqual(
             SyncRun.objects.filter(user=self.user, result=SyncRun.Result.SUCCESS).count(),
