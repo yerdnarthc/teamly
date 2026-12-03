@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   View,
   Text,
@@ -66,16 +72,18 @@ interface NotificationHistoryResponse {
 
 type ViewTab = "ALL" | "QUEUE" | "LOGS";
 
+const TIMESTAMP_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
 function formatTimestamp(iso: string | null): string {
   if (!iso) return "-";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return TIMESTAMP_FORMATTER.format(d);
 }
 
 function getLogKindBadge(kind: string): { tone: SemanticTone; label: string } {
@@ -162,50 +170,180 @@ export default function NotificationHistoryScreen() {
     },
   });
 
-  const showQueue = activeTab === "ALL" || activeTab === "QUEUE";
-  const showLogs = activeTab === "ALL" || activeTab === "LOGS";
-
   type NotificationListEntry =
-    | { type: "section-header"; key: string; kind: "queue" | "logs"; title: string }
-    | { type: "reminder"; key: string; item: ReminderItem }
+    | {
+        type: "section-header";
+        key: string;
+        kind: "queue" | "logs";
+        title: string;
+        spacedTop?: boolean;
+      }
+    | {
+        type: "reminder";
+        key: string;
+        item: ReminderItem;
+        formattedRemindAt: string;
+      }
     | { type: "empty-queue"; key: string }
-    | { type: "log"; key: string; item: NotificationLogItem }
+    | {
+        type: "log";
+        key: string;
+        item: NotificationLogItem;
+        formattedSentAt: string;
+        badge: { tone: SemanticTone; label: string };
+      }
     | { type: "empty-logs"; key: string };
 
-  const listData = useMemo<NotificationListEntry[]>(() => {
-    const entries: NotificationListEntry[] = [];
-    if (showQueue) {
-      entries.push({
+  const entriesByTab = useMemo<Record<ViewTab, NotificationListEntry[]>>(() => {
+    const queueEntries: NotificationListEntry[] = [
+      {
         type: "section-header",
         key: "header-queue",
         kind: "queue",
         title: `Scheduled Reminders (${data?.reminders.length ?? 0})`,
-      });
-      if (data && data.reminders.length > 0) {
-        data.reminders.forEach((item) =>
-          entries.push({ type: "reminder", key: `rem-${item.id}`, item })
-        );
-      } else {
-        entries.push({ type: "empty-queue", key: "empty-queue" });
-      }
+      },
+    ];
+    if (data && data.reminders.length > 0) {
+      data.reminders.forEach((item) =>
+        queueEntries.push({
+          type: "reminder",
+          key: `rem-${item.id}`,
+          item,
+          formattedRemindAt: formatTimestamp(item.remind_at),
+        })
+      );
+    } else {
+      queueEntries.push({ type: "empty-queue", key: "empty-queue" });
     }
-    if (showLogs) {
-      entries.push({
-        type: "section-header",
-        key: "header-logs",
-        kind: "logs",
-        title: `Delivery History (${data?.logs.length ?? 0})`,
-      });
-      if (data && data.logs.length > 0) {
-        data.logs.forEach((item) =>
-          entries.push({ type: "log", key: `log-${item.id}`, item })
+
+    const logsHeaderBase = {
+      type: "section-header" as const,
+      key: "header-logs",
+      kind: "logs" as const,
+      title: `Delivery History (${data?.logs.length ?? 0})`,
+    };
+    const logItems: NotificationListEntry[] =
+      data && data.logs.length > 0
+        ? data.logs.map((item) => ({
+            type: "log" as const,
+            key: `log-${item.id}`,
+            item,
+            formattedSentAt: formatTimestamp(item.sent_at),
+            badge: getLogKindBadge(item.kind),
+          }))
+        : [{ type: "empty-logs" as const, key: "empty-logs" }];
+
+    return {
+      ALL: [...queueEntries, { ...logsHeaderBase, spacedTop: true }, ...logItems],
+      QUEUE: queueEntries,
+      LOGS: [logsHeaderBase, ...logItems],
+    };
+  }, [data]);
+
+  const listData = entriesByTab[activeTab];
+
+  const handleDismissReminder = useCallback(
+    (reminderId: number) => {
+      dismissMutation.mutate(reminderId);
+    },
+    [dismissMutation]
+  );
+
+  const handleOpenAssignment = useCallback(
+    (assignmentId: number) => {
+      router.push(`/assignment/${assignmentId}`);
+    },
+    [router]
+  );
+
+  const handlePrefetchAssignment = useCallback(
+    (assignmentId: number) => {
+      prefetchAssignmentDetail(queryClient, assignmentId);
+    },
+    [queryClient]
+  );
+
+  const keyExtractor = useCallback((item: NotificationListEntry) => item.key, []);
+  const getItemType = useCallback((item: NotificationListEntry) => item.type, []);
+
+  const renderItem = useCallback(
+    ({ item }: { item: NotificationListEntry }) => {
+      if (item.type === "section-header") {
+        return (
+          <View
+            className={`flex-row items-center mb-2.5 ${
+              item.spacedTop ? "mt-3.5" : ""
+            }`}
+          >
+            {item.kind === "queue" ? (
+              <Clock size={15} color={isDark ? "#60a5fa" : "#2563eb"} />
+            ) : (
+              <Send size={15} color={isDark ? "#60a5fa" : "#2563eb"} />
+            )}
+            <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
+              {item.title}
+            </Text>
+          </View>
         );
-      } else {
-        entries.push({ type: "empty-logs", key: "empty-logs" });
       }
-    }
-    return entries;
-  }, [data, showQueue, showLogs]);
+
+      if (item.type === "empty-queue") {
+        return (
+          <View
+            testID="notifications-empty-queue"
+            className="bg-white dark:bg-slate-900 rounded-[16px] p-6 mb-3 items-center"
+          >
+            <Bell size={32} color="#94a3b8" />
+            <Text className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc] mt-2">
+              No Scheduled Reminders
+            </Text>
+            <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1">
+              Reminders are automatically queued when assignments have deadlines and alerts are enabled.
+            </Text>
+          </View>
+        );
+      }
+
+      if (item.type === "empty-logs") {
+        return (
+          <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 items-center">
+            <Text className="text-xs text-slate-500 dark:text-slate-400">
+              No notifications have been delivered yet.
+            </Text>
+          </View>
+        );
+      }
+
+      if (item.type === "reminder") {
+        return (
+          <ReminderCard
+            rem={item.item}
+            formattedRemindAt={item.formattedRemindAt}
+            isDark={isDark}
+            onDismiss={handleDismissReminder}
+            onOpenAssignment={handleOpenAssignment}
+            onPrefetchAssignment={handlePrefetchAssignment}
+          />
+        );
+      }
+
+      return (
+        <DeliveryLogCard
+          log={item.item}
+          formattedSentAt={item.formattedSentAt}
+          badge={item.badge}
+          onOpenAssignment={handleOpenAssignment}
+          onPrefetchAssignment={handlePrefetchAssignment}
+        />
+      );
+    },
+    [
+      handleDismissReminder,
+      handleOpenAssignment,
+      handlePrefetchAssignment,
+      isDark,
+    ]
+  );
 
   return (
     <SafeAreaView
@@ -274,67 +412,66 @@ export default function NotificationHistoryScreen() {
           </Text>
         </View>
       ) : (
-        <FlashList
-          data={listData}
-          keyExtractor={(item) => item.key}
-          getItemType={(item) => item.type}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 48 }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => {
-                refetch();
-              }}
-            />
-          }
-          ListHeaderComponent={
-            <>
-              {/* Summary Strip */}
-              <View className="flex-row gap-2.5 mb-5">
-                <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-200 dark:border-slate-700">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Queued
+        <>
+          <View className="px-5 pt-2">
+            {/* Summary Strip */}
+            <View
+              testID="notifications-summary-strip"
+              className="flex-row gap-2.5 mb-5"
+            >
+              {[
+                {
+                  label: "Queued",
+                  value: `${data?.summary.pending_count ?? 0}`,
+                },
+                {
+                  label: "Delivered",
+                  value: `${data?.summary.delivered_count ?? 0}`,
+                },
+                {
+                  label: "Lead Time",
+                  value: `${data?.summary.lead_hours ?? 24}h`,
+                },
+              ].map((stat) => (
+                <View
+                  key={stat.label}
+                  className="flex-1 bg-white dark:bg-slate-900 p-3.5 rounded-[16px]"
+                >
+                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {stat.label}
                   </Text>
-                  <Text className="text-xl font-bold text-brand-600 dark:text-brand-400 mt-0.5">
-                    {data?.summary.pending_count ?? 0}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-200 dark:border-slate-700">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Delivered
-                  </Text>
-                  <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-                    {data?.summary.delivered_count ?? 0}
+                  <Text className="text-xl font-mono font-bold mt-0.5 text-[#090d16] dark:text-[#f8fafc]">
+                    {stat.value}
                   </Text>
                 </View>
-                <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-200 dark:border-slate-700">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Lead Time
-                  </Text>
-                  <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-                    {data?.summary.lead_hours ?? 24}h
-                  </Text>
-                </View>
-              </View>
+              ))}
+            </View>
 
-              {/* Segmented Filter */}
-              <View className="flex-row bg-slate-200/80 dark:bg-slate-800 p-1 rounded-[12px] mb-5 gap-1">
-                {[
-                  { key: "ALL" as ViewTab, label: "All" },
-                  { key: "QUEUE" as ViewTab, label: "Scheduled Queue" },
-                  { key: "LOGS" as ViewTab, label: "Delivery Log" },
-                ].map((tab) => {
-                  const isSelected = activeTab === tab.key;
-                  return (
-                    <PressableScale
-                      key={tab.key}
-                      haptic="selection"
-                      onPress={() => setActiveTab(tab.key)}
-                      containerClassName="flex-1"
-                      className={`min-h-[48px] rounded-[10px] items-center justify-center ${
-                        isSelected ? "bg-blue-600" : "bg-transparent"
-                      }`}
+            {/* Segmented Filter */}
+            <View
+              testID="notifications-segmented-filter"
+              className="flex-row bg-white dark:bg-slate-900 p-1.5 rounded-[16px] mb-4 gap-1.5"
+            >
+              {[
+                { key: "ALL" as ViewTab, label: "All" },
+                { key: "QUEUE" as ViewTab, label: "Scheduled Queue" },
+                { key: "LOGS" as ViewTab, label: "Delivery Log" },
+              ].map((tab) => {
+                const isSelected = activeTab === tab.key;
+                return (
+                  <PressableScale
+                    key={tab.key}
+                    haptic="selection"
+                    onPress={() => setActiveTab(tab.key)}
+                    containerClassName="flex-1"
+                  >
+                    <View
+                      className="min-h-[48px] rounded-xl items-center justify-center"
+                      style={{
+                        borderRadius: 12,
+                        overflow: "hidden",
+                        backgroundColor: isSelected ? "#2563eb" : "transparent",
+                      }}
                     >
                       <Text
                         className={`text-xs font-semibold ${
@@ -345,182 +482,176 @@ export default function NotificationHistoryScreen() {
                       >
                         {tab.label}
                       </Text>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            </>
-          }
-          renderItem={({ item }) => {
-            if (item.type === "section-header") {
-              return (
-                <View
-                  className={`flex-row items-center mb-2.5 ${
-                    item.kind === "logs" && showQueue ? "mt-3.5" : ""
-                  }`}
-                >
-                  {item.kind === "queue" ? (
-                    <Clock size={15} color={isDark ? "#60a5fa" : "#2563eb"} />
-                  ) : (
-                    <Send size={15} color={isDark ? "#60a5fa" : "#2563eb"} />
-                  )}
-                  <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
-                    {item.title}
-                  </Text>
-                </View>
-              );
-            }
-
-            if (item.type === "empty-queue") {
-              return (
-                <View className="bg-white dark:bg-slate-800 rounded-none p-6 mb-3 border border-slate-200 dark:border-slate-700 items-center">
-                  <Bell size={32} color="#94a3b8" />
-                  <Text className="text-sm font-bold text-slate-800 dark:text-white mt-2">
-                    No Scheduled Reminders
-                  </Text>
-                  <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1">
-                    Reminders are automatically queued when assignments have deadlines and alerts are enabled.
-                  </Text>
-                </View>
-              );
-            }
-
-            if (item.type === "empty-logs") {
-              return (
-                <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 items-center">
-                  <Text className="text-xs text-slate-500 dark:text-slate-400">
-                    No notifications have been delivered yet.
-                  </Text>
-                </View>
-              );
-            }
-
-            if (item.type === "reminder") {
-              const rem = item.item;
-              return (
-                <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-3">
-                  <View className="flex-row items-center justify-between mb-2">
-                    <SemanticBadge
-                      label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} at ${formatTimestamp(rem.remind_at)}`}
-                      tone="info"
-                      icon={
-                        rem.channel === "EMAIL" ? (
-                          <Mail size={11} color={isDark ? "#60a5fa" : "#2563eb"} />
-                        ) : (
-                          <Bell size={11} color={isDark ? "#60a5fa" : "#2563eb"} />
-                        )
-                      }
-                      mono
-                    />
-
-                    <PressableScale
-                      haptic="selection"
-                      onPress={() => dismissMutation.mutate(rem.id)}
-                      accessibilityLabel="Dismiss scheduled reminder"
-                      className="flex-row items-center px-3 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800"
-                    >
-                      <BellOff size={12} color={isDark ? "#cbd5e1" : "#475569"} />
-                      <Text className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 ml-1">
-                        Dismiss
-                      </Text>
-                    </PressableScale>
-                  </View>
-
-                  <PressableScale
-                    disabled={!rem.assignment}
-                    onPress={() => {
-                      if (rem.assignment) {
-                        router.push(`/assignment/${rem.assignment.id}`);
-                      }
-                    }}
-                    onPressIn={() => {
-                      if (rem.assignment) {
-                        prefetchAssignmentDetail(queryClient, rem.assignment.id);
-                      }
-                    }}
-                    className="flex-row items-center justify-between min-h-[48px]"
-                  >
-                    <View className="flex-1 mr-2">
-                      <Text
-                        className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
-                        numberOfLines={2}
-                      >
-                        {rem.assignment?.title || "Scheduled Assignment"}
-                      </Text>
-                      {rem.assignment?.subject_name && (
-                        <Text
-                          className="text-xs font-medium mt-0.5"
-                          style={{
-                            color: rem.assignment.subject_color || "#3b82f6",
-                          }}
-                          numberOfLines={1}
-                        >
-                          {rem.assignment.subject_name}
-                        </Text>
-                      )}
                     </View>
-                    {rem.assignment && (
-                      <ChevronRight size={16} color="#94a3b8" />
-                    )}
                   </PressableScale>
-                </View>
-              );
+                );
+              })}
+            </View>
+          </View>
+
+          <FlashList
+            data={listData}
+            keyExtractor={keyExtractor}
+            getItemType={getItemType}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48 }}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefetching}
+                onRefresh={() => {
+                  refetch();
+                }}
+              />
             }
-
-            const log = item.item;
-            const badge = getLogKindBadge(log.kind);
-            return (
-              <PressableScale
-                disabled={!log.assignment}
-                onPress={() => {
-                  if (log.assignment) {
-                    router.push(`/assignment/${log.assignment.id}`);
-                  }
-                }}
-                onPressIn={() => {
-                  if (log.assignment) {
-                    prefetchAssignmentDetail(queryClient, log.assignment.id);
-                  }
-                }}
-                containerClassName="mb-3"
-                className="bg-white dark:bg-slate-900 rounded-[16px] p-4"
-              >
-                <View className="flex-row items-center justify-between mb-1.5">
-                  <SemanticBadge label={badge.label} tone={badge.tone} />
-                  <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    {formatTimestamp(log.sent_at)}
-                  </Text>
-                </View>
-
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-1 mr-2">
-                    <Text
-                      className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
-                      numberOfLines={2}
-                    >
-                      {log.assignment?.title || "System Notification"}
-                    </Text>
-                    {log.assignment?.subject_name && (
-                      <Text
-                        className="text-xs font-medium mt-0.5"
-                        style={{
-                          color: log.assignment.subject_color || "#3b82f6",
-                        }}
-                        numberOfLines={1}
-                      >
-                        {log.assignment.subject_name}
-                      </Text>
-                    )}
-                  </View>
-                  {log.assignment && (
-                    <ChevronRight size={16} color="#94a3b8" />
-                  )}
-                </View>
-              </PressableScale>
-            );
-          }}
-        />
+            renderItem={renderItem}
+          />
+        </>
       )}
     </SafeAreaView>
   );
 }
+
+const ReminderCard = memo(function ReminderCard({
+  rem,
+  formattedRemindAt,
+  isDark,
+  onDismiss,
+  onOpenAssignment,
+  onPrefetchAssignment,
+}: {
+  rem: ReminderItem;
+  formattedRemindAt: string;
+  isDark: boolean;
+  onDismiss: (id: number) => void;
+  onOpenAssignment: (id: number) => void;
+  onPrefetchAssignment: (id: number) => void;
+}) {
+  return (
+    <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-3">
+      <View className="flex-row items-center justify-between mb-2">
+        <SemanticBadge
+          label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} at ${formattedRemindAt}`}
+          tone="info"
+          icon={
+            rem.channel === "EMAIL" ? (
+              <Mail size={11} color={isDark ? "#60a5fa" : "#2563eb"} />
+            ) : (
+              <Bell size={11} color={isDark ? "#60a5fa" : "#2563eb"} />
+            )
+          }
+          mono
+        />
+
+        <PressableScale
+          haptic="selection"
+          onPress={() => onDismiss(rem.id)}
+          accessibilityLabel="Dismiss scheduled reminder"
+          className="flex-row items-center px-3 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800"
+        >
+          <BellOff size={12} color={isDark ? "#cbd5e1" : "#475569"} />
+          <Text className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 ml-1">
+            Dismiss
+          </Text>
+        </PressableScale>
+      </View>
+
+      <PressableScale
+        disabled={!rem.assignment}
+        onPress={() => {
+          if (rem.assignment) {
+            onOpenAssignment(rem.assignment.id);
+          }
+        }}
+        onPressIn={() => {
+          if (rem.assignment) {
+            onPrefetchAssignment(rem.assignment.id);
+          }
+        }}
+        className="flex-row items-center justify-between min-h-[48px]"
+      >
+        <View className="flex-1 mr-2">
+          <Text
+            className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
+            numberOfLines={2}
+          >
+            {rem.assignment?.title || "Scheduled Assignment"}
+          </Text>
+          {rem.assignment?.subject_name && (
+            <Text
+              className="text-xs font-medium mt-0.5"
+              style={{
+                color: rem.assignment.subject_color || "#3b82f6",
+              }}
+              numberOfLines={1}
+            >
+              {rem.assignment.subject_name}
+            </Text>
+          )}
+        </View>
+        {rem.assignment && <ChevronRight size={16} color="#94a3b8" />}
+      </PressableScale>
+    </View>
+  );
+});
+
+const DeliveryLogCard = memo(function DeliveryLogCard({
+  log,
+  formattedSentAt,
+  badge,
+  onOpenAssignment,
+  onPrefetchAssignment,
+}: {
+  log: NotificationLogItem;
+  formattedSentAt: string;
+  badge: { tone: SemanticTone; label: string };
+  onOpenAssignment: (id: number) => void;
+  onPrefetchAssignment: (id: number) => void;
+}) {
+  return (
+    <PressableScale
+      disabled={!log.assignment}
+      onPress={() => {
+        if (log.assignment) {
+          onOpenAssignment(log.assignment.id);
+        }
+      }}
+      onPressIn={() => {
+        if (log.assignment) {
+          onPrefetchAssignment(log.assignment.id);
+        }
+      }}
+      containerClassName="mb-3"
+      className="bg-white dark:bg-slate-900 rounded-[16px] p-4"
+    >
+      <View className="flex-row items-center justify-between mb-1.5">
+        <SemanticBadge label={badge.label} tone={badge.tone} />
+        <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+          {formattedSentAt}
+        </Text>
+      </View>
+
+      <View className="flex-row items-center justify-between">
+        <View className="flex-1 mr-2">
+          <Text
+            className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
+            numberOfLines={2}
+          >
+            {log.assignment?.title || "System Notification"}
+          </Text>
+          {log.assignment?.subject_name && (
+            <Text
+              className="text-xs font-medium mt-0.5"
+              style={{
+                color: log.assignment.subject_color || "#3b82f6",
+              }}
+              numberOfLines={1}
+            >
+              {log.assignment.subject_name}
+            </Text>
+          )}
+        </View>
+        {log.assignment && <ChevronRight size={16} color="#94a3b8" />}
+      </View>
+    </PressableScale>
+  );
+});
