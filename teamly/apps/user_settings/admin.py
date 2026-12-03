@@ -1,9 +1,1 @@
-from django.contrib import admin
-
-from .models import UserSettings
-
-
-@admin.register(UserSettings)
-class UserSettingsAdmin(admin.ModelAdmin):
-    list_display = ("user", "dark_mode", "email_notifications")
-    list_filter = ("dark_mode", "email_notifications")
+# teamly/apps/user_settings/admin.py
