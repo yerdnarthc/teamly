@@ -146,8 +146,8 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
 - **Task Broker**: **Redis** (Standalone managed instance).
 - **Task Worker**: **Celery Worker** running in a dedicated process/dyno.
 - **Scheduler**: **Celery Beat** executing recurring background jobs:
-  - Daily assignment synchronization polling.
-  - Hourly deadline proximity evaluation (dispatching push notifications for assignments due in 24h / 3h).
+  - Periodic assignment synchronization (`apps.sync.tasks.dispatch_periodic_teams_sync`, default `15` minutes via `SYNC_PERIODIC_INTERVAL_MINUTES`).
+  - Minute-level deadline reminder dispatch (`apps.notifications.tasks.dispatch_due_notifications`, every `60.0` seconds, dispatching due unsent `Reminder` rows governed by `NotificationPreference.lead_hours` 1–168h via Expo Push Service).
 
 ### 4.2 Key Background Tasks
 1. `apps.sync.tasks.sync_student_teams_assignments(user_id)`:
@@ -156,8 +156,8 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
    - Triggers automated AI extraction for newly detected assignments.
 2. `apps.ai_assistant.tasks.generate_assignment_ai_summary(assignment_id)`:
    - Offloads Gemini LLM extraction so user HTTP requests never wait for external AI latency.
-3. `apps.notifications.tasks.dispatch_due_notifications()`:
-   - Evaluates active assignments against student reminder preferences and schedules push/local alerts.
+3. `apps.notifications.tasks.dispatch_due_notifications()` & `dispatch_new_assignment_push(assignment_id)`:
+   - Evaluates due unsent `Reminder` rows (`remind_at <= now`, non-completed assignments, `deadline_enabled=True`) and Graph-synced new assignments, dispatches batched payloads via Expo Push Service (`expo_push.py`) to active `DevicePushToken` records, writes `NotificationLog` rows, and deactivates `DeviceNotRegistered` tokens.
 
 ---
 
