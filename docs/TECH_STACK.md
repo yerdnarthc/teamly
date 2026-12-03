@@ -184,14 +184,15 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
 
 ### 5.2 AI Assistant: Google Gemini
 - **SDK**: Official **Google GenAI SDK (`google-genai`)**.
-- **Model**: **Gemini 2.5 Flash** (or `gemini-2.0-flash` / `gemini-1.5-flash` for high-throughput, low-latency structured output).
-- **Output Schema**: Enforced JSON Schema matching:
-  - `summary`: Concise markdown overview.
-  - `key_requirements`: List of actionable deliverables.
-  - `suggested_subtasks`: Structured list of `[{"title": str, "description": str}]`.
+- **Model**: **`gemini-3.5-flash-lite`** by default (`GeminiAiAdapter.DEFAULT_MODEL`, configurable via `GEMINI_MODEL`), falling back to `DeterministicAiAdapter` when `GEMINI_API_KEY` / `GOOGLE_API_KEY` is unset or an upstream error occurs.
+- **Output Schema**: Enforced JSON Schema (`_GeminiStudyBreakdown`) matching:
+  - `summary`: Concise 1–2 sentence assistive study overview (`str`).
+  - `requirements`: Up to 5 key deliverable requirements (`list[str]`).
+  - `deadlines`: Up to 5 explicit date or deadline hints (`list[str]`).
+  - `suggested_subtasks`: Up to 6 concise student checklist steps (`list[str]`, up to 80 chars each).
 - **Idempotency & Cost Control**:
-  - AI extraction results are cached in `AiSummary` linked to the assignment.
-  - If assignment instructions have not changed, subsequent requests read from the database without invoking the Gemini API.
+  - AI extraction results and lifecycle state (`status`: `QUEUED`, `ANALYZING`, `COMPLETED`, `FAILED`; `error_message`; `content_hash`) are stored in `AiSummary` linked to the assignment.
+  - `analyze_assignment` skips upstream AI calls when `content_hash` (SHA-256 of normalized title and cleaned instructions) matches a `COMPLETED` summary unless `force=True`; Teams sync (`ingest_subject_assignments`) queues re-analysis when synced content changes.
 
 ---
 

@@ -407,10 +407,10 @@ function DeveloperToolsContent() {
               className="bg-emerald-50 dark:bg-emerald-950/60 rounded-[12px] p-3.5 mb-3"
             >
               <Text className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                Sync Report · {syncReport.result}
+                Sync Report: {syncReport.result}
               </Text>
               <Text className="font-mono text-[11px] text-emerald-800 dark:text-emerald-300 mt-1">
-                +{syncReport.created_count} new · {syncReport.updated_count} updated ·{" "}
+                +{syncReport.created_count} new, {syncReport.updated_count} updated,{" "}
                 {syncReport.unchanged_count} unchanged
               </Text>
               <Text className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">

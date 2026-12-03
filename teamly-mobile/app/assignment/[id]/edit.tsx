@@ -342,7 +342,7 @@ export default function EditAssignmentScreen() {
               {isTeamsSource && (
                 <View className="px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/60">
                   <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                    Synced · Read-only
+                    Synced (Read-only)
                   </Text>
                 </View>
               )}
@@ -529,7 +529,7 @@ export default function EditAssignmentScreen() {
                 </Text>
                 <View className="px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/60">
                   <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                    Synced · Read-only
+                    Synced (Read-only)
                   </Text>
                 </View>
               </View>
@@ -570,7 +570,7 @@ export default function EditAssignmentScreen() {
               {isTeamsSource && (
                 <View className="px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/60">
                   <Text className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                    Synced · Read-only
+                    Synced (Read-only)
                   </Text>
                 </View>
               )}

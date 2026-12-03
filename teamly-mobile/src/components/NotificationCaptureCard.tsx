@@ -140,7 +140,7 @@ export function NotificationCaptureCard({ isDark }: NotificationCaptureCardProps
               Notification Capture
             </Text>
             <Text className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Student Direct Mode · No IT consent
+              Student Direct Mode (No IT consent)
             </Text>
           </View>
         </View>

@@ -56,7 +56,7 @@ describe("CaptureToastBanner", () => {
 
     expect(getByText("ASSIGNMENT CAPTURED")).toBeTruthy();
     expect(getByText("Lab 4: Binary Trees")).toBeTruthy();
-    expect(getByText(/CS 301 · Due /)).toBeTruthy();
+    expect(getByText(/CS 301, Due /)).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(getByTestId("capture-toast-banner"));
@@ -90,7 +90,7 @@ describe("CaptureToastBanner", () => {
 
     expect(getByText("DEADLINE SHIFTED")).toBeTruthy();
     expect(getByText("+1")).toBeTruthy();
-    expect(getByText(/CS 301 · Now due /)).toBeTruthy();
+    expect(getByText(/CS 301, Now due /)).toBeTruthy();
 
     await act(async () => {
       jest.advanceTimersByTime(5000);

@@ -80,7 +80,7 @@ function formatToastMeta(item: CaptureToastItem): string | null {
   if (formattedDue) {
     parts.push(`${TOAST_STYLES[item.kind].duePrefix} ${formattedDue}`);
   }
-  return parts.length > 0 ? parts.join(" · ") : null;
+  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 export function CaptureToastBanner() {

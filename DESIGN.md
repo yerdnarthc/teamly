@@ -124,6 +124,7 @@ Don't:
 - Don't add drop shadows (`shadow-sm` / `shadow-md`) to cards or buttons.
 - Don't use sharp `0px` corners on primary UI controls.
 - Don't use Electric Cobalt as a full-screen or full-card decorative background.
+- Don't use `"•"`, `"·"`, `"—"`, or `"→"` in mobile UI copy, metadata badges, or AI-generated text; separate metadata with distinct badges or plain punctuation (`,`, `:`, `-`, parentheses).
 Do:
 - Do use rounded corners (`12px` on buttons/inputs, `16px` on cards, `8px` on chips/icon tiles).
 - Do separate surfaces using tonal stepping and whitespace without borders or drop shadows.

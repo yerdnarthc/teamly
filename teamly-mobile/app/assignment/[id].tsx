@@ -58,9 +58,11 @@ import {
   findCachedAssignmentPreview,
   optimisticallyRemoveAssignment,
   patchAssignmentSubtaskCounts,
+  type AnalysisStatus,
 } from "@/services/assignmentCache";
 import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "@/services/apiClient";
+import { cleanAiText } from "@/utils/aiTextFormat";
 
 interface Subtask {
   id: number;
@@ -75,6 +77,8 @@ interface AiSummary {
   deadlines: string[];
   suggested_subtasks: string[];
   model: string;
+  status?: AnalysisStatus;
+  error_message?: string;
 }
 
 interface AssignmentDetail {
@@ -239,6 +243,10 @@ export default function AssignmentDetailScreen() {
     },
     placeholderData: () =>
       findCachedAssignmentPreview(queryClient, id) as AssignmentDetail | undefined,
+    refetchInterval: (query) => {
+      const summaryStatus = query.state.data?.ai_summary?.status;
+      return summaryStatus === "QUEUED" || summaryStatus === "ANALYZING" ? 3000 : false;
+    },
   });
 
   const syncSubtaskCountsToLists = (subtasks: Subtask[]) => {
@@ -583,22 +591,26 @@ export default function AssignmentDetailScreen() {
         deadlines?: string[];
         suggested_subtasks?: string[];
         model?: string;
+        status?: AnalysisStatus;
+        error_message?: string;
         created_at?: string;
       };
     },
     onSuccess: (createdSummary) => {
-      if (createdSummary?.summary) {
+      if (createdSummary?.id !== undefined || createdSummary?.status) {
         queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
           current
             ? {
                 ...current,
                 ai_summary: {
                   id: createdSummary.id,
-                  summary: createdSummary.summary,
+                  summary: createdSummary.summary ?? "",
                   requirements: createdSummary.requirements ?? [],
                   deadlines: createdSummary.deadlines ?? [],
                   suggested_subtasks: createdSummary.suggested_subtasks ?? [],
                   model: createdSummary.model ?? "gemini",
+                  status: createdSummary.status ?? "COMPLETED",
+                  error_message: createdSummary.error_message ?? "",
                   created_at: createdSummary.created_at ?? new Date().toISOString(),
                 },
               }
@@ -1118,18 +1130,73 @@ export default function AssignmentDetailScreen() {
           {activeTab === "ai" &&
             (assignment.ai_summary ? (
               <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
-                <View className="flex-row items-center mb-3">
-                  <View className="mr-2">
-                    <Sparkles size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="flex-row items-center">
+                    <View className="mr-2">
+                      <Sparkles size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+                    </View>
+                    <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                      AI Analysis & Task Proposals
+                    </Text>
                   </View>
-                  <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
-                    AI Analysis & Task Proposals
-                  </Text>
+                  {(assignment.ai_summary.status === "QUEUED" ||
+                    assignment.ai_summary.status === "ANALYZING") && (
+                    <SemanticBadge
+                      label={
+                        assignment.ai_summary.status === "ANALYZING"
+                          ? "Analyzing..."
+                          : "Queued"
+                      }
+                      tone="info"
+                    />
+                  )}
+                  {assignment.ai_summary.status === "FAILED" && (
+                    <SemanticBadge label="Failed" tone="danger" />
+                  )}
                 </View>
 
-                <Text className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
-                  {assignment.ai_summary.summary}
-                </Text>
+                {(assignment.ai_summary.status === "QUEUED" ||
+                  assignment.ai_summary.status === "ANALYZING") && (
+                  <View className="flex-row items-center gap-2.5 bg-blue-50 dark:bg-blue-950/50 rounded-[12px] p-3 mb-4">
+                    <ActivityIndicator
+                      size="small"
+                      color={isDark ? "#60a5fa" : "#2563eb"}
+                    />
+                    <Text className="text-xs text-slate-700 dark:text-slate-200 flex-1">
+                      Generating structured breakdown in the background...
+                    </Text>
+                  </View>
+                )}
+
+                {assignment.ai_summary.status === "FAILED" && (
+                  <View className="bg-rose-50 dark:bg-rose-950/50 rounded-[12px] p-3.5 mb-4">
+                    <Text className="text-xs text-rose-700 dark:text-rose-200 mb-2.5">
+                      {assignment.ai_summary.error_message ||
+                        "Could not generate AI breakdown right now."}
+                    </Text>
+                    <PressableScale
+                      onPress={() => {
+                        if (!generateAiMutation.isPending) generateAiMutation.mutate();
+                      }}
+                      disabled={generateAiMutation.isPending}
+                      className="bg-rose-600 min-h-[48px] px-4 rounded-[12px] flex-row items-center justify-center self-start"
+                    >
+                      {generateAiMutation.isPending ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <Text className="text-xs font-semibold text-white">
+                          Retry Analysis
+                        </Text>
+                      )}
+                    </PressableScale>
+                  </View>
+                )}
+
+                {Boolean(assignment.ai_summary.summary) && (
+                  <Text className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
+                    {cleanAiText(assignment.ai_summary.summary)}
+                  </Text>
+                )}
 
                 {assignment.ai_summary.deadlines &&
                   assignment.ai_summary.deadlines.length > 0 && (
@@ -1145,11 +1212,13 @@ export default function AssignmentDetailScreen() {
                     </View>
                   )}
 
-                <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Suggested Action Items
-                </Text>
-                <View>
-                  {assignment.ai_summary.suggested_subtasks.map(
+                {assignment.ai_summary.suggested_subtasks.length > 0 && (
+                  <>
+                    <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                      Suggested Action Items
+                    </Text>
+                    <View>
+                      {assignment.ai_summary.suggested_subtasks.map(
                     (suggestion, index) => {
                       const isAlreadyAdopted = existingSubtaskTitles.has(
                         suggestion.toLowerCase().trim()
@@ -1172,7 +1241,7 @@ export default function AssignmentDetailScreen() {
                             className="text-sm text-slate-700 dark:text-slate-300 flex-1 mr-2"
                             numberOfLines={2}
                           >
-                            {suggestion}
+                            {cleanAiText(suggestion)}
                           </Text>
 
                           {isAlreadyAdopted ? (
@@ -1210,10 +1279,12 @@ export default function AssignmentDetailScreen() {
                       );
                     }
                   )}
-                </View>
+                    </View>
+                  </>
+                )}
 
                 <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-4 leading-4">
-                  AI Disclaimer: Generated as a study aid only — verify against the original professor instructions and official deadline.
+                  AI Disclaimer: Generated as a study aid only. Verify against the original professor instructions and official deadline.
                 </Text>
               </View>
             ) : (

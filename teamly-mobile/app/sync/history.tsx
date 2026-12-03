@@ -895,7 +895,7 @@ export default function SyncHistoryScreen() {
                   </View>
 
                   <SemanticBadge
-                    label={`+${run.new_count} new · ${run.updated_count} upd`}
+                    label={`+${run.new_count} new, ${run.updated_count} upd`}
                     mono
                   />
                 </View>

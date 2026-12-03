@@ -67,7 +67,7 @@ interface NotificationHistoryResponse {
 type ViewTab = "ALL" | "QUEUE" | "LOGS";
 
 function formatTimestamp(iso: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString([], {
@@ -401,7 +401,7 @@ export default function NotificationHistoryScreen() {
                 <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-3">
                   <View className="flex-row items-center justify-between mb-2">
                     <SemanticBadge
-                      label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} · ${formatTimestamp(rem.remind_at)}`}
+                      label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} at ${formatTimestamp(rem.remind_at)}`}
                       tone="info"
                       icon={
                         rem.channel === "EMAIL" ? (

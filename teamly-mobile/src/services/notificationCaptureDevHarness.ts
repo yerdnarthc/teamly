@@ -84,7 +84,7 @@ export async function simulateTeamsNotificationCapture(
       scenario,
       outcome: "created",
       message:
-        "Simulated Teams assignment created (CS 301 · Lab 4) and logged as NOTIFICATION_CAPTURED.",
+        "Simulated Teams assignment created (CS 301 - Lab 4) and logged as NOTIFICATION_CAPTURED.",
     };
   }
 
@@ -120,6 +120,6 @@ export async function simulateTeamsNotificationCapture(
   return {
     scenario,
     outcome: "queued_offline",
-    message: `Backend unreachable — ${summary.queued} notification(s) kept in offline retry queue.`,
+    message: `Backend unreachable. ${summary.queued} notification(s) kept in offline retry queue.`,
   };
 }

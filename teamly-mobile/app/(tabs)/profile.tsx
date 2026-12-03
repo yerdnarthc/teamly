@@ -294,7 +294,7 @@ export default function ProfileScreen() {
               <TextInput
                 value={bio}
                 onChangeText={setDraftBio}
-                placeholder="e.g. BS Computer Science · Class of 2026"
+                placeholder="e.g. BS Computer Science, Class of 2026"
                 placeholderTextColor="#94a3b8"
                 multiline
                 numberOfLines={2}

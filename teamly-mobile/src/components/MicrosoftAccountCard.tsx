@@ -28,7 +28,7 @@ interface MicrosoftAccountCardProps {
 }
 
 function formatConnectedDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   return parsed.toLocaleDateString([], {
@@ -182,7 +182,7 @@ export function MicrosoftAccountCard({
               className="font-mono text-xs text-slate-900 dark:text-slate-100"
               numberOfLines={1}
             >
-              {account?.tenant_id || "—"}
+              {account?.tenant_id || "-"}
             </Text>
           </View>
           <View className="flex-row items-center justify-between">

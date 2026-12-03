@@ -46,6 +46,8 @@ export interface DeadlineHistoryItem {
   source: string;
 }
 
+export type AnalysisStatus = "QUEUED" | "ANALYZING" | "COMPLETED" | "FAILED";
+
 export interface AiSummaryBrief {
   id: number;
   summary: string;
@@ -53,6 +55,8 @@ export interface AiSummaryBrief {
   deadlines: string[];
   suggested_subtasks: string[];
   model: string;
+  status?: AnalysisStatus;
+  error_message?: string;
   created_at: string;
 }
 
