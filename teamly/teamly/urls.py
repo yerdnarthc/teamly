@@ -18,6 +18,8 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic.base import RedirectView
 
+from apps.accounts import urls as accounts_urls
+
 # Vertical slicing: each feature owns its URLconf; config only includes them.
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -31,11 +33,14 @@ urlpatterns = [
     path("api/v1/sync/", include("apps.sync.urls_api")),
     # SSR Web Endpoints (Coexisting Hybrid)
     path("accounts/", include("apps.accounts.urls")),
-    path("login/", include("apps.login.urls")),
-    path("register/", include("apps.register.urls")),
+    path("login/", include((accounts_urls.login_urlpatterns, "login"))),
+    path("register/", include((accounts_urls.register_urlpatterns, "register"))),
     path("home/", include("apps.home.urls")),
     path("profile/", include("apps.profile.urls")),
-    path("settings/", include("apps.user_settings.urls")),
+    path(
+        "settings/",
+        include((accounts_urls.user_settings_urlpatterns, "user_settings")),
+    ),
     path("academic/", include("apps.academic.urls")),
     path("assignments/", include("apps.assignments.urls")),
     path("assistant/", include("apps.ai_assistant.urls")),

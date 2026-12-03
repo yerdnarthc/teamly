@@ -101,11 +101,8 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
     # Vertical slices: one Django app per business capability.
-    'apps.login',
-    'apps.register',
     'apps.home',
     'apps.profile',
-    'apps.user_settings',
     'apps.accounts',
     'apps.academic',
     'apps.assignments',
