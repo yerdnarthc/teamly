@@ -291,31 +291,36 @@ export default function NotificationHistoryScreen() {
           ListHeaderComponent={
             <>
               {/* Summary Strip */}
-              <View className="flex-row gap-2.5 mb-5">
-                <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-200 dark:border-slate-700">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Queued
-                  </Text>
-                  <Text className="text-xl font-bold text-brand-600 dark:text-brand-400 mt-0.5">
-                    {data?.summary.pending_count ?? 0}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-200 dark:border-slate-700">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Delivered
-                  </Text>
-                  <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-                    {data?.summary.delivered_count ?? 0}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-200 dark:border-slate-700">
-                  <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Lead Time
-                  </Text>
-                  <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-                    {data?.summary.lead_hours ?? 24}h
-                  </Text>
-                </View>
+              <View
+                testID="notifications-summary-strip"
+                className="flex-row gap-2.5 mb-5"
+              >
+                {[
+                  {
+                    label: "Queued",
+                    value: `${data?.summary.pending_count ?? 0}`,
+                  },
+                  {
+                    label: "Delivered",
+                    value: `${data?.summary.delivered_count ?? 0}`,
+                  },
+                  {
+                    label: "Lead Time",
+                    value: `${data?.summary.lead_hours ?? 24}h`,
+                  },
+                ].map((stat) => (
+                  <View
+                    key={stat.label}
+                    className="flex-1 bg-white dark:bg-slate-900 p-3.5 rounded-[16px]"
+                  >
+                    <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      {stat.label}
+                    </Text>
+                    <Text className="text-xl font-mono font-bold mt-0.5 text-[#090d16] dark:text-[#f8fafc]">
+                      {stat.value}
+                    </Text>
+                  </View>
+                ))}
               </View>
 
               {/* Segmented Filter */}
@@ -373,9 +378,12 @@ export default function NotificationHistoryScreen() {
 
             if (item.type === "empty-queue") {
               return (
-                <View className="bg-white dark:bg-slate-800 rounded-none p-6 mb-3 border border-slate-200 dark:border-slate-700 items-center">
+                <View
+                  testID="notifications-empty-queue"
+                  className="bg-white dark:bg-slate-900 rounded-[16px] p-6 mb-3 items-center"
+                >
                   <Bell size={32} color="#94a3b8" />
-                  <Text className="text-sm font-bold text-slate-800 dark:text-white mt-2">
+                  <Text className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc] mt-2">
                     No Scheduled Reminders
                   </Text>
                   <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1">
