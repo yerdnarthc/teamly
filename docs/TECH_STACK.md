@@ -11,7 +11,7 @@ All engineers and AI agents must adhere strictly to these technologies, design p
 Teamly operates as a **Coexisting Hybrid Architecture**:
 - **Mobile Client**: Production student interface built with React Native and Expo.
 - **Backend API**: Headless REST services under `/api/v1/` built with Django REST Framework (DRF).
-- **Web Portal / Showcase**: Existing Django template views (`/home/`, `/assignments/`, `/accounts/preferences/`, `/admin/`) serving as a desktop/showcase interface sharing the exact same backend service modules.
+- **Web Portal / Showcase**: Existing Django template views (`/home/`, `/assignments/`, `/accounts/settings/`, `/admin/`) serving as a desktop/showcase interface sharing the exact same backend service modules.
 - **Asynchronous Workers**: Distributed Celery workers with a Redis broker handling Microsoft Graph delta sync, periodic background checks, deadline reminders, and Gemini AI extraction.
 
 ```text
@@ -74,17 +74,17 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
 
 ### 2.1 Core Framework & Tooling
 - **Runtime & Tooling**: **Expo** (Managed Workflow with Continuous Native Generation / `expo prebuild`) using **TypeScript** (`strict: true`).
-- **Routing & Navigation**: **Expo Router v3+** (File-based routing under `app/` directory).
-  - Tabs: `(tabs)/index.tsx` (Dashboard), `(tabs)/assignments.tsx` (Feed), `(tabs)/calendar.tsx`, `(tabs)/profile.tsx`.
-  - Stacks & Modals: `assignment/[id].tsx`, `modal/filter.tsx`, `modal/add-assignment.tsx`.
+- **Routing & Navigation**: **Expo Router** (File-based routing under `app/` directory).
+  - Tabs: `(tabs)/index.tsx` (Assignments), `(tabs)/upcoming.tsx` (Upcoming), `(tabs)/assistant.tsx` (AI Study), `(tabs)/profile.tsx` (Profile).
+  - Stacks & Modals: `assignment/[id].tsx`, `assignment/[id]/edit.tsx`, `assignment/new.tsx`, `modal/filter.tsx`, `academic/index.tsx`, `notifications/history.tsx`, `sync/history.tsx`, `developer-tools.tsx`, `login.tsx`, `register.tsx`, `forgot-password/*`.
 - **Build & Release**: **Expo Application Services (EAS)**:
   - `EAS Build`: Cloud compilation for Android (`.aab` / `.apk`) and iOS (`.ipa`).
   - `EAS Update`: Live Over-The-Air (OTA) updates for rapid bug fixes without store review.
 
 ### 2.2 Styling, Theme & Design Tokens
 - **Styling Engine**: **NativeWind v4** (Tailwind CSS for React Native).
-- **Design Tokens**: Standardized colors (`primary`, `secondary`, `surface`, `accent`, `destructive`, `border`, `muted`) configured in `tailwind.config.js`.
-- **Theme Synchronization**: Full integration with the user's backend `AccountPreference.theme_mode` (`SYSTEM`, `LIGHT`, `DARK`) via dynamic color scheme listeners and CSS custom properties.
+- **Design Tokens**: Brand and surface color scales (`brand`, `surface`) configured in `tailwind.config.js` alongside `DESIGN.md` tokens.
+- **Theme Synchronization**: Full integration with the user's backend `AccountPreference.theme` (`ThemeMode`: `SYSTEM`, `LIGHT`, `DARK`) via `useThemeStore` and NativeWind color scheme listeners.
 
 ### 2.3 State Management & Network Strategy
 - **Server State**: **TanStack Query v5 (`@tanstack/react-query`)**:
@@ -98,10 +98,9 @@ Teamly operates as a **Coexisting Hybrid Architecture**:
 
 ### 2.4 Performance & Mobile UX Libraries
 - **Virtualized Lists**: **`@shopify/flash-list`** (Mandatory for assignment lists, activity feeds, and notification logs; strictly avoid standard `FlatList` for feeds).
-- **Gestures & Animation**: **`react-native-reanimated`** + **`react-native-gesture-handler`** (Used for swipe-to-complete, pull-to-sync, and fluid progress indicators).
-- **Bottom Sheets & Drawers**: **`@gorhom/bottom-sheet`** (For assignment details, subtask addition, and filter sheets).
+- **Animation & Sheets**: **`react-native-reanimated`** for motion primitives and transitions, and Expo Router native `formSheet` / `modal` presentations for filter and creation sheets.
 - **Form Management**: **`react-hook-form`** with **`zod`** schema validation resolvers.
-- **Icons**: **`lucide-react-native`** (consistent icon family matching modern design standards) with `@expo/vector-icons` as backup.
+- **Icons**: **`lucide-react-native`** (consistent icon family matching modern design standards).
 - **Device Hardware & System APIs**:
   - `expo-secure-store`: Encrypted keystore/keychain storage for auth tokens.
   - `expo-web-browser` & `expo-auth-session`: Microsoft Entra ID OAuth2 PKCE browser flow using variant custom redirect schemes (`teamly-dev`, `teamly-preview`, `teamly`).
