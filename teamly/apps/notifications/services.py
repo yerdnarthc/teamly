@@ -150,6 +150,22 @@ def reschedule_user_reminders(user):
                 reminder.channel = Reminder.Channel.IN_APP
                 to_update.append(reminder)
 
+        current_now = timezone.now()
+        missing_due_now_ids = [
+            aid
+            for aid, due_at in eligible.items()
+            if aid not in kept_by_assignment and due_at - delta <= current_now
+        ]
+        already_sent_ids = (
+            set(
+                Reminder.objects.filter(
+                    user=user, assignment_id__in=missing_due_now_ids, is_sent=True
+                ).values_list("assignment_id", flat=True)
+            )
+            if missing_due_now_ids
+            else set()
+        )
+
         to_create = [
             Reminder(
                 user=user,
@@ -159,7 +175,7 @@ def reschedule_user_reminders(user):
                 channel=Reminder.Channel.IN_APP,
             )
             for aid, due_at in eligible.items()
-            if aid not in kept_by_assignment
+            if aid not in kept_by_assignment and aid not in already_sent_ids
         ]
 
         if delete_ids:
@@ -310,7 +326,9 @@ def dispatch_due_deadline_reminders(*, now=None, transport=None) -> dict:
     for reminder_id in candidate_ids:
         with transaction.atomic():
             reminder = (
-                Reminder.objects.select_for_update(skip_locked=True)
+                Reminder.objects.select_for_update(
+                    of=("self",), skip_locked=True
+                )
                 .select_related(
                     "assignment", "assignment__status", "assignment__subject", "user"
                 )

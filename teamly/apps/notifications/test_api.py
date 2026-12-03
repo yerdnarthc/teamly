@@ -258,6 +258,60 @@ class NotificationPreferenceApiTests(TestCase):
             Reminder.objects.filter(user=self.user, is_sent=False).count(), 10
         )
 
+    def test_changing_lead_hours_does_not_requeue_already_sent_reminders(self):
+        status_todo = Status.objects.create(code="NOT_STARTED", label="Not Started")
+        priority_med = Priority.objects.create(code="MEDIUM", rank=2)
+        now = timezone.now()
+
+        already_notified_asg = Assignment.objects.create(
+            user=self.user,
+            title="Already Notified Task",
+            due_at=now + datetime.timedelta(hours=10),
+            status=status_todo,
+            priority=priority_med,
+        )
+        Reminder.objects.create(
+            user=self.user,
+            assignment=already_notified_asg,
+            remind_at=now - datetime.timedelta(hours=14),
+            is_sent=True,
+        )
+        NotificationLog.objects.create(
+            user=self.user,
+            assignment=already_notified_asg,
+            kind="DEADLINE",
+        )
+
+        future_asg = Assignment.objects.create(
+            user=self.user,
+            title="Future Task",
+            due_at=now + datetime.timedelta(days=5),
+            status=status_todo,
+            priority=priority_med,
+        )
+        Reminder.objects.create(
+            user=self.user,
+            assignment=future_asg,
+            remind_at=future_asg.due_at - datetime.timedelta(hours=24),
+            is_sent=False,
+        )
+
+        pref_url = reverse("api_v1_notifications:preferences")
+        self.client.patch(pref_url, {"lead_hours": 12}, format="json")
+        self.client.patch(pref_url, {"lead_hours": 48}, format="json")
+
+        self.assertFalse(
+            Reminder.objects.filter(
+                user=self.user, assignment=already_notified_asg, is_sent=False
+            ).exists()
+        )
+        future_rem = Reminder.objects.get(
+            user=self.user, assignment=future_asg, is_sent=False
+        )
+        self.assertEqual(
+            future_rem.remind_at, future_asg.due_at - datetime.timedelta(hours=48)
+        )
+
     def test_patch_lead_hours_rejects_out_of_range(self):
         pref_url = reverse("api_v1_notifications:preferences")
         for invalid in (0, -5, 169, 999999):
