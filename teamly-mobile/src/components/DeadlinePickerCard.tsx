@@ -472,25 +472,30 @@ export function DeadlinePickerCard({
                             onPress={() => selectCalendarDay(day)}
                             accessibilityLabel={`Select ${monthLabel} ${day}`}
                             containerClassName="w-[14.28%] p-1"
-                            className={`min-h-[48px] rounded-[8px] items-center justify-center ${
-                              isSelected
-                                ? "bg-blue-600"
-                                : isToday
-                                  ? "bg-blue-100 dark:bg-blue-950/70"
-                                  : ""
-                            }`}
+                            className="min-h-[48px] rounded-[8px] items-center justify-center overflow-hidden"
                           >
-                            <Text
-                              className={`text-xs font-mono font-semibold ${
+                            <View
+                              style={{ borderRadius: 8 }}
+                              className={`w-full min-h-[48px] rounded-[8px] items-center justify-center ${
                                 isSelected
-                                  ? "text-white"
+                                  ? "bg-blue-600"
                                   : isToday
-                                    ? "text-blue-600 dark:text-blue-400"
-                                    : "text-[#090d16] dark:text-[#f8fafc]"
+                                    ? "bg-blue-100 dark:bg-blue-950/70"
+                                    : "bg-transparent"
                               }`}
                             >
-                              {day}
-                            </Text>
+                              <Text
+                                className={`text-xs font-mono font-semibold ${
+                                  isSelected
+                                    ? "text-white"
+                                    : isToday
+                                      ? "text-blue-600 dark:text-blue-400"
+                                      : "text-[#090d16] dark:text-[#f8fafc]"
+                                }`}
+                              >
+                                {day}
+                              </Text>
+                            </View>
                           </PressableScale>
                         );
                       })}
