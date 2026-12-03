@@ -402,7 +402,9 @@ def ingest_subject_assignments(
 
                 # Schedule initial deadline reminder and emit new-assignment notification
                 schedule_deadline_reminder(assignment, pref=notif_pref)
-                record_new_assignment_notification(assignment, pref=notif_pref)
+                record_new_assignment_notification(
+                    assignment, pref=notif_pref, dispatch_push=True
+                )
                 created_assignment_ids.append(assignment.id)
                 raw_resources = (
                     resources_by_assignment.get(teams_id)
