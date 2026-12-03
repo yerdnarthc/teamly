@@ -5,7 +5,6 @@ import {
   ScrollView,
   ActivityIndicator,
   RefreshControl,
-  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -27,6 +26,7 @@ import {
   RotateCw,
 } from "lucide-react-native";
 import { PressableScale } from "@/components/PressableScale";
+import { showAlertDialog } from "@/stores/dialogStore";
 import { SemanticBadge } from "@/components/SemanticBadge";
 import {
   AnimatedCheckBounce,
@@ -441,7 +441,7 @@ export default function AiAssistantWorkspaceScreen() {
       );
     },
     onError: () => {
-      Alert.alert("Analysis Failed", "Could not analyze pending assignments.");
+      showAlertDialog("Analysis Failed", "Could not analyze pending assignments.");
     },
   });
 
@@ -531,7 +531,7 @@ export default function AiAssistantWorkspaceScreen() {
       }
     },
     onError: () => {
-      Alert.alert("Analysis Failed", "Could not generate AI breakdown.");
+      showAlertDialog("Analysis Failed", "Could not generate AI breakdown.");
     },
     onSettled: () => setAnalyzingId(null),
   });
@@ -587,7 +587,7 @@ export default function AiAssistantWorkspaceScreen() {
         queryClient.setQueryData(queryKeys.aiWorkspace, context.previous);
       }
       setFeedbackToast(null);
-      Alert.alert("Adoption Failed", "Could not adopt suggested subtask.");
+      showAlertDialog("Adoption Failed", "Could not adopt suggested subtask.");
     },
     onSettled: (_data, _err, vars) => {
       adoptingKeyRef.current = null;
@@ -634,7 +634,7 @@ export default function AiAssistantWorkspaceScreen() {
     },
     onError: () => {
       setFeedbackToast(null);
-      Alert.alert("Feedback Failed", "Could not save your rating.");
+      showAlertDialog("Feedback Failed", "Could not save your rating.");
     },
   });
 

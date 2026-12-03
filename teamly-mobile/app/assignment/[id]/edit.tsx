@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +23,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { DeadlinePickerCard } from "@/components/DeadlinePickerCard";
 import { PressableScale } from "@/components/PressableScale";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { showAlertDialog } from "@/stores/dialogStore";
 import {
   optimisticallyRemoveAssignment,
   reconcileAssignmentMutation,
@@ -197,7 +197,7 @@ export default function EditAssignmentScreen() {
     },
     onError: (_err, _vars, context) => {
       context?.rollback?.();
-      Alert.alert("Delete Failed", "Could not delete this assignment. Please try again.");
+      showAlertDialog("Delete Failed", "Could not delete this assignment. Please try again.");
     },
   });
 
@@ -223,7 +223,7 @@ export default function EditAssignmentScreen() {
   };
 
   const confirmDelete = () => {
-    Alert.alert(
+    showAlertDialog(
       "Delete Assignment",
       `Are you sure you want to permanently delete "${assignment?.title || "this assignment"}" and all of its subtasks?`,
       [

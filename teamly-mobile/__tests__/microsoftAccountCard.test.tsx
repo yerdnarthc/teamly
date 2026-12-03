@@ -1,6 +1,6 @@
 import React from "react";
-import { Alert } from "react-native";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import * as dialogStore from "../src/stores/dialogStore";
 import { MicrosoftAccountCard } from "../src/components/MicrosoftAccountCard";
 import {
   connectMicrosoftAccount,
@@ -105,10 +105,12 @@ describe("MicrosoftAccountCard", () => {
 
   it("renders connected state with tenant metadata and confirms Disconnect", async () => {
     mockedDisconnect.mockResolvedValueOnce({ disconnected: true });
-    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
-      const disconnectBtn = buttons?.find((b) => b.text === "Disconnect");
-      disconnectBtn?.onPress?.();
-    });
+    const alertSpy = jest
+      .spyOn(dialogStore, "showAlertDialog")
+      .mockImplementation((_t, _m, buttons) => {
+        const disconnectBtn = buttons?.find((b) => b.text === "Disconnect");
+        disconnectBtn?.onPress?.();
+      });
     const onStatusChanged = jest.fn();
 
     const { getByTestId, getByText } = await render(

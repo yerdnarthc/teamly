@@ -1,9 +1,10 @@
 import React from "react";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import Constants from "expo-constants";
 
+import * as dialogStore from "../src/stores/dialogStore";
 import DeveloperToolsScreen from "../app/developer-tools";
 import { apiClient } from "../src/services/apiClient";
 import {
@@ -284,7 +285,7 @@ describe("DeveloperToolsScreen", () => {
       });
 
     const alertSpy = jest
-      .spyOn(Alert, "alert")
+      .spyOn(dialogStore, "showAlertDialog")
       .mockImplementation((_title, _msg, buttons) => {
         const confirmBtn = buttons?.find((b) => b.style === "destructive");
         confirmBtn?.onPress?.();

@@ -8,7 +8,6 @@ import {
   ScrollView,
   Switch,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -38,6 +37,7 @@ import { queryKeys } from "@/services/queryKeys";
 import { isTeamlyDevBuild } from "@/utils/devGuard";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
+import { showAlertDialog } from "@/stores/dialogStore";
 import { useThemeStore, ThemeMode } from "../../src/stores/themeStore";
 
 interface ProfileData {
@@ -123,7 +123,7 @@ export default function ProfileScreen() {
       }, 4000);
     },
     onError: () => {
-      Alert.alert("Update Failed", "Could not save your academic profile. Please try again.");
+      showAlertDialog("Update Failed", "Could not save your academic profile. Please try again.");
     },
   });
 
@@ -156,12 +156,12 @@ export default function ProfileScreen() {
     onSettledSuccess: (data) => data,
     invalidateKeys: [queryKeys.notificationHistory],
     onError: () => {
-      Alert.alert("Preference Error", "Could not save notification setting.");
+      showAlertDialog("Preference Error", "Could not save notification setting.");
     },
   });
 
   const handleLogout = useCallback(() => {
-    Alert.alert(
+    showAlertDialog(
       "Log Out",
       "Are you sure you want to log out of your student account?",
       [

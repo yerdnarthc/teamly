@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import {
   AlertTriangle,
   ChevronRight,
@@ -19,6 +19,7 @@ import {
   mapMicrosoftOAuthError,
   MicrosoftAccountStatus,
 } from "@/services/microsoftAuthService";
+import { showAlertDialog } from "@/stores/dialogStore";
 
 interface MicrosoftAccountCardProps {
   account?: MicrosoftAccountStatus;
@@ -116,7 +117,7 @@ export function MicrosoftAccountCard({
   };
 
   const handleDisconnectPress = () => {
-    Alert.alert(
+    showAlertDialog(
       "Disconnect Microsoft Account",
       "Your stored Microsoft OAuth tokens will be wiped immediately. Already-synced assignments, subtasks, and notes stay intact.",
       [

@@ -7,11 +7,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Alert,
   Linking,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { showAlertDialog } from "@/stores/dialogStore";
 import * as Haptics from "expo-haptics";
 import Animated, {
   FadeIn,
@@ -302,7 +302,7 @@ export default function AssignmentDetailScreen() {
           return { ...current, subtasks: nextSubtasks };
         });
       }
-      Alert.alert("Error", "Could not toggle subtask status.");
+      showAlertDialog("Error", "Could not toggle subtask status.");
     },
   });
 
@@ -358,7 +358,7 @@ export default function AssignmentDetailScreen() {
       if (context?.title) {
         setNewSubtaskTitle(context.title);
       }
-      Alert.alert("Error", "Could not add subtask.");
+      showAlertDialog("Error", "Could not add subtask.");
     },
   });
 
@@ -411,7 +411,7 @@ export default function AssignmentDetailScreen() {
       if (context?.previous) {
         queryClient.setQueryData(["assignment", id], context.previous);
       }
-      Alert.alert("Error", "Could not update subtask.");
+      showAlertDialog("Error", "Could not update subtask.");
     },
   });
 
@@ -454,7 +454,7 @@ export default function AssignmentDetailScreen() {
       if (context?.previous) {
         queryClient.setQueryData(["assignment", id], context.previous);
       }
-      Alert.alert("Error", "Could not reorder subtasks.");
+      showAlertDialog("Error", "Could not reorder subtasks.");
     },
   });
 
@@ -484,7 +484,7 @@ export default function AssignmentDetailScreen() {
         queryClient.setQueryData(detailKey, context.previous);
         syncSubtaskCountsToLists(context.previous.subtasks);
       }
-      Alert.alert("Error", "Could not delete subtask.");
+      showAlertDialog("Error", "Could not delete subtask.");
     },
   });
 
@@ -534,7 +534,7 @@ export default function AssignmentDetailScreen() {
       if (context?.previous) {
         queryClient.setQueryData(["assignment", id], context.previous);
       }
-      Alert.alert("Error", "Could not adopt suggested subtask.");
+      showAlertDialog("Error", "Could not adopt suggested subtask.");
     },
     onSettled: () => {
       setAdoptingTitle(null);
@@ -559,13 +559,13 @@ export default function AssignmentDetailScreen() {
     },
     onError: (_err, _vars, context) => {
       context?.rollback?.();
-      Alert.alert("Delete Failed", "Could not delete this assignment.");
+      showAlertDialog("Delete Failed", "Could not delete this assignment.");
     },
   });
 
   const handleConfirmDelete = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    Alert.alert(
+    showAlertDialog(
       "Delete Assignment",
       `Permanently remove "${assignment?.title || "this assignment"}" and all subtasks?`,
       [
@@ -622,7 +622,7 @@ export default function AssignmentDetailScreen() {
       queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
     },
     onError: () => {
-      Alert.alert("Analysis Failed", "Could not generate AI breakdown right now.");
+      showAlertDialog("Analysis Failed", "Could not generate AI breakdown right now.");
     },
   });
 

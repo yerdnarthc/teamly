@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -31,6 +30,7 @@ import {
   type AssignmentFormValues,
 } from "@/schemas/assignmentSchema";
 import { apiClient } from "@/services/apiClient";
+import { showAlertDialog } from "@/stores/dialogStore";
 
 function getTitleError(err: unknown): string {
   if (
@@ -101,7 +101,7 @@ export default function NewAssignmentScreen() {
       router.replace(`/assignment/${newAssignment.id}`);
     },
     onError: (err: unknown) => {
-      Alert.alert("Creation Failed", getTitleError(err));
+      showAlertDialog("Creation Failed", getTitleError(err));
     },
   });
 

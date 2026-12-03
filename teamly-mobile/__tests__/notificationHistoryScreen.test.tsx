@@ -1,5 +1,6 @@
 import React from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
+import * as dialogStore from "../src/stores/dialogStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import NotificationHistoryScreen from "../app/notifications/history";
@@ -238,7 +239,9 @@ describe("NotificationHistoryScreen", () => {
   });
 
   it("rolls back optimistic dismissal and shows alert when API delete fails", async () => {
-    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const alertSpy = jest
+      .spyOn(dialogStore, "showAlertDialog")
+      .mockImplementation(() => {});
     mockedGet.mockResolvedValue({ data: SAMPLE_HISTORY });
     mockedDelete.mockRejectedValueOnce(new Error("Network error"));
 

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +31,7 @@ import {
   type DevSimulationScenario,
 } from "@/services/notificationCaptureDevHarness";
 import { isTeamlyDevBuild } from "@/utils/devGuard";
+import { showAlertDialog } from "@/stores/dialogStore";
 
 const SANDBOX_ACTION_BUTTONS: {
   action: Exclude<GraphSandboxAction, "reset">;
@@ -152,7 +153,7 @@ function DeveloperToolsContent() {
   });
 
   const handleConfirmReset = () => {
-    Alert.alert(
+    showAlertDialog(
       "Reset Sandbox State?",
       "This restores the offline Microsoft Graph catalog to its 7-assignment baseline and bumps the sandbox revision.",
       [

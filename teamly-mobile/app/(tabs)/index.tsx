@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import {
@@ -32,6 +31,7 @@ import {
 import { PressableScale } from "@/components/PressableScale";
 import { SemanticBadge } from "@/components/SemanticBadge";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { showAlertDialog } from "@/stores/dialogStore";
 import {
   invalidateAfterSync,
   prefetchAssignmentDetail,
@@ -285,7 +285,7 @@ export default function AssignmentsFeedScreen() {
       }, 5000);
     },
     onError: (err: unknown) => {
-      Alert.alert("Sync Failed", getErrorDetail(err));
+      showAlertDialog("Sync Failed", getErrorDetail(err));
     },
   });
 

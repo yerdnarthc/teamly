@@ -6,6 +6,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
+import { AppDialogHost } from "@/components/AppDialogHost";
 import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
 import { CaptureToastBanner } from "../src/components/CaptureToastBanner";
 import { queryClient, setupQueryLifecycle } from "@/services/queryClient";
@@ -212,6 +213,7 @@ export default function RootLayout() {
                 />
               </Stack>
               <CaptureToastBanner />
+              <AppDialogHost />
               <BrandLoadingOverlay />
             </View>
           </ThemeProvider>

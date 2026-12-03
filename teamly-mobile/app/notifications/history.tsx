@@ -10,7 +10,6 @@ import {
   Text,
   ActivityIndicator,
   RefreshControl,
-  Alert,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { FlashList } from "@shopify/flash-list";
@@ -31,6 +30,7 @@ import {
 import { PressableScale } from "@/components/PressableScale";
 import { SemanticBadge, type SemanticTone } from "@/components/SemanticBadge";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { showAlertDialog } from "@/stores/dialogStore";
 import { prefetchAssignmentDetail } from "@/services/assignmentCache";
 import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "../../src/services/apiClient";
@@ -163,7 +163,7 @@ export default function NotificationHistoryScreen() {
         queryClient.setQueryData(queryKeys.notificationHistory, context.previous);
       }
       setToastMsg(null);
-      Alert.alert("Error", "Could not dismiss reminder. Please try again.");
+      showAlertDialog("Error", "Could not dismiss reminder. Please try again.");
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.notificationHistory });
