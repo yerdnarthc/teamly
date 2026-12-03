@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -347,6 +347,7 @@ export default function AiAssistantWorkspaceScreen() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [analyzingId, setAnalyzingId] = useState<number | null>(null);
   const [adoptingKey, setAdoptingKey] = useState<string | null>(null);
+  const adoptingKeyRef = useRef<string | null>(null);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [recentlyAnalyzedId, setRecentlyAnalyzedId] = useState<number | null>(null);
 
@@ -551,6 +552,7 @@ export default function AiAssistantWorkspaceScreen() {
       Alert.alert("Adoption Failed", "Could not adopt suggested subtask.");
     },
     onSettled: (_data, _err, vars) => {
+      adoptingKeyRef.current = null;
       setAdoptingKey(null);
       queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
       queryClient.invalidateQueries({ queryKey: queryKeys.assignments.all });
@@ -635,10 +637,12 @@ export default function AiAssistantWorkspaceScreen() {
   const handleAdoptSubtask = useCallback(
     (assignmentId: number, title: string) => {
       const key = `${assignmentId}:${title.trim().toLowerCase()}`;
-      if (adoptingKey === key) return;
+      if (adoptingKeyRef.current === key) return;
+      adoptingKeyRef.current = key;
+      setAdoptingKey(key);
       adoptSubtaskMutation.mutate({ assignmentId, title });
     },
-    [adoptingKey, adoptSubtaskMutation]
+    [adoptSubtaskMutation]
   );
 
   const handleRetryAnalyze = useCallback(
