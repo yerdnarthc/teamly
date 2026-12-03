@@ -1283,7 +1283,7 @@ export default function AssignmentDetailScreen() {
                 )}
 
                 <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-4 leading-4">
-                  AI Disclaimer: Generated as a study aid only — verify against the original professor instructions and official deadline.
+                  AI Disclaimer: Generated as a study aid only. Verify against the original professor instructions and official deadline.
                 </Text>
               </View>
             ) : (

@@ -74,16 +74,16 @@ function formatDueText(dueAtStr: string | null): {
 
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
   if (due.getTime() <= todayEnd.getTime()) {
-    return { label: `Today · ${timeStr}`, isOverdue: false, isUrgent: true };
+    return { label: `Today, ${timeStr}`, isOverdue: false, isUrgent: true };
   }
 
   const tomorrowEnd = new Date(todayEnd.getTime() + 24 * 60 * 60 * 1000);
   if (due.getTime() <= tomorrowEnd.getTime()) {
-    return { label: `Tomorrow · ${timeStr}`, isOverdue: false, isUrgent: false };
+    return { label: `Tomorrow, ${timeStr}`, isOverdue: false, isUrgent: false };
   }
 
   const monthDay = due.toLocaleDateString([], { month: "short", day: "numeric" });
-  return { label: `${monthDay} · ${timeStr}`, isOverdue: false, isUrgent: false };
+  return { label: `${monthDay}, ${timeStr}`, isOverdue: false, isUrgent: false };
 }
 
 const UpcomingAssignmentCard = React.memo(function UpcomingAssignmentCard({

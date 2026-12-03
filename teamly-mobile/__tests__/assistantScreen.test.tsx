@@ -36,6 +36,9 @@ jest.mock("lucide-react-native", () => ({
   Zap: () => null,
   CheckCircle2: () => null,
   X: () => null,
+  Lightbulb: () => null,
+  AlertCircle: () => null,
+  RotateCw: () => null,
 }));
 
 jest.mock("@shopify/flash-list", () => {
@@ -360,4 +363,71 @@ describe("AssistantScreen", () => {
     expect(queryByText("Queued")).toBeNull();
     expect(queryByText("Analyzing...")).toBeNull();
   }, 12000);
+
+  it("renders error state with Try Again recovery when initial workspace fetch fails", async () => {
+    mockedGet
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockResolvedValueOnce({ data: BASE_WORKSPACE });
+
+    const { getByText } = await renderAssistantScreen();
+
+    await waitFor(
+      () => {
+        expect(getByText("Could Not Load AI Workspace")).toBeTruthy();
+      },
+      { timeout: 3000 }
+    );
+
+    await fireEvent.press(getByText("Try Again"));
+
+    await waitFor(
+      () => {
+        expect(getByText("Workload & Study Advisor")).toBeTruthy();
+      },
+      { timeout: 3000 }
+    );
+    expect(getByText("Breakdown coverage")).toBeTruthy();
+    expect(getByText("2/3")).toBeTruthy();
+  });
+
+  it("sanitizes prohibited AI glyphs (bullets, em-dashes, arrows) in recommendations and summaries", async () => {
+    mockedGet.mockResolvedValueOnce({
+      data: {
+        ...BASE_WORKSPACE,
+        workspace_insights: {
+          ...BASE_WORKSPACE.workspace_insights,
+          study_recommendation:
+            "• Focus on CS 301 first — it is due soon. Move from notes → practice problems.",
+        },
+        summaries: [
+          {
+            ...BASE_WORKSPACE.summaries[0],
+            summary: "Implement Dijkstra — compare runtime → report findings.",
+            study_tip: "• Start with graph helper — test edge cases.",
+          },
+        ],
+      },
+    });
+
+    const { getByText, queryByText } = await renderAssistantScreen();
+
+    await waitFor(
+      () => {
+        expect(getByText("Study Focus")).toBeTruthy();
+      },
+      { timeout: 3000 }
+    );
+
+    expect(
+      getByText("Focus on CS 301 first, it is due soon.")
+    ).toBeTruthy();
+    expect(
+      getByText("Move from notes to practice problems.")
+    ).toBeTruthy();
+    expect(
+      getByText("Implement Dijkstra, compare runtime to report findings.")
+    ).toBeTruthy();
+    expect(getByText("Start with graph helper, test edge cases.")).toBeTruthy();
+    expect(queryByText(/[•·—→]/)).toBeNull();
+  });
 });

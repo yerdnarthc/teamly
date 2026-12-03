@@ -217,7 +217,7 @@ describe("DeveloperToolsScreen", () => {
     mockedSimNotif.mockResolvedValueOnce({
       scenario: "new_assignment",
       outcome: "created",
-      message: "Simulated Teams assignment created (CS 301 · Lab 4).",
+      message: "Simulated Teams assignment created (CS 301 - Lab 4).",
     });
 
     const { getByTestId, findByTestId } = await renderWithQueryClient();

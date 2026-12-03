@@ -102,7 +102,7 @@ describe("EditAssignmentScreen", () => {
       expect(getByText("Teams Midterm Project")).toBeTruthy();
     });
 
-    expect(getAllByText("Synced · Read-only")).toHaveLength(3);
+    expect(getAllByText("Synced (Read-only)")).toHaveLength(3);
     expect(queryByTestId("edit-title-input")).toBeNull();
     expect(queryByTestId("edit-instructions-input")).toBeNull();
 
@@ -156,7 +156,7 @@ describe("EditAssignmentScreen", () => {
       expect(getByTestId("edit-title-input")).toBeTruthy();
     });
 
-    expect(queryAllByText("Synced · Read-only")).toHaveLength(0);
+    expect(queryAllByText("Synced (Read-only)")).toHaveLength(0);
 
     fireEvent.changeText(getByTestId("edit-title-input"), "Updated Study Plan");
     await fireEvent.press(getByTestId("edit-save-button"));

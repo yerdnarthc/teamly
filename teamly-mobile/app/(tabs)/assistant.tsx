@@ -22,10 +22,19 @@ import {
   Zap,
   CheckCircle2,
   X,
+  Lightbulb,
+  AlertCircle,
+  RotateCw,
 } from "lucide-react-native";
 import { PressableScale } from "@/components/PressableScale";
 import { SemanticBadge } from "@/components/SemanticBadge";
-import { AnimatedSkeletonBlock } from "@/components/MotionPrimitives";
+import {
+  AnimatedCheckBounce,
+  AnimatedProgressBar,
+  AnimatedSkeletonBlock,
+  AnimatedStatusBanner,
+  SpinningIcon,
+} from "@/components/MotionPrimitives";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
 import {
   prefetchAssignmentDetail,
@@ -35,6 +44,7 @@ import {
 import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "../../src/services/apiClient";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
+import { cleanAiText, formatAiRecommendation } from "@/utils/aiTextFormat";
 
 interface SubjectBrief {
   id: number;
@@ -127,18 +137,8 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
 
   return (
     <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-4">
-      {isRecent && (
-        <View className="flex-row items-center mb-2">
-          <SemanticBadge
-            label="Just Analyzed"
-            tone="success"
-            icon={<Sparkles size={11} color="#10b981" />}
-          />
-        </View>
-      )}
-
-      <View className="flex-row items-center justify-between mb-2.5">
-        <View className="flex-1 mr-2">
+      <View className="flex-row items-center justify-between gap-2 mb-2.5">
+        <View className="flex-1 flex-row items-center gap-2">
           {item.assignment.subject ? (
             <SemanticBadge
               label={item.assignment.subject.name}
@@ -148,6 +148,13 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
             />
           ) : (
             <SemanticBadge label="General" variant="inline" />
+          )}
+          {isRecent && (
+            <SemanticBadge
+              label="Just Analyzed"
+              tone="success"
+              icon={<Sparkles size={11} color="#10b981" />}
+            />
           )}
         </View>
 
@@ -167,36 +174,42 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
       <PressableScale
         onPress={() => onOpenAssignment(item.assignment.id)}
         onPressIn={() => onPrefetchAssignment(item.assignment.id)}
-        className="flex-row items-center justify-between min-h-[48px] mb-1"
+        className="flex-row items-center justify-between min-h-[48px] mb-1.5"
       >
         <Text
-          className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] flex-1 mr-2"
+          className="text-[16px] font-bold text-[#090d16] dark:text-[#f8fafc] flex-1 mr-2 leading-[22px]"
           numberOfLines={2}
         >
           {item.assignment.title}
         </Text>
-        <ChevronRight size={16} color="#94a3b8" />
+        <View className="w-7 h-7 rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center">
+          <ChevronRight size={15} color={isDark ? "#94a3b8" : "#64748b"} />
+        </View>
       </PressableScale>
 
-      <Text className="text-xs text-slate-600 dark:text-slate-300 leading-5 mb-2">
+      <Text className="text-[13px] text-slate-600 dark:text-slate-300 leading-5 mb-3">
         {isQueuedOrAnalyzing && !item.summary
           ? "Generating AI study breakdown..."
-          : item.summary}
+          : cleanAiText(item.summary)}
       </Text>
+
       {isQueuedOrAnalyzing && (
-        <View className="flex-row items-center gap-2 mb-2.5">
-          <ActivityIndicator size="small" color={isDark ? "#60a5fa" : "#2563eb"} />
+        <View className="bg-blue-50 dark:bg-blue-950/50 rounded-[12px] px-3.5 py-2.5 flex-row items-center gap-2.5 mb-3">
+          <SpinningIcon spinning>
+            <RotateCw size={14} color={isDark ? "#60a5fa" : "#2563eb"} />
+          </SpinningIcon>
           <SemanticBadge
             label={item.status === "ANALYZING" ? "Analyzing..." : "Queued"}
             tone="info"
           />
         </View>
       )}
+
       {isFailed && (
-        <View className="bg-rose-50 dark:bg-rose-950/50 rounded-[12px] p-3 mb-2.5 flex-row items-center justify-between gap-2">
+        <View className="bg-rose-50 dark:bg-rose-950/50 rounded-[12px] p-3.5 mb-3 flex-row items-center justify-between gap-2.5">
           <View className="flex-1">
             <SemanticBadge label="Analysis Failed" tone="danger" className="mb-1" />
-            <Text className="text-xs text-rose-700 dark:text-rose-200">
+            <Text className="text-xs text-rose-700 dark:text-rose-200 leading-4">
               {item.error_message || "Could not generate AI breakdown."}
             </Text>
           </View>
@@ -204,7 +217,7 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
             haptic="light"
             onPress={() => onRetryAnalyze(item.assignment.id)}
             disabled={isRetrying}
-            className="bg-rose-600 px-3 min-h-[48px] rounded-[12px] flex-row items-center justify-center"
+            className="bg-rose-600 px-3.5 min-h-[48px] rounded-[12px] flex-row items-center justify-center"
           >
             {isRetrying ? (
               <ActivityIndicator size="small" color="#ffffff" />
@@ -214,8 +227,9 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
           </PressableScale>
         </View>
       )}
+
       {item.deadlines && item.deadlines.length > 0 && (
-        <View className="flex-row flex-wrap gap-1.5 mb-2">
+        <View className="flex-row flex-wrap gap-1.5 mb-3">
           {item.deadlines.map((dl, dlIdx) => (
             <SemanticBadge
               key={dlIdx}
@@ -226,15 +240,23 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
           ))}
         </View>
       )}
-      <Text className="text-[11px] font-medium text-blue-700 dark:text-blue-300 mb-3">
-        Tip: {item.study_tip}
-      </Text>
 
       <View className="flex-row items-center flex-wrap gap-2 mb-3">
         <SemanticBadge
-          label={`~${formatDuration(item.estimated_minutes)} · ${item.complexity}`}
+          label={`~${formatDuration(item.estimated_minutes)}`}
           icon={<Clock size={11} color={isDark ? "#94a3b8" : "#64748b"} />}
           mono
+        />
+
+        <SemanticBadge
+          label={item.complexity}
+          tone={
+            item.complexity === "High"
+              ? "danger"
+              : item.complexity === "Moderate"
+              ? "warning"
+              : "success"
+          }
         />
 
         <SemanticBadge
@@ -243,62 +265,77 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
         />
       </View>
 
-      {item.suggested_subtasks.length > 0 && (
-        <View className="pt-3">
-          <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-            AI Study Suggestions
+      {Boolean(item.study_tip) && (
+        <View className="bg-slate-50 dark:bg-slate-800/70 rounded-[12px] px-3.5 py-2.5 mb-3 flex-row items-start gap-2">
+          <View className="mt-0.5">
+            <Lightbulb size={13} color={isDark ? "#60a5fa" : "#2563eb"} />
+          </View>
+          <Text className="text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 leading-4">
+            {cleanAiText(item.study_tip)}
           </Text>
-
-          {item.suggested_subtasks.map((suggestion, idx) => {
-            const rowKey = `${item.assignment.id}:${suggestion.trim().toLowerCase()}`;
-            const isAdopted = adoptedSet.has(suggestion.toLowerCase().trim());
-            const isAdopting = adoptingKey === rowKey;
-
-            return (
-              <View
-                key={idx}
-                className="flex-row items-center justify-between py-1.5 min-h-[48px]"
-              >
-                <Text
-                  className="text-xs text-slate-700 dark:text-slate-300 flex-1 mr-2"
-                  numberOfLines={2}
-                >
-                  • {suggestion}
-                </Text>
-
-                {isAdopted ? (
-                  <SemanticBadge
-                    label="Added"
-                    tone="success"
-                    icon={<CheckCircle2 size={11} color="#10b981" />}
-                  />
-                ) : (
-                  <PressableScale
-                    haptic="light"
-                    disabled={isAdopting}
-                    onPress={() => onAdoptSubtask(item.assignment.id, suggestion)}
-                    className="bg-blue-600 px-3.5 min-h-[48px] rounded-[8px] flex-row items-center justify-center"
-                  >
-                    {isAdopting ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
-                    ) : (
-                      <>
-                        <Plus size={12} color="#ffffff" />
-                        <Text className="text-xs font-semibold text-white ml-1">
-                          Adopt
-                        </Text>
-                      </>
-                    )}
-                  </PressableScale>
-                )}
-              </View>
-            );
-          })}
         </View>
       )}
 
-      <View className="flex-row items-center justify-between pt-3 mt-2">
-        <Text className="text-[11px] text-slate-400">
+      {item.suggested_subtasks.length > 0 && (
+        <View className="pt-2">
+          <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">
+            AI Study Suggestions
+          </Text>
+
+          <View className="gap-2">
+            {item.suggested_subtasks.map((suggestion, idx) => {
+              const rowKey = `${item.assignment.id}:${suggestion.trim().toLowerCase()}`;
+              const isAdopted = adoptedSet.has(suggestion.toLowerCase().trim());
+              const isAdopting = adoptingKey === rowKey;
+
+              return (
+                <View
+                  key={idx}
+                  className="bg-slate-50 dark:bg-slate-800/60 rounded-[12px] px-3.5 py-2 flex-row items-center justify-between gap-2.5 min-h-[48px]"
+                >
+                  <Text
+                    className="text-xs text-slate-700 dark:text-slate-200 flex-1 leading-4"
+                    numberOfLines={2}
+                  >
+                    {suggestion}
+                  </Text>
+
+                  {isAdopted ? (
+                    <AnimatedCheckBounce checked={isAdopted}>
+                      <SemanticBadge
+                        label="Added"
+                        tone="success"
+                        icon={<CheckCircle2 size={11} color="#10b981" />}
+                      />
+                    </AnimatedCheckBounce>
+                  ) : (
+                    <PressableScale
+                      haptic="light"
+                      disabled={isAdopting}
+                      onPress={() => onAdoptSubtask(item.assignment.id, suggestion)}
+                      className="bg-blue-600 px-3.5 min-h-[48px] rounded-[8px] flex-row items-center justify-center"
+                    >
+                      {isAdopting ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <>
+                          <Plus size={12} color="#ffffff" />
+                          <Text className="text-xs font-semibold text-white ml-1">
+                            Adopt
+                          </Text>
+                        </>
+                      )}
+                    </PressableScale>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      <View className="flex-row items-center justify-between pt-3.5 mt-2">
+        <Text className="text-[11px] text-slate-400 dark:text-slate-500">
           Was this breakdown helpful?
         </Text>
         <View className="flex-row items-center gap-2">
@@ -366,6 +403,7 @@ export default function AiAssistantWorkspaceScreen() {
   const {
     data: workspace,
     isLoading,
+    isError,
     isRefetching,
     refetch,
   } = useQuery<AssistantWorkspaceResponse>({
@@ -666,17 +704,22 @@ export default function AiAssistantWorkspaceScreen() {
     [workspace?.unanalyzed_assignments]
   );
 
+  const totalActiveCount =
+    (insights?.analyzed_count ?? 0) + (insights?.pending_analysis_count ?? 0);
+  const analysisProgress =
+    totalActiveCount > 0 ? (insights?.analyzed_count ?? 0) / totalActiveCount : 0;
+
   const listHeader = useMemo(
     () => (
       <>
         <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-5">
-          <View className="flex-row items-center justify-between mb-3">
-            <View className="flex-row items-center">
-              <View className="w-9 h-9 rounded-[8px] bg-blue-50 dark:bg-blue-950/60 justify-center items-center mr-2.5">
-                <Brain size={18} color={isDark ? "#60a5fa" : "#2563eb"} />
+          <View className="flex-row items-center justify-between mb-4">
+            <View className="flex-row items-center flex-1 mr-2">
+              <View className="w-10 h-10 rounded-[12px] bg-blue-50 dark:bg-blue-950/60 justify-center items-center mr-3">
+                <Brain size={20} color={isDark ? "#60a5fa" : "#2563eb"} />
               </View>
-              <View>
-                <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+              <View className="flex-1">
+                <Text className="text-[16px] font-bold text-[#090d16] dark:text-[#f8fafc]">
                   Workload & Study Advisor
                 </Text>
                 <Text className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -699,40 +742,98 @@ export default function AiAssistantWorkspaceScreen() {
             )}
           </View>
 
-          <View className="flex-row gap-2.5 mb-3.5">
-            <View className="flex-1 bg-slate-100 dark:bg-slate-800 p-3 rounded-[12px]">
-              <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <View className="flex-row gap-2 mb-3.5">
+            <View className="flex-1 bg-slate-100 dark:bg-slate-800 px-3 py-3 rounded-[12px]">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500"
+              >
                 Est. Study
               </Text>
-              <Text className="text-lg font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                className="text-[20px] font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5"
+              >
                 {formatDuration(insights?.estimated_total_minutes ?? 0)}
               </Text>
             </View>
-            <View className="flex-1 bg-slate-100 dark:bg-slate-800 p-3 rounded-[12px]">
-              <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <View className="flex-1 bg-slate-100 dark:bg-slate-800 px-3 py-3 rounded-[12px]">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500"
+              >
                 Analyzed
               </Text>
-              <Text className="text-lg font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5">
+              <Text
+                numberOfLines={1}
+                className="text-[20px] font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5"
+              >
                 {insights?.analyzed_count ?? 0}
               </Text>
             </View>
-            <View className="flex-1 bg-slate-100 dark:bg-slate-800 p-3 rounded-[12px]">
-              <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <View className="flex-1 bg-slate-100 dark:bg-slate-800 px-3 py-3 rounded-[12px]">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500"
+              >
                 Pending AI
               </Text>
-              <Text className="text-lg font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
+              <Text
+                numberOfLines={1}
+                className="text-[20px] font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5"
+              >
                 {insights?.pending_analysis_count ?? 0}
               </Text>
             </View>
           </View>
 
-          <View className="bg-blue-50 dark:bg-blue-950/50 rounded-[12px] p-3.5">
-            <Text className="text-xs text-slate-700 dark:text-slate-200 leading-5">
-              {insights?.study_recommendation}
-            </Text>
+          {totalActiveCount > 0 && (
+            <View className="mb-3.5">
+              <View className="flex-row items-center justify-between mb-1.5">
+                <Text className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Breakdown coverage
+                </Text>
+                <Text className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300">
+                  {insights?.analyzed_count ?? 0}/{totalActiveCount}
+                </Text>
+              </View>
+              <AnimatedProgressBar
+                progress={analysisProgress}
+                completed={analysisProgress >= 1}
+              />
+            </View>
+          )}
+
+          <View className="bg-blue-50 dark:bg-blue-950/50 rounded-[12px] p-3.5 flex-row items-start gap-2.5">
+            <View className="mt-0.5">
+              <Sparkles size={14} color={isDark ? "#60a5fa" : "#2563eb"} />
+            </View>
+            <View className="flex-1 gap-1.5">
+              <Text className="text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                Study Focus
+              </Text>
+              {formatAiRecommendation(insights?.study_recommendation).map(
+                (line, idx) => (
+                  <Text
+                    key={idx}
+                    className="text-xs text-slate-700 dark:text-slate-200 leading-5"
+                  >
+                    {line}
+                  </Text>
+                )
+              )}
+            </View>
           </View>
 
-          <Text className="text-[11px] text-slate-400 dark:text-slate-500 mt-2.5 leading-4">
+          <Text className="text-[11px] text-slate-400 dark:text-slate-500 mt-3 leading-4">
             AI Disclaimer: Summaries and subtask suggestions are assistive study aids and do not replace official professor instructions or Teams deadlines.
           </Text>
 
@@ -888,12 +989,14 @@ export default function AiAssistantWorkspaceScreen() {
       </>
     ),
     [
+      analysisProgress,
       analyzeAllMutation,
       analyzeOneMutation,
       analyzingId,
       insights,
       isDark,
       selectedSubjectId,
+      totalActiveCount,
       unanalyzed,
       uniqueSubjects,
     ]
@@ -938,9 +1041,44 @@ export default function AiAssistantWorkspaceScreen() {
         edges={["left", "right"]}
         className="flex-1 bg-slate-100 dark:bg-[#090d16] px-4 pt-3"
       >
-        <AnimatedSkeletonBlock className="h-48 w-full mb-4" />
-        <AnimatedSkeletonBlock className="h-56 w-full mb-4" />
+        <AnimatedSkeletonBlock className="h-56 w-full mb-5" />
+        <View className="flex-row gap-3 mb-5">
+          <AnimatedSkeletonBlock className="h-28 w-56" />
+          <AnimatedSkeletonBlock className="h-28 w-56" />
+        </View>
+        <AnimatedSkeletonBlock className="h-52 w-full mb-4" />
         <AnimatedSkeletonBlock className="h-44 w-full" />
+      </SafeAreaView>
+    );
+  }
+
+  if (isError && !workspace) {
+    return (
+      <SafeAreaView
+        edges={["left", "right"]}
+        className="flex-1 bg-slate-100 dark:bg-[#090d16] px-4 justify-center"
+      >
+        <View className="bg-white dark:bg-slate-900 rounded-[16px] p-6 items-center">
+          <View className="w-12 h-12 rounded-[12px] bg-rose-50 dark:bg-rose-950/60 items-center justify-center mb-3">
+            <AlertCircle size={22} color="#e11d48" />
+          </View>
+          <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] text-center">
+            Could Not Load AI Workspace
+          </Text>
+          <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1.5 mb-4 leading-5">
+            Check your connection and try refreshing your study breakdowns.
+          </Text>
+          <PressableScale
+            haptic="light"
+            onPress={() => refetch()}
+            className="bg-blue-600 px-5 min-h-[48px] rounded-[12px] flex-row items-center justify-center"
+          >
+            <RotateCw size={15} color="#ffffff" />
+            <Text className="text-sm font-semibold text-white ml-2">
+              Try Again
+            </Text>
+          </PressableScale>
+        </View>
       </SafeAreaView>
     );
   }
@@ -951,7 +1089,10 @@ export default function AiAssistantWorkspaceScreen() {
       className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
       {feedbackToast && (
-        <View className="mx-4 mt-3 mb-1 flex-row items-center justify-between bg-emerald-50 dark:bg-emerald-950/80 p-3.5 rounded-[12px]">
+        <AnimatedStatusBanner
+          transitionKey={feedbackToast}
+          className="mx-4 mt-3 mb-1 flex-row items-center justify-between bg-emerald-50 dark:bg-emerald-950/80 p-3.5 rounded-[12px]"
+        >
           <View className="flex-row items-center flex-1 mr-2">
             <CheckCircle2 size={18} color="#16a34a" />
             <Text className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 ml-2.5 flex-1 leading-4">
@@ -966,7 +1107,7 @@ export default function AiAssistantWorkspaceScreen() {
           >
             <X size={15} color="#16a34a" />
           </PressableScale>
-        </View>
+        </AnimatedStatusBanner>
       )}
 
       <FlashList
@@ -985,11 +1126,13 @@ export default function AiAssistantWorkspaceScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
           <View className="bg-white dark:bg-slate-900 rounded-[16px] p-8 items-center">
-            <Sparkles size={40} color="#94a3b8" />
-            <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] mt-3 text-center">
+            <View className="w-12 h-12 rounded-[12px] bg-blue-50 dark:bg-blue-950/60 items-center justify-center mb-3">
+              <Sparkles size={24} color={isDark ? "#60a5fa" : "#2563eb"} />
+            </View>
+            <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] text-center">
               No AI Breakdowns Yet
             </Text>
-            <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1 leading-5">
+            <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1.5 leading-5">
               Analyze an assignment above or open any assignment detail screen to generate AI study suggestions.
             </Text>
           </View>
