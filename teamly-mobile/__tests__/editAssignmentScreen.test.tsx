@@ -27,13 +27,15 @@ jest.mock("lucide-react-native", () => ({
   ArrowLeft: () => null,
   Calendar: () => null,
   Check: () => null,
+  ChevronDown: () => null,
+  ChevronLeft: () => null,
   ChevronRight: () => null,
   Clock: () => null,
   Info: () => null,
+  Minus: () => null,
+  Plus: () => null,
   Trash2: () => null,
 }));
-
-jest.mock("@react-native-community/datetimepicker", () => () => null);
 
 jest.mock("@/services/apiClient", () => ({
   apiClient: {

@@ -1,8 +1,22 @@
-import React, { useState } from "react";
-import { View, Text, Switch, Platform } from "react-native";
-import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
-import { Calendar, Clock, ChevronRight } from "lucide-react-native";
-import { PressableScale } from "./PressableScale";
+import React, { useMemo, useState } from "react";
+import { Switch, Text, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+} from "react-native-reanimated";
+import {
+  Calendar,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Minus,
+  Plus,
+} from "lucide-react-native";
+import { AnimatedContentFade } from "@/components/MotionPrimitives";
+import { PressableScale } from "@/components/PressableScale";
+import { DURATION_MICRO } from "@/constants/motion";
 
 interface DeadlinePickerCardProps {
   hasDeadline: boolean;
@@ -12,6 +26,29 @@ interface DeadlinePickerCardProps {
   isDark: boolean;
 }
 
+const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
+
+const DATE_PRESETS = [
+  { label: "Today", days: 0 },
+  { label: "Tomorrow", days: 1 },
+  { label: "+3 Days", days: 3 },
+  { label: "+1 Week", days: 7 },
+] as const;
+
+const TIME_PRESETS = [
+  { label: "8:00 AM", hour24: 8, minute: 0 },
+  { label: "12:00 PM", hour24: 12, minute: 0 },
+  { label: "5:00 PM", hour24: 17, minute: 0 },
+  { label: "11:59 PM", hour24: 23, minute: 59 },
+] as const;
+
+const PANEL_ENTERING = FadeIn.duration(DURATION_MICRO).reduceMotion(
+  ReduceMotion.System
+);
+const PANEL_EXITING = FadeOut.duration(DURATION_MICRO).reduceMotion(
+  ReduceMotion.System
+);
+
 function getDefaultTomorrowNight(): Date {
   const d = new Date();
   d.setDate(d.getDate() + 1);
@@ -19,18 +56,87 @@ function getDefaultTomorrowNight(): Date {
   return d;
 }
 
-function isSameCalendarDay(a: Date, daysFromToday: number): boolean {
+function isSameCalendarDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function isDaysFromToday(a: Date, daysFromToday: number): boolean {
   const target = new Date();
   target.setDate(target.getDate() + daysFromToday);
+  return isSameCalendarDay(a, target);
+}
+
+function padTwo(n: number): string {
+  return n < 10 ? `0${n}` : `${n}`;
+}
+
+interface TimeStepperProps {
+  label: string;
+  displayValue: string;
+  displayTestID: string;
+  decTestID: string;
+  incTestID: string;
+  decLabel: string;
+  incLabel: string;
+  isDark: boolean;
+  onDec: () => void;
+  onInc: () => void;
+}
+
+function TimeStepper({
+  label,
+  displayValue,
+  displayTestID,
+  decTestID,
+  incTestID,
+  decLabel,
+  incLabel,
+  isDark,
+  onDec,
+  onInc,
+}: TimeStepperProps) {
+  const iconColor = isDark ? "#f8fafc" : "#090d16";
   return (
-    a.getFullYear() === target.getFullYear() &&
-    a.getMonth() === target.getMonth() &&
-    a.getDate() === target.getDate()
+    <View className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] p-2 items-center">
+      <Text className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
+        {label}
+      </Text>
+      <View className="flex-row items-center justify-between w-full">
+        <PressableScale
+          testID={decTestID}
+          haptic="selection"
+          onPress={onDec}
+          accessibilityLabel={decLabel}
+          className="min-w-[48px] min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
+        >
+          <Minus size={16} color={iconColor} />
+        </PressableScale>
+        <Text
+          testID={displayTestID}
+          className="text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+        >
+          {displayValue}
+        </Text>
+        <PressableScale
+          testID={incTestID}
+          haptic="selection"
+          onPress={onInc}
+          accessibilityLabel={incLabel}
+          className="min-w-[48px] min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
+        >
+          <Plus size={16} color={iconColor} />
+        </PressableScale>
+      </View>
+    </View>
   );
 }
 
 /**
- * Cross-platform Date & Time Picker card backed by native Android/iOS pickers.
+ * Soft Minimalist Date & Time Picker card with inline calendar and time controls.
  */
 export function DeadlinePickerCard({
   hasDeadline,
@@ -40,6 +146,12 @@ export function DeadlinePickerCard({
   isDark,
 }: DeadlinePickerCardProps) {
   const [activeMode, setActiveMode] = useState<"date" | "time" | null>(null);
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>(
+    () => ({
+      year: value.getFullYear(),
+      month: value.getMonth(),
+    })
+  );
 
   const handleToggle = (enabled: boolean) => {
     setActiveMode(null);
@@ -49,32 +161,89 @@ export function DeadlinePickerCard({
     }
   };
 
+  const openMode = (mode: "date" | "time") => {
+    if (activeMode === mode) {
+      setActiveMode(null);
+      return;
+    }
+    if (mode === "date") {
+      setViewMonth({ year: value.getFullYear(), month: value.getMonth() });
+    }
+    setActiveMode(mode);
+  };
+
   const applyQuickPreset = (daysFromToday: number) => {
     const next = new Date();
     next.setDate(next.getDate() + daysFromToday);
     next.setHours(23, 59, 0, 0);
     onToggleDeadline(true);
     onChange(next);
+    setViewMonth({ year: next.getFullYear(), month: next.getMonth() });
     setActiveMode(null);
   };
 
-  const handlePickerChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === "android") {
-      setActiveMode(null);
-    }
+  const shiftMonth = (delta: number) => {
+    const next = new Date(viewMonth.year, viewMonth.month + delta, 1);
+    setViewMonth({ year: next.getFullYear(), month: next.getMonth() });
+  };
 
-    if (event.type === "dismissed" || !selected) {
-      return;
-    }
-
+  const selectCalendarDay = (day: number) => {
     const updated = new Date(value);
-    if (activeMode === "date") {
-      updated.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
-    } else if (activeMode === "time") {
-      updated.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-    }
+    updated.setFullYear(viewMonth.year, viewMonth.month, day);
     onChange(updated);
   };
+
+  const setTime24 = (hour24: number, minute: number) => {
+    const updated = new Date(value);
+    updated.setHours(hour24, minute, 0, 0);
+    onChange(updated);
+  };
+
+  const stepHour = (delta: number) => {
+    const nextHour = (value.getHours() + delta + 24) % 24;
+    setTime24(nextHour, value.getMinutes());
+  };
+
+  const stepMinute = (delta: number) => {
+    const nextMin = (value.getMinutes() + delta + 60) % 60;
+    setTime24(value.getHours(), nextMin);
+  };
+
+  const setPeriod = (isPm: boolean) => {
+    const hour24 = value.getHours();
+    const currentlyPm = hour24 >= 12;
+    if (currentlyPm === isPm) return;
+    setTime24((hour24 + 12) % 24, value.getMinutes());
+  };
+
+  const calendarCells = useMemo(() => {
+    const firstWeekday = new Date(viewMonth.year, viewMonth.month, 1).getDay();
+    const daysInMonth = new Date(
+      viewMonth.year,
+      viewMonth.month + 1,
+      0
+    ).getDate();
+    const cells: (number | null)[] = [];
+    for (let i = 0; i < firstWeekday; i += 1) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      cells.push(d);
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+    return cells;
+  }, [viewMonth.month, viewMonth.year]);
+
+  const monthLabel = useMemo(
+    () =>
+      new Date(viewMonth.year, viewMonth.month, 1).toLocaleDateString([], {
+        month: "long",
+        year: "numeric",
+      }),
+    [viewMonth.month, viewMonth.year]
+  );
 
   const formattedDate = value.toLocaleDateString([], {
     weekday: "short",
@@ -88,8 +257,17 @@ export function DeadlinePickerCard({
     minute: "2-digit",
   });
 
+  const hours24 = value.getHours();
+  const minutes = value.getMinutes();
+  const isPm = hours24 >= 12;
+  const displayHour12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const today = new Date();
+
   return (
-    <View className="bg-white dark:bg-slate-900 p-4 rounded-[16px] mb-5">
+    <View
+      testID="deadline-picker-card"
+      className="bg-white dark:bg-slate-900 p-4 rounded-[16px] mb-5"
+    >
       {/* Header & Toggle */}
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
@@ -99,6 +277,8 @@ export function DeadlinePickerCard({
           </Text>
         </View>
         <Switch
+          testID="deadline-toggle-switch"
+          accessibilityLabel="Toggle due date and time"
           value={hasDeadline}
           onValueChange={handleToggle}
           trackColor={{ false: "#cbd5e1", true: "#2563eb" }}
@@ -110,16 +290,13 @@ export function DeadlinePickerCard({
         <>
           {/* Quick Date Presets */}
           <View className="flex-row flex-wrap gap-2 mb-3.5">
-            {[
-              { label: "Today", days: 0 },
-              { label: "Tomorrow", days: 1 },
-              { label: "+3 Days", days: 3 },
-              { label: "+1 Week", days: 7 },
-            ].map((preset) => {
-              const isPresetActive = isSameCalendarDay(value, preset.days);
+            {DATE_PRESETS.map((preset) => {
+              const isPresetActive = isDaysFromToday(value, preset.days);
               return (
                 <PressableScale
                   key={preset.label}
+                  testID={`deadline-preset-${preset.days}`}
+                  haptic="selection"
                   onPress={() => applyQuickPreset(preset.days)}
                   className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
                     isPresetActive
@@ -129,7 +306,9 @@ export function DeadlinePickerCard({
                 >
                   <Text
                     className={`text-xs font-semibold ${
-                      isPresetActive ? "text-white" : "text-slate-700 dark:text-slate-200"
+                      isPresetActive
+                        ? "text-white"
+                        : "text-slate-700 dark:text-slate-200"
                     }`}
                   >
                     {preset.label}
@@ -142,7 +321,9 @@ export function DeadlinePickerCard({
           {/* Interactive Date & Time Tap Buttons */}
           <View className="gap-2.5">
             <PressableScale
-              onPress={() => setActiveMode(activeMode === "date" ? null : "date")}
+              testID="deadline-date-trigger"
+              haptic="selection"
+              onPress={() => openMode("date")}
               accessibilityLabel="Select due date"
               className={`flex-row items-center justify-between px-3.5 py-3 min-h-[48px] rounded-[12px] ${
                 activeMode === "date"
@@ -158,16 +339,25 @@ export function DeadlinePickerCard({
                   <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Due Date
                   </Text>
-                  <Text className="text-sm font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
+                  <Text
+                    testID="deadline-date-value"
+                    className="text-sm font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5"
+                  >
                     {formattedDate}
                   </Text>
                 </View>
               </View>
-              <ChevronRight size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+              {activeMode === "date" ? (
+                <ChevronDown size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+              ) : (
+                <ChevronRight size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+              )}
             </PressableScale>
 
             <PressableScale
-              onPress={() => setActiveMode(activeMode === "time" ? null : "time")}
+              testID="deadline-time-trigger"
+              haptic="selection"
+              onPress={() => openMode("time")}
               accessibilityLabel="Select due time"
               className={`flex-row items-center justify-between px-3.5 py-3 min-h-[48px] rounded-[12px] ${
                 activeMode === "time"
@@ -183,43 +373,239 @@ export function DeadlinePickerCard({
                   <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Due Time
                   </Text>
-                  <Text className="text-sm font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
+                  <Text
+                    testID="deadline-time-value"
+                    className="text-sm font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5"
+                  >
                     {formattedTime}
                   </Text>
                 </View>
               </View>
-              <ChevronRight size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+              {activeMode === "time" ? (
+                <ChevronDown size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
+              ) : (
+                <ChevronRight size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+              )}
             </PressableScale>
           </View>
 
-          {/* Native Platform Picker */}
+          {/* Animated Soft Minimalist Inline Picker Panel */}
           {activeMode !== null && (
-            <View className="mt-3 pt-3">
-              <DateTimePicker
-                value={value}
-                mode={activeMode}
-                display={
-                  Platform.OS === "ios"
-                    ? activeMode === "date"
-                      ? "inline"
-                      : "spinner"
-                    : "default"
-                }
-                is24Hour={false}
-                themeVariant={isDark ? "dark" : "light"}
-                accentColor="#2563eb"
-                onChange={handlePickerChange}
-              />
+            <Animated.View
+              entering={PANEL_ENTERING}
+              exiting={PANEL_EXITING}
+              className="mt-3 bg-slate-50 dark:bg-slate-800/70 rounded-[16px] p-3.5"
+            >
+              {activeMode === "date" ? (
+                <View testID="deadline-calendar-panel">
+                  <View className="flex-row items-center justify-between mb-3">
+                    <PressableScale
+                      testID="deadline-month-prev"
+                      haptic="selection"
+                      onPress={() => shiftMonth(-1)}
+                      accessibilityLabel="Previous month"
+                      className="min-w-[48px] min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 items-center justify-center"
+                    >
+                      <ChevronLeft
+                        size={18}
+                        color={isDark ? "#f8fafc" : "#090d16"}
+                      />
+                    </PressableScale>
 
-              {Platform.OS === "ios" && (
-                <PressableScale
-                  onPress={() => setActiveMode(null)}
-                  className="mt-2 min-h-[48px] py-3 rounded-[12px] bg-blue-600 items-center justify-center"
-                >
-                  <Text className="text-white font-semibold text-xs">Done</Text>
-                </PressableScale>
+                    <Text
+                      testID="deadline-month-label"
+                      className="text-sm font-bold text-[#090d16] dark:text-[#f8fafc]"
+                    >
+                      {monthLabel}
+                    </Text>
+
+                    <PressableScale
+                      testID="deadline-month-next"
+                      haptic="selection"
+                      onPress={() => shiftMonth(1)}
+                      accessibilityLabel="Next month"
+                      className="min-w-[48px] min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 items-center justify-center"
+                    >
+                      <ChevronRight
+                        size={18}
+                        color={isDark ? "#f8fafc" : "#090d16"}
+                      />
+                    </PressableScale>
+                  </View>
+
+                  <View className="flex-row mb-1">
+                    {WEEKDAY_LABELS.map((wd) => (
+                      <View key={wd} className="w-[14.28%] items-center py-1">
+                        <Text className="text-[11px] font-bold uppercase text-slate-400 dark:text-slate-500">
+                          {wd}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <AnimatedContentFade
+                    transitionKey={`month-${viewMonth.year}-${viewMonth.month}`}
+                  >
+                    <View className="flex-row flex-wrap">
+                      {calendarCells.map((day, idx) => {
+                        if (day === null) {
+                          return (
+                            <View
+                              key={`empty-${idx}`}
+                              className="w-[14.28%] min-h-[48px]"
+                            />
+                          );
+                        }
+                        const cellDate = new Date(
+                          viewMonth.year,
+                          viewMonth.month,
+                          day
+                        );
+                        const isSelected = isSameCalendarDay(cellDate, value);
+                        const isToday = isSameCalendarDay(cellDate, today);
+
+                        return (
+                          <PressableScale
+                            key={`day-${viewMonth.year}-${viewMonth.month}-${day}`}
+                            testID={`deadline-day-${day}`}
+                            haptic="selection"
+                            onPress={() => selectCalendarDay(day)}
+                            accessibilityLabel={`Select ${monthLabel} ${day}`}
+                            containerClassName="w-[14.28%] p-1"
+                            className={`min-h-[48px] rounded-[8px] items-center justify-center ${
+                              isSelected
+                                ? "bg-blue-600"
+                                : isToday
+                                  ? "bg-blue-100 dark:bg-blue-950/70"
+                                  : ""
+                            }`}
+                          >
+                            <Text
+                              className={`text-xs font-mono font-semibold ${
+                                isSelected
+                                  ? "text-white"
+                                  : isToday
+                                    ? "text-blue-600 dark:text-blue-400"
+                                    : "text-[#090d16] dark:text-[#f8fafc]"
+                              }`}
+                            >
+                              {day}
+                            </Text>
+                          </PressableScale>
+                        );
+                      })}
+                    </View>
+                  </AnimatedContentFade>
+                </View>
+              ) : (
+                <View testID="deadline-time-panel">
+                  <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                    Quick Time
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2 mb-3.5">
+                    {TIME_PRESETS.map((tp) => {
+                      const isActive =
+                        hours24 === tp.hour24 && minutes === tp.minute;
+                      return (
+                        <PressableScale
+                          key={tp.label}
+                          testID={`deadline-time-preset-${tp.hour24}-${tp.minute}`}
+                          haptic="selection"
+                          onPress={() => setTime24(tp.hour24, tp.minute)}
+                          className={`px-3 min-h-[48px] rounded-[8px] justify-center ${
+                            isActive
+                              ? "bg-blue-600"
+                              : "bg-white dark:bg-slate-900"
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-mono font-semibold ${
+                              isActive
+                                ? "text-white"
+                                : "text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            {tp.label}
+                          </Text>
+                        </PressableScale>
+                      );
+                    })}
+                  </View>
+
+                  <View className="flex-row items-center gap-2">
+                    <TimeStepper
+                      label="Hour"
+                      displayValue={padTwo(displayHour12)}
+                      displayTestID="deadline-hour-display"
+                      decTestID="deadline-hour-dec"
+                      incTestID="deadline-hour-inc"
+                      decLabel="Decrease hour"
+                      incLabel="Increase hour"
+                      isDark={isDark}
+                      onDec={() => stepHour(-1)}
+                      onInc={() => stepHour(1)}
+                    />
+                    <TimeStepper
+                      label="Minute"
+                      displayValue={padTwo(minutes)}
+                      displayTestID="deadline-minute-display"
+                      decTestID="deadline-minute-dec"
+                      incTestID="deadline-minute-inc"
+                      decLabel="Decrease minute"
+                      incLabel="Increase minute"
+                      isDark={isDark}
+                      onDec={() => stepMinute(-5)}
+                      onInc={() => stepMinute(5)}
+                    />
+                  </View>
+
+                  {/* AM / PM Toggle */}
+                  <View className="flex-row gap-2 mt-2.5">
+                    {(
+                      [
+                        { label: "AM", pm: false, testID: "deadline-period-am" },
+                        { label: "PM", pm: true, testID: "deadline-period-pm" },
+                      ] as const
+                    ).map((period) => {
+                      const active = isPm === period.pm;
+                      return (
+                        <PressableScale
+                          key={period.label}
+                          testID={period.testID}
+                          haptic="selection"
+                          onPress={() => setPeriod(period.pm)}
+                          containerClassName="flex-1"
+                          className={`min-h-[48px] rounded-[12px] items-center justify-center ${
+                            active
+                              ? "bg-blue-600"
+                              : "bg-white dark:bg-slate-900"
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-mono font-bold ${
+                              active
+                                ? "text-white"
+                                : "text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            {period.label}
+                          </Text>
+                        </PressableScale>
+                      );
+                    })}
+                  </View>
+                </View>
               )}
-            </View>
+
+              <PressableScale
+                testID="deadline-picker-done"
+                haptic="light"
+                onPress={() => setActiveMode(null)}
+                className="mt-3 min-h-[48px] py-3 rounded-[12px] bg-blue-600 items-center justify-center"
+              >
+                <Text className="text-white font-semibold text-sm">Done</Text>
+              </PressableScale>
+            </Animated.View>
           )}
         </>
       ) : (
