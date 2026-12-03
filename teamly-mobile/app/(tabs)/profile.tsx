@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   User,
@@ -25,12 +27,16 @@ import {
   BookOpen,
   ChevronRight,
   FlaskConical,
+  AlertCircle,
 } from "lucide-react-native";
 import { apiClient } from "../../src/services/apiClient";
 import { MicrosoftAccountCard } from "../../src/components/MicrosoftAccountCard";
 import { NotificationCaptureCard } from "@/components/NotificationCaptureCard";
 import { PressableScale } from "@/components/PressableScale";
-import { AnimatedSkeletonBlock } from "@/components/MotionPrimitives";
+import {
+  AnimatedSkeletonBlock,
+  AnimatedStatusBanner,
+} from "@/components/MotionPrimitives";
 import { SemanticBadge } from "@/components/SemanticBadge";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
 import { queryKeys } from "@/services/queryKeys";
@@ -38,7 +44,12 @@ import { isTeamlyDevBuild } from "@/utils/devGuard";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
 import { showAlertDialog } from "@/stores/dialogStore";
+import { useLoadingOverlayStore } from "@/stores/loadingOverlayStore";
 import { useThemeStore, ThemeMode } from "../../src/stores/themeStore";
+import {
+  profileFormSchema,
+  type ProfileFormValues,
+} from "@/schemas/profileSchema";
 
 interface ProfileData {
   username: string;
@@ -78,9 +89,7 @@ export default function ProfileScreen() {
   const setTheme = useThemeStore((s) => s.setTheme);
   const isDark = useResolvedDark();
 
-  const [draftFirstName, setDraftFirstName] = useState<string | null>(null);
-  const [draftLastName, setDraftLastName] = useState<string | null>(null);
-  const [draftBio, setDraftBio] = useState<string | null>(null);
+  const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null);
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
   const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -100,20 +109,30 @@ export default function ProfileScreen() {
     },
   });
 
-  const firstName = draftFirstName ?? profile?.first_name ?? "";
-  const lastName = draftLastName ?? profile?.last_name ?? "";
-  const bio = draftBio ?? profile?.bio ?? "";
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileFormSchema),
+    values: {
+      first_name: profile?.first_name ?? "",
+      last_name: profile?.last_name ?? "",
+      bio: profile?.bio ?? "",
+    },
+  });
+
+  const watchedFirstName = useWatch({ control, name: "first_name" });
+  const watchedLastName = useWatch({ control, name: "last_name" });
 
   const profileMutation = useMutation({
-    mutationFn: async (payload: { first_name: string; last_name: string; bio: string }) => {
+    mutationFn: async (payload: ProfileFormValues) => {
       const res = await apiClient.patch("/profile/", payload);
       return res.data;
     },
     onSuccess: (data: ProfileData) => {
       queryClient.setQueryData(queryKeys.userProfile, data);
-      setDraftFirstName(null);
-      setDraftLastName(null);
-      setDraftBio(null);
+      setProfileErrorMsg(null);
       setProfileSuccessMsg("Academic profile saved successfully!");
       if (successTimerRef.current) {
         clearTimeout(successTimerRef.current);
@@ -123,7 +142,8 @@ export default function ProfileScreen() {
       }, 4000);
     },
     onError: () => {
-      showAlertDialog("Update Failed", "Could not save your academic profile. Please try again.");
+      setProfileSuccessMsg(null);
+      setProfileErrorMsg("Could not save your academic profile. Please try again.");
     },
   });
 
@@ -170,6 +190,7 @@ export default function ProfileScreen() {
           text: "Log Out",
           style: "destructive",
           onPress: async () => {
+            useLoadingOverlayStore.getState().show("sign-out");
             try {
               await logout();
             } finally {
@@ -186,18 +207,15 @@ export default function ProfileScreen() {
     setTheme(mode);
   };
 
-  const handleSaveProfile = () => {
+  const onSaveProfile = (values: ProfileFormValues) => {
     if (profileMutation.isPending) return;
-    profileMutation.mutate({
-      first_name: firstName.trim(),
-      last_name: lastName.trim(),
-      bio: bio.trim(),
-    });
+    setProfileErrorMsg(null);
+    profileMutation.mutate(values);
   };
 
   const displayName =
-    firstName || lastName
-      ? `${firstName} ${lastName}`.trim()
+    watchedFirstName || watchedLastName
+      ? `${watchedFirstName} ${watchedLastName}`.trim()
       : profile?.username || user?.username || "Student User";
 
   return (
@@ -252,12 +270,30 @@ export default function ProfileScreen() {
             </Text>
 
             {profileSuccessMsg && (
-              <View className="flex-row items-center bg-emerald-50 dark:bg-emerald-950/70 p-3 rounded-[12px] mb-3">
+              <AnimatedStatusBanner
+                testID="profile-success-banner"
+                transitionKey={profileSuccessMsg}
+                accessibilityRole="summary"
+                className="flex-row items-center bg-emerald-50 dark:bg-emerald-950/70 p-3 rounded-[12px] mb-3"
+              >
                 <CheckCircle2 size={15} color="#16a34a" />
-                <Text className="text-xs font-medium text-emerald-800 dark:text-emerald-200 ml-2">
+                <Text className="text-xs font-medium text-emerald-800 dark:text-emerald-200 ml-2 flex-1">
                   {profileSuccessMsg}
                 </Text>
-              </View>
+              </AnimatedStatusBanner>
+            )}
+
+            {profileErrorMsg && (
+              <AnimatedStatusBanner
+                testID="profile-error-banner"
+                transitionKey={profileErrorMsg}
+                className="flex-row items-center bg-rose-50 dark:bg-rose-950/70 p-3 rounded-[12px] mb-3"
+              >
+                <AlertCircle size={15} color="#e11d48" />
+                <Text className="text-xs font-medium text-rose-800 dark:text-rose-200 ml-2 flex-1">
+                  {profileErrorMsg}
+                </Text>
+              </AnimatedStatusBanner>
             )}
 
             <View className="flex-row gap-2.5 mb-3">
@@ -265,25 +301,61 @@ export default function ProfileScreen() {
                 <Text className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   First Name
                 </Text>
-                <TextInput
-                  value={firstName}
-                  onChangeText={setDraftFirstName}
-                  placeholder="First Name"
-                  placeholderTextColor="#94a3b8"
-                  className="bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                <Controller
+                  control={control}
+                  name="first_name"
+                  render={({ field: { onChange, value } }) => (
+                    <TextInput
+                      testID="profile-first-name-input"
+                      value={value}
+                      onChangeText={(val) => {
+                        onChange(val);
+                        setProfileErrorMsg(null);
+                      }}
+                      placeholder="First Name"
+                      placeholderTextColor="#94a3b8"
+                      className="bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                    />
+                  )}
                 />
+                {errors.first_name?.message ? (
+                  <Text
+                    testID="profile-first-name-error"
+                    className="text-xs font-medium text-rose-600 dark:text-rose-400 mt-1"
+                  >
+                    {errors.first_name.message}
+                  </Text>
+                ) : null}
               </View>
               <View className="flex-1">
                 <Text className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Last Name
                 </Text>
-                <TextInput
-                  value={lastName}
-                  onChangeText={setDraftLastName}
-                  placeholder="Last Name"
-                  placeholderTextColor="#94a3b8"
-                  className="bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                <Controller
+                  control={control}
+                  name="last_name"
+                  render={({ field: { onChange, value } }) => (
+                    <TextInput
+                      testID="profile-last-name-input"
+                      value={value}
+                      onChangeText={(val) => {
+                        onChange(val);
+                        setProfileErrorMsg(null);
+                      }}
+                      placeholder="Last Name"
+                      placeholderTextColor="#94a3b8"
+                      className="bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                    />
+                  )}
                 />
+                {errors.last_name?.message ? (
+                  <Text
+                    testID="profile-last-name-error"
+                    className="text-xs font-medium text-rose-600 dark:text-rose-400 mt-1"
+                  >
+                    {errors.last_name.message}
+                  </Text>
+                ) : null}
               </View>
             </View>
 
@@ -291,20 +363,42 @@ export default function ProfileScreen() {
               <Text className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 Academic Bio / Major / Year
               </Text>
-              <TextInput
-                value={bio}
-                onChangeText={setDraftBio}
-                placeholder="e.g. BS Computer Science, Class of 2026"
-                placeholderTextColor="#94a3b8"
-                multiline
-                numberOfLines={2}
-                className="bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+              <Controller
+                control={control}
+                name="bio"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    testID="profile-bio-input"
+                    value={value}
+                    onChangeText={(val) => {
+                      onChange(val);
+                      setProfileErrorMsg(null);
+                    }}
+                    placeholder="e.g. BS Computer Science, Class of 2026"
+                    placeholderTextColor="#94a3b8"
+                    multiline
+                    numberOfLines={2}
+                    className="bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                  />
+                )}
               />
+              {errors.bio?.message ? (
+                <Text
+                  testID="profile-bio-error"
+                  className="text-xs font-medium text-rose-600 dark:text-rose-400 mt-1"
+                >
+                  {errors.bio.message}
+                </Text>
+              ) : null}
             </View>
 
             <PressableScale
+              testID="profile-save-button"
               haptic="light"
-              onPress={handleSaveProfile}
+              onPress={() => {
+                setProfileSuccessMsg(null);
+                void handleSubmit(onSaveProfile)();
+              }}
               disabled={profileMutation.isPending}
               className="w-full bg-blue-600 min-h-[48px] py-3 rounded-[12px] items-center flex-row justify-center"
             >
@@ -419,6 +513,7 @@ export default function ProfileScreen() {
 
             <View className="flex-row bg-slate-100 dark:bg-slate-800 p-1 rounded-[12px] gap-1">
               <PressableScale
+                testID="profile-theme-SYSTEM"
                 haptic="selection"
                 onPress={() => handleSelectTheme("SYSTEM")}
                 containerClassName="flex-1"
@@ -437,6 +532,7 @@ export default function ProfileScreen() {
               </PressableScale>
 
               <PressableScale
+                testID="profile-theme-LIGHT"
                 haptic="selection"
                 onPress={() => handleSelectTheme("LIGHT")}
                 containerClassName="flex-1"
@@ -455,6 +551,7 @@ export default function ProfileScreen() {
               </PressableScale>
 
               <PressableScale
+                testID="profile-theme-DARK"
                 haptic="selection"
                 onPress={() => handleSelectTheme("DARK")}
                 containerClassName="flex-1"
@@ -557,6 +654,7 @@ export default function ProfileScreen() {
 
           {/* 8. Logout Button */}
           <PressableScale
+            testID="profile-logout-button"
             haptic="medium"
             onPress={handleLogout}
             containerClassName="mb-8"
