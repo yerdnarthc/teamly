@@ -324,7 +324,10 @@ export default function NotificationHistoryScreen() {
               </View>
 
               {/* Segmented Filter */}
-              <View className="flex-row bg-slate-200/80 dark:bg-slate-800 p-1 rounded-[12px] mb-5 gap-1">
+              <View
+                testID="notifications-segmented-filter"
+                className="flex-row bg-white dark:bg-slate-900 p-1.5 rounded-[16px] mb-5 gap-1.5"
+              >
                 {[
                   { key: "ALL" as ViewTab, label: "All" },
                   { key: "QUEUE" as ViewTab, label: "Scheduled Queue" },
@@ -337,7 +340,7 @@ export default function NotificationHistoryScreen() {
                       haptic="selection"
                       onPress={() => setActiveTab(tab.key)}
                       containerClassName="flex-1"
-                      className={`min-h-[48px] rounded-[10px] items-center justify-center ${
+                      className={`min-h-[48px] rounded-[12px] items-center justify-center ${
                         isSelected ? "bg-blue-600" : "bg-transparent"
                       }`}
                     >

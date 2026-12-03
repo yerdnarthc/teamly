@@ -175,6 +175,9 @@ describe("NotificationHistoryScreen", () => {
     for (const card of summaryStrip.props.children) {
       expectSoftMinimalistCard(card.props.className);
     }
+
+    const segmentedFilter = getByTestId("notifications-segmented-filter");
+    expectSoftMinimalistCard(segmentedFilter.props.className);
   });
 
   it("filters between All, Scheduled Queue, and Delivery Log tabs", async () => {
