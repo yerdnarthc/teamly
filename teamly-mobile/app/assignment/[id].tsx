@@ -62,6 +62,7 @@ import {
 } from "@/services/assignmentCache";
 import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "@/services/apiClient";
+import { cleanAiText } from "@/utils/aiTextFormat";
 
 interface Subtask {
   id: number;
@@ -1193,7 +1194,7 @@ export default function AssignmentDetailScreen() {
 
                 {Boolean(assignment.ai_summary.summary) && (
                   <Text className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
-                    {assignment.ai_summary.summary}
+                    {cleanAiText(assignment.ai_summary.summary)}
                   </Text>
                 )}
 
@@ -1240,7 +1241,7 @@ export default function AssignmentDetailScreen() {
                             className="text-sm text-slate-700 dark:text-slate-300 flex-1 mr-2"
                             numberOfLines={2}
                           >
-                            {suggestion}
+                            {cleanAiText(suggestion)}
                           </Text>
 
                           {isAlreadyAdopted ? (

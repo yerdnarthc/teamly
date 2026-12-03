@@ -297,7 +297,7 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
                     className="text-xs text-slate-700 dark:text-slate-200 flex-1 leading-4"
                     numberOfLines={2}
                   >
-                    {suggestion}
+                    {cleanAiText(suggestion)}
                   </Text>
 
                   {isAdopted ? (
