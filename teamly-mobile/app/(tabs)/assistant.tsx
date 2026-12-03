@@ -29,6 +29,7 @@ import { AnimatedSkeletonBlock } from "@/components/MotionPrimitives";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
 import {
   prefetchAssignmentDetail,
+  type AnalysisStatus,
   type AssignmentDetail,
 } from "@/services/assignmentCache";
 import { queryKeys } from "@/services/queryKeys";
@@ -64,6 +65,8 @@ interface WorkspaceSummaryItem {
   estimated_minutes: number;
   study_tip: string;
   model: string;
+  status?: AnalysisStatus;
+  error_message?: string;
   user_rating: "UP" | "DOWN" | null;
   created_at: string;
 }
@@ -94,24 +97,33 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
   item,
   isDark,
   isRecent,
+  adoptingKey,
+  isRetrying,
   onOpenAssignment,
   onPrefetchAssignment,
   onAdoptSubtask,
   onRateSummary,
+  onRetryAnalyze,
 }: {
   item: WorkspaceSummaryItem;
   isDark: boolean;
   isRecent: boolean;
+  adoptingKey: string | null;
+  isRetrying: boolean;
   onOpenAssignment: (id: number) => void;
   onPrefetchAssignment: (id: number) => void;
   onAdoptSubtask: (assignmentId: number, title: string) => void;
   onRateSummary: (summaryId: number, rating: "UP" | "DOWN") => void;
+  onRetryAnalyze: (assignmentId: number) => void;
 }) {
   const adoptedSet = useMemo(
     () => new Set(item.adopted_titles.map((t) => t.trim().toLowerCase())),
     [item.adopted_titles]
   );
   const subjectColor = item.assignment.subject?.color || "#3b82f6";
+  const isQueuedOrAnalyzing =
+    item.status === "QUEUED" || item.status === "ANALYZING";
+  const isFailed = item.status === "FAILED";
 
   return (
     <View className="bg-white dark:bg-slate-900 rounded-[16px] p-5 mb-4">
@@ -167,8 +179,41 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
       </PressableScale>
 
       <Text className="text-xs text-slate-600 dark:text-slate-300 leading-5 mb-2">
-        {item.summary}
+        {isQueuedOrAnalyzing && !item.summary
+          ? "Generating AI study breakdown..."
+          : item.summary}
       </Text>
+      {isQueuedOrAnalyzing && (
+        <View className="flex-row items-center gap-2 mb-2.5">
+          <ActivityIndicator size="small" color={isDark ? "#60a5fa" : "#2563eb"} />
+          <SemanticBadge
+            label={item.status === "ANALYZING" ? "Analyzing..." : "Queued"}
+            tone="info"
+          />
+        </View>
+      )}
+      {isFailed && (
+        <View className="bg-rose-50 dark:bg-rose-950/50 rounded-[12px] p-3 mb-2.5 flex-row items-center justify-between gap-2">
+          <View className="flex-1">
+            <SemanticBadge label="Analysis Failed" tone="danger" className="mb-1" />
+            <Text className="text-xs text-rose-700 dark:text-rose-200">
+              {item.error_message || "Could not generate AI breakdown."}
+            </Text>
+          </View>
+          <PressableScale
+            haptic="light"
+            onPress={() => onRetryAnalyze(item.assignment.id)}
+            disabled={isRetrying}
+            className="bg-rose-600 px-3 min-h-[48px] rounded-[12px] flex-row items-center justify-center"
+          >
+            {isRetrying ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Text className="text-xs font-semibold text-white">Retry</Text>
+            )}
+          </PressableScale>
+        </View>
+      )}
       {item.deadlines && item.deadlines.length > 0 && (
         <View className="flex-row flex-wrap gap-1.5 mb-2">
           {item.deadlines.map((dl, dlIdx) => (
@@ -205,7 +250,9 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
           </Text>
 
           {item.suggested_subtasks.map((suggestion, idx) => {
+            const rowKey = `${item.assignment.id}:${suggestion.trim().toLowerCase()}`;
             const isAdopted = adoptedSet.has(suggestion.toLowerCase().trim());
+            const isAdopting = adoptingKey === rowKey;
 
             return (
               <View
@@ -228,13 +275,20 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
                 ) : (
                   <PressableScale
                     haptic="light"
+                    disabled={isAdopting}
                     onPress={() => onAdoptSubtask(item.assignment.id, suggestion)}
                     className="bg-blue-600 px-3.5 min-h-[48px] rounded-[8px] flex-row items-center justify-center"
                   >
-                    <Plus size={12} color="#ffffff" />
-                    <Text className="text-xs font-semibold text-white ml-1">
-                      Adopt
-                    </Text>
+                    {isAdopting ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <>
+                        <Plus size={12} color="#ffffff" />
+                        <Text className="text-xs font-semibold text-white ml-1">
+                          Adopt
+                        </Text>
+                      </>
+                    )}
                   </PressableScale>
                 )}
               </View>
@@ -292,6 +346,7 @@ export default function AiAssistantWorkspaceScreen() {
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [analyzingId, setAnalyzingId] = useState<number | null>(null);
+  const [adoptingKey, setAdoptingKey] = useState<string | null>(null);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [recentlyAnalyzedId, setRecentlyAnalyzedId] = useState<number | null>(null);
 
@@ -318,6 +373,12 @@ export default function AiAssistantWorkspaceScreen() {
       const res = await apiClient.get("/assistant/");
       return res.data;
     },
+    refetchInterval: (query) => {
+      const hasPending = query.state.data?.summaries?.some(
+        (s) => s.status === "QUEUED" || s.status === "ANALYZING"
+      );
+      return hasPending ? 3000 : false;
+    },
   });
 
   const analyzeAllMutation = useMutation({
@@ -325,7 +386,12 @@ export default function AiAssistantWorkspaceScreen() {
       const res = await apiClient.post("/assistant/analyze-all/", undefined, {
         timeout: 30000,
       });
-      return res.data as { analyzed_count: number; message: string };
+      return res.data as {
+        queued_count?: number;
+        analyzed_count: number;
+        status?: string;
+        message: string;
+      };
     },
     onSuccess: async (report) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
@@ -352,6 +418,9 @@ export default function AiAssistantWorkspaceScreen() {
     },
     onSuccess: (createdSummary, assignmentId) => {
       if (createdSummary?.id) {
+        const isStillPending =
+          createdSummary.status === "QUEUED" || createdSummary.status === "ANALYZING";
+
         queryClient.setQueryData<AssistantWorkspaceResponse>(
           queryKeys.aiWorkspace,
           (prev) => {
@@ -365,14 +434,18 @@ export default function AiAssistantWorkspaceScreen() {
             return {
               workspace_insights: {
                 ...prev.workspace_insights,
-                analyzed_count: prev.workspace_insights.analyzed_count + 1,
+                analyzed_count: isStillPending
+                  ? prev.workspace_insights.analyzed_count
+                  : prev.workspace_insights.analyzed_count + 1,
                 pending_analysis_count: remainingUnanalyzed.length,
-                estimated_total_minutes:
-                  prev.workspace_insights.estimated_total_minutes +
-                  (createdSummary.estimated_minutes || 0),
-                total_suggested_subtasks:
-                  prev.workspace_insights.total_suggested_subtasks +
-                  (createdSummary.suggested_subtasks?.length || 0),
+                estimated_total_minutes: isStillPending
+                  ? prev.workspace_insights.estimated_total_minutes
+                  : prev.workspace_insights.estimated_total_minutes +
+                    (createdSummary.estimated_minutes || 0),
+                total_suggested_subtasks: isStillPending
+                  ? prev.workspace_insights.total_suggested_subtasks
+                  : prev.workspace_insights.total_suggested_subtasks +
+                    (createdSummary.suggested_subtasks?.length || 0),
               },
               summaries: [createdSummary, ...filteredSummaries],
               unanalyzed_assignments: remainingUnanalyzed,
@@ -392,12 +465,21 @@ export default function AiAssistantWorkspaceScreen() {
                     deadlines: createdSummary.deadlines ?? [],
                     suggested_subtasks: createdSummary.suggested_subtasks ?? [],
                     model: createdSummary.model ?? "gemini",
+                    status: createdSummary.status ?? "COMPLETED",
+                    error_message: createdSummary.error_message ?? "",
                     created_at: createdSummary.created_at ?? new Date().toISOString(),
                   },
                 }
               : current
         );
-        setRecentlyAnalyzedId(createdSummary.id);
+        if (!isStillPending) {
+          setRecentlyAnalyzedId(createdSummary.id);
+        }
+        setFeedbackToast(
+          isStillPending
+            ? `AI breakdown queued for "${createdSummary.assignment?.title || "assignment"}".`
+            : `AI breakdown ready for "${createdSummary.assignment?.title || "assignment"}".`
+        );
       } else {
         void queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
       }
@@ -408,9 +490,6 @@ export default function AiAssistantWorkspaceScreen() {
       ) {
         setSelectedSubjectId(null);
       }
-      setFeedbackToast(
-        `AI breakdown ready for "${createdSummary?.assignment?.title || "assignment"}".`
-      );
     },
     onError: () => {
       Alert.alert("Analysis Failed", "Could not generate AI breakdown.");
@@ -429,12 +508,13 @@ export default function AiAssistantWorkspaceScreen() {
       await apiClient.post(`/assignments/${assignmentId}/adopt-subtask/`, { title });
     },
     onMutate: async ({ assignmentId, title }) => {
+      const normalized = title.trim().toLowerCase();
+      setAdoptingKey(`${assignmentId}:${normalized}`);
       await queryClient.cancelQueries({ queryKey: queryKeys.aiWorkspace });
       const previous = queryClient.getQueryData<AssistantWorkspaceResponse>(
         queryKeys.aiWorkspace
       );
       if (previous) {
-        const normalized = title.trim().toLowerCase();
         queryClient.setQueryData<AssistantWorkspaceResponse>(
           queryKeys.aiWorkspace,
           {
@@ -471,6 +551,7 @@ export default function AiAssistantWorkspaceScreen() {
       Alert.alert("Adoption Failed", "Could not adopt suggested subtask.");
     },
     onSettled: (_data, _err, vars) => {
+      setAdoptingKey(null);
       queryClient.invalidateQueries({ queryKey: queryKeys.aiWorkspace });
       queryClient.invalidateQueries({ queryKey: queryKeys.assignments.all });
       queryClient.invalidateQueries({
@@ -553,9 +634,19 @@ export default function AiAssistantWorkspaceScreen() {
 
   const handleAdoptSubtask = useCallback(
     (assignmentId: number, title: string) => {
+      const key = `${assignmentId}:${title.trim().toLowerCase()}`;
+      if (adoptingKey === key) return;
       adoptSubtaskMutation.mutate({ assignmentId, title });
     },
-    [adoptSubtaskMutation]
+    [adoptingKey, adoptSubtaskMutation]
+  );
+
+  const handleRetryAnalyze = useCallback(
+    (assignmentId: number) => {
+      if (analyzeOneMutation.isPending) return;
+      analyzeOneMutation.mutate(assignmentId);
+    },
+    [analyzeOneMutation]
   );
 
   const handleRateSummary = useCallback(
@@ -810,17 +901,23 @@ export default function AiAssistantWorkspaceScreen() {
         item={item}
         isDark={isDark}
         isRecent={recentlyAnalyzedId === item.id}
+        adoptingKey={adoptingKey}
+        isRetrying={analyzingId === item.assignment.id}
         onOpenAssignment={handleOpenAssignment}
         onPrefetchAssignment={handlePrefetchAssignment}
         onAdoptSubtask={handleAdoptSubtask}
         onRateSummary={handleRateSummary}
+        onRetryAnalyze={handleRetryAnalyze}
       />
     ),
     [
+      adoptingKey,
+      analyzingId,
       handleAdoptSubtask,
       handleOpenAssignment,
       handlePrefetchAssignment,
       handleRateSummary,
+      handleRetryAnalyze,
       isDark,
       recentlyAnalyzedId,
     ]
