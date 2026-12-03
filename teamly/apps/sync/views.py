@@ -1,13 +1,17 @@
-import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.academic.models import Subject
-from .ingestion import ingest_subject_assignments
+from .graph_client import (
+    GraphApiError,
+    MicrosoftAccountNotConnectedError,
+    MicrosoftReconnectRequiredError,
+)
+from .microsoft_oauth import OAuthConfigurationError
 from .models import AssignmentEvent, SyncCursor, SyncRun
+from .services import sync_teams_for_user
 
 # Sync slice: owns the sync status screen, runs, cursors and the feed.
 
@@ -50,42 +54,28 @@ def sync_view(request):
 @require_POST
 def sync_trigger_view(request):
     """
-    Triggers an assignment ingestion run for the student's subjects.
-    In Stage 1 foundation, it ingests structured external payloads through the ingestion seam.
-    In Stage 2, it receives payloads from the Microsoft Graph API adapter.
+    Triggers a Microsoft Teams sync run via the shared live Graph sync service
+    (or explicit TEAMS_DEMO_FALLBACK=True opt-in).
     """
-    subject_id = request.POST.get("subject_id")
-    subjects = Subject.objects.filter(user=request.user)
-    if subject_id:
-        subjects = subjects.filter(pk=subject_id)
+    raw_subject_id = (request.POST.get("subject_id") or "").strip()
+    subject_id = int(raw_subject_id) if raw_subject_id.isdigit() else None
 
-    total_created = 0
-    total_updated = 0
-    total_unchanged = 0
+    try:
+        report = sync_teams_for_user(request.user, subject_id=subject_id)
+    except (
+        MicrosoftAccountNotConnectedError,
+        MicrosoftReconnectRequiredError,
+        OAuthConfigurationError,
+        GraphApiError,
+    ) as exc:
+        messages.error(request, str(exc))
+        return redirect("sync:sync")
 
-    for subj in subjects:
-        sample_payload = [
-            {
-                "id": f"teams-{subj.teams_group_id}-milestone",
-                "displayName": f"{subj.name} — Core Milestone Requirement",
-                "instructions": {"content": f"Complete milestone tasks for {subj.name}."},
-                "dueDateTime": (timezone.now() + datetime.timedelta(days=7)).isoformat(),
-                "webUrl": f"https://teams.microsoft.com/l/assignment/{subj.teams_group_id}",
-            }
-        ]
-        report = ingest_subject_assignments(
-            user=request.user,
-            subject=subj,
-            raw_assignments=sample_payload,
-            delta_token=f"delta-{subj.teams_group_id}-{int(timezone.now().timestamp())}",
-        )
-        total_created += report.created_count
-        total_updated += report.updated_count
-        total_unchanged += report.unchanged_count
-
-    messages.success(
-        request,
-        f"Synchronization completed: {total_created} new, {total_updated} updated, {total_unchanged} unchanged.",
-    )
+    if report["result"] == SyncRun.Result.PARTIAL:
+        messages.warning(request, report["message"])
+    elif report["result"] == SyncRun.Result.FAILED:
+        messages.error(request, report["message"])
+    else:
+        messages.success(request, report["message"])
     return redirect("sync:sync")
 

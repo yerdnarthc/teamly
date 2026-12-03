@@ -17,7 +17,7 @@ A defined school period (semester, trimester, or quarter) during which subjects 
 _Avoid_: Semester, period, session
 
 **External Source Data**:
-Assignment and class information originating directly from Microsoft Teams Education via Microsoft Graph APIs. This data represents authoritative source requirements and is immutable by local sync edits.
+Assignment and class information originating from Microsoft Teams Education via Microsoft Graph APIs (authoritative Institutional Mode) or explicit opt-in Android **Notification Capture** (preview Student Direct Mode). Graph-verified source requirements take strict precedence and are immutable by local sync edits.
 _Avoid_: Remote data, Teams raw data, upstream data
 
 **Teamly-Managed Data**:
@@ -99,6 +99,10 @@ _Avoid_: Password retrieval, unlock flow, reset wizard
 **Password Reset Challenge**:
 A time-bound, single-use verification record issued during **Account Recovery** that limits retry attempts and is invalidated once used or superseded by a newer request.
 _Avoid_: OTP row, reset pin, verification entry
+
+**Notification Capture**:
+The explicit student-authorized Android OS mechanism (`NotificationListenerService`) that listens strictly to Microsoft Teams assignment push notifications on-device (discarding private chats, calls, and other apps) and submits structured assignment previews to **Assignment Ingestion** when institutional Microsoft Graph admin consent is unavailable.
+_Avoid_: Scraping, notification spy, background hook, interceptor
 
 
 

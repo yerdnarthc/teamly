@@ -2,28 +2,23 @@ import React, { useState } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   ScrollView,
-  Pressable,
   ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
+import { useShallow } from "zustand/react/shallow";
 import { X, Check, RotateCcw } from "lucide-react-native";
+import { PressableScale } from "@/components/PressableScale";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { queryKeys } from "@/services/queryKeys";
+import type { SubjectOption } from "@/services/assignmentCache";
 import { apiClient } from "../../src/services/apiClient";
 import {
   AssignmentSortOption,
   useAssignmentFilterStore,
 } from "../../src/stores/assignmentFilterStore";
-import { useThemeStore } from "../../src/stores/themeStore";
-
-interface SubjectOption {
-  id: number;
-  name: string;
-  color: string;
-}
 
 const STATUS_OPTIONS = [
   { code: null, label: "All Statuses" },
@@ -50,12 +45,18 @@ const SORT_OPTIONS: { code: AssignmentSortOption; label: string }[] = [
 
 export default function FilterBottomSheetModal() {
   const router = useRouter();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const { statusCode, priorityCode, subjectId, sortBy, setFilters } =
-    useAssignmentFilterStore();
+    useAssignmentFilterStore(
+      useShallow((s) => ({
+        statusCode: s.statusCode,
+        priorityCode: s.priorityCode,
+        subjectId: s.subjectId,
+        sortBy: s.sortBy,
+        setFilters: s.setFilters,
+      }))
+    );
 
   const [draftStatus, setDraftStatus] = useState<string | null>(statusCode);
   const [draftPriority, setDraftPriority] = useState<string | null>(priorityCode);
@@ -63,7 +64,7 @@ export default function FilterBottomSheetModal() {
   const [draftSortBy, setDraftSortBy] = useState<AssignmentSortOption>(sortBy);
 
   const { data: subjects, isLoading: loadingSubjects } = useQuery<SubjectOption[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
@@ -94,27 +95,17 @@ export default function FilterBottomSheetModal() {
     (draftSortBy !== "due_asc" ? 1 : 0);
 
   return (
-    <View className="flex-1 justify-end bg-black/50">
-      {/* Backdrop tap to dismiss */}
-      <Pressable className="flex-1" onPress={() => router.back()} />
-
-      {/* Bottom Sheet Panel */}
-      <View className="bg-white dark:bg-slate-900 rounded-none border-t border-slate-200 dark:border-slate-800 max-h-[82%]">
-        <SafeAreaView edges={["bottom", "left", "right"]} className="w-full max-h-full">
-          {/* Drag Handle */}
-          <View className="items-center pt-3 pb-1">
-            <View className="w-10 h-1.5 rounded-none bg-slate-300 dark:bg-slate-700" />
-          </View>
-
-          {/* Header */}
-          <View className="flex-row items-center justify-between px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+    <View className="flex-1 bg-white dark:bg-slate-900">
+      <SafeAreaView edges={["bottom", "left", "right"]} className="flex-1 w-full">
+        {/* Header */}
+        <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
             <View className="flex-row items-center">
-              <Text className="text-lg font-bold text-slate-900 dark:text-white">
+              <Text className="text-lg font-bold text-[#090d16] dark:text-[#f8fafc]">
                 Filter Assignments
               </Text>
               {activeDraftCount > 0 && (
-                <View className="ml-2 px-2 py-0.5 rounded-none bg-brand-100 dark:bg-brand-950/70 border border-brand-200 dark:border-brand-800">
-                  <Text className="text-xs font-bold text-brand-700 dark:text-brand-300">
+                <View className="ml-2 px-2 py-0.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/70">
+                  <Text className="text-xs font-mono font-bold text-blue-700 dark:text-blue-300">
                     {activeDraftCount}
                   </Text>
                 </View>
@@ -122,30 +113,30 @@ export default function FilterBottomSheetModal() {
             </View>
 
             <View className="flex-row items-center gap-2">
-              <TouchableOpacity
+              <PressableScale
+                haptic="selection"
                 onPress={handleReset}
                 accessibilityLabel="Reset filters"
-                className="flex-row items-center px-3 py-2 rounded-none bg-slate-100 dark:bg-slate-800"
+                className="flex-row items-center px-3.5 min-h-[48px] rounded-[12px] bg-slate-100 dark:bg-slate-800"
               >
                 <RotateCcw size={14} color={isDark ? "#cbd5e1" : "#475569"} />
                 <Text className="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-1.5">
                   Reset
                 </Text>
-              </TouchableOpacity>
+              </PressableScale>
 
-              <TouchableOpacity
+              <PressableScale
                 onPress={() => router.back()}
                 accessibilityLabel="Close filter modal"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                className="w-10 h-10 rounded-none bg-slate-100 dark:bg-slate-800 justify-center items-center"
+                className="w-12 h-12 min-h-[48px] rounded-[12px] bg-slate-100 dark:bg-slate-800 justify-center items-center"
               >
-                <X size={18} color={isDark ? "#f8fafc" : "#0f172a"} />
-              </TouchableOpacity>
+                <X size={18} color={isDark ? "#f8fafc" : "#090d16"} />
+              </PressableScale>
             </View>
           </View>
 
           <ScrollView
-            className="px-5 pt-4 flex-shrink"
+            className="px-5 pt-2 flex-shrink"
             contentContainerStyle={{ paddingBottom: 16 }}
             showsVerticalScrollIndicator={false}
           >
@@ -157,13 +148,14 @@ export default function FilterBottomSheetModal() {
               {SORT_OPTIONS.map((opt) => {
                 const selected = draftSortBy === opt.code;
                 return (
-                  <TouchableOpacity
+                  <PressableScale
                     key={opt.code}
+                    testID={`filter-sort-${opt.code}`}
                     onPress={() => setDraftSortBy(opt.code)}
-                    className={`px-3.5 py-2 rounded-none border ${
+                    className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
                       selected
-                        ? "bg-brand-600 border-brand-600"
-                        : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                        ? "bg-blue-600"
+                        : "bg-slate-100 dark:bg-slate-800"
                     }`}
                   >
                     <Text
@@ -173,7 +165,7 @@ export default function FilterBottomSheetModal() {
                     >
                       {opt.label}
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 );
               })}
             </View>
@@ -186,13 +178,13 @@ export default function FilterBottomSheetModal() {
               {STATUS_OPTIONS.map((opt) => {
                 const isSelected = draftStatus === opt.code;
                 return (
-                  <TouchableOpacity
+                  <PressableScale
                     key={opt.label}
                     onPress={() => setDraftStatus(opt.code)}
-                    className={`px-3.5 py-2.5 rounded-none border ${
+                    className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
                       isSelected
-                        ? "bg-brand-600 border-brand-600"
-                        : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                        ? "bg-blue-600"
+                        : "bg-slate-100 dark:bg-slate-800"
                     }`}
                   >
                     <Text
@@ -204,7 +196,7 @@ export default function FilterBottomSheetModal() {
                     >
                       {opt.label}
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 );
               })}
             </View>
@@ -217,13 +209,14 @@ export default function FilterBottomSheetModal() {
               {PRIORITY_OPTIONS.map((opt) => {
                 const isSelected = draftPriority === opt.code;
                 return (
-                  <TouchableOpacity
+                  <PressableScale
                     key={opt.label}
+                    testID={`filter-priority-${opt.code ?? "all"}`}
                     onPress={() => setDraftPriority(opt.code)}
-                    className={`px-3.5 py-2.5 rounded-none border ${
+                    className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
                       isSelected
-                        ? "bg-brand-600 border-brand-600"
-                        : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                        ? "bg-blue-600"
+                        : "bg-slate-100 dark:bg-slate-800"
                     }`}
                   >
                     <Text
@@ -235,7 +228,7 @@ export default function FilterBottomSheetModal() {
                     >
                       {opt.label}
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 );
               })}
             </View>
@@ -248,12 +241,12 @@ export default function FilterBottomSheetModal() {
               <ActivityIndicator size="small" color="#2563eb" className="my-3" />
             ) : (
               <View className="flex-row flex-wrap gap-2 mb-4">
-                <TouchableOpacity
+                <PressableScale
                   onPress={() => setDraftSubjectId(null)}
-                  className={`px-3.5 py-2.5 rounded-none border ${
+                  className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
                     draftSubjectId === null
-                      ? "bg-brand-600 border-brand-600"
-                      : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                      ? "bg-blue-600"
+                      : "bg-slate-100 dark:bg-slate-800"
                   }`}
                 >
                   <Text
@@ -265,18 +258,19 @@ export default function FilterBottomSheetModal() {
                   >
                     All Courses
                   </Text>
-                </TouchableOpacity>
+                </PressableScale>
 
                 {subjects?.map((sub) => {
                   const isSelected = draftSubjectId === sub.id;
                   return (
-                    <TouchableOpacity
+                    <PressableScale
                       key={sub.id}
+                      testID={`filter-subject-${sub.id}`}
                       onPress={() => setDraftSubjectId(sub.id)}
-                      className={`px-3.5 py-2.5 rounded-none border flex-row items-center ${
+                      className={`px-3.5 min-h-[48px] rounded-[8px] flex-row items-center ${
                         isSelected
-                          ? "bg-brand-600 border-brand-600"
-                          : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                          ? "bg-blue-600"
+                          : "bg-slate-100 dark:bg-slate-800"
                       }`}
                     >
                       <View
@@ -292,7 +286,7 @@ export default function FilterBottomSheetModal() {
                       >
                         {sub.name}
                       </Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                   );
                 })}
               </View>
@@ -300,19 +294,20 @@ export default function FilterBottomSheetModal() {
           </ScrollView>
 
           {/* Apply CTA */}
-          <View className="px-5 pt-3 pb-4 border-t border-slate-100 dark:border-slate-800">
-            <TouchableOpacity
+          <View className="px-5 pt-3 pb-4">
+            <PressableScale
+              testID="filter-apply-button"
+              haptic="light"
               onPress={handleApply}
-              className="w-full bg-brand-600 py-4 rounded-none flex-row items-center justify-center"
+              className="w-full bg-blue-600 min-h-[48px] py-3.5 rounded-[12px] flex-row items-center justify-center"
             >
               <Check size={18} color="#ffffff" />
               <Text className="text-white font-bold text-base ml-2">
                 Apply Filters
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
-        </SafeAreaView>
-      </View>
+      </SafeAreaView>
     </View>
   );
 }

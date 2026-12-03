@@ -92,6 +92,74 @@ class AssignmentsSliceTests(TestCase):
         assignment.refresh_from_db()
         self.assertEqual(assignment.status.code, "COMPLETED")
 
+    def test_ssr_create_assignment_schedules_deadline_reminder(self):
+        from apps.notifications.models import Reminder
+
+        self.client.login(username="assign_user", password="Testpass123!")
+        due_at = (timezone.now() + datetime.timedelta(days=3)).replace(
+            second=0, microsecond=0
+        )
+        response = self.client.post(
+            reverse("assignments:create"),
+            {
+                "title": "SSR Reminder Task",
+                "status": self.status.pk,
+                "priority": self.priority.pk,
+                "due_at": due_at.strftime("%Y-%m-%dT%H:%M"),
+                "instructions": "Verify SSR reminder creation.",
+            },
+        )
+        self.assertRedirects(response, reverse("assignments:list"))
+        created = Assignment.objects.get(title="SSR Reminder Task", user=self.user)
+        reminder = Reminder.objects.get(
+            user=self.user, assignment=created, is_sent=False
+        )
+        self.assertEqual(
+            reminder.remind_at, created.due_at - datetime.timedelta(hours=24)
+        )
+
+    def test_ssr_update_status_clears_and_reschedules_deadline_reminder(self):
+        from apps.notifications.models import Reminder
+        from apps.notifications.services import schedule_deadline_reminder
+
+        self.client.login(username="assign_user", password="Testpass123!")
+        due_at = timezone.now() + datetime.timedelta(days=3)
+        assignment = Assignment.objects.create(
+            user=self.user,
+            status=self.status,
+            priority=self.priority,
+            title="SSR Status Reminder Task",
+            due_at=due_at,
+        )
+        schedule_deadline_reminder(assignment)
+        self.assertTrue(
+            Reminder.objects.filter(
+                user=self.user, assignment=assignment, is_sent=False
+            ).exists()
+        )
+
+        # Completing via SSR clears the unsent reminder
+        self.client.post(
+            reverse("assignments:update_status", args=[assignment.pk]),
+            {"status_code": "COMPLETED"},
+        )
+        self.assertFalse(
+            Reminder.objects.filter(
+                user=self.user, assignment=assignment, is_sent=False
+            ).exists()
+        )
+
+        # Reopening via SSR reschedules the reminder
+        self.client.post(
+            reverse("assignments:update_status", args=[assignment.pk]),
+            {"status_code": "NOT_STARTED"},
+        )
+        self.assertTrue(
+            Reminder.objects.filter(
+                user=self.user, assignment=assignment, is_sent=False
+            ).exists()
+        )
+
     def test_assignment_delete(self):
         self.client.login(username="assign_user", password="Testpass123!")
         assignment = Assignment.objects.create(

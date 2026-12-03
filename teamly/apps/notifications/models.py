@@ -1,8 +1,10 @@
 # teamly/apps/notifications/models.py
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 class Reminder(models.Model):
@@ -35,6 +37,9 @@ class Reminder(models.Model):
                 name="uniq_unsent_reminder_per_user_assignment",
             )
         ]
+        indexes = [
+            models.Index(fields=["user", "is_sent", "remind_at"], name="rem_user_sent_at_idx"),
+        ]
 
     def __str__(self):
         return f"Reminder for {self.assignment.title} at {self.remind_at}"
@@ -58,6 +63,9 @@ class NotificationLog(models.Model):
 
     class Meta:
         db_table = "notification_log"
+        indexes = [
+            models.Index(fields=["user", "-sent_at"], name="nlog_user_sent_idx"),
+        ]
 
     def __str__(self):
         return f"{self.kind} to {self.user.username}"
@@ -71,11 +79,43 @@ class NotificationPreference(models.Model):
     )
     new_assignment = models.BooleanField(default=True)
     deadline_enabled = models.BooleanField(default=True)
-    lead_hours = models.IntegerField(default=24)
+    lead_hours = models.IntegerField(
+        default=24,
+        validators=[MinValueValidator(1), MaxValueValidator(168)],
+    )
 
     class Meta:
         db_table = "notification_preference"
 
     def __str__(self):
         return f"Notification preference for {self.user.username}"
+
+
+class DevicePushToken(models.Model):
+    class Platform(models.TextChoices):
+        ANDROID = "ANDROID", "Android"
+        IOS = "IOS", "iOS"
+        WEB = "WEB", "Web"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="device_push_tokens",
+    )
+    token = models.CharField(max_length=255, unique=True)
+    platform = models.CharField(
+        max_length=16, choices=Platform.choices, default=Platform.ANDROID
+    )
+    is_active = models.BooleanField(default=True)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "device_push_token"
+        indexes = [
+            models.Index(fields=["user", "is_active"], name="dpt_user_active_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.platform} token for {self.user.username}"
 

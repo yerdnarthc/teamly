@@ -80,3 +80,30 @@ class NotificationsSliceTests(TestCase):
         self.assertFalse(pref.deadline_enabled)
         self.assertEqual(pref.lead_hours, 48)
 
+    def test_lead_hours_model_and_form_validation_bounds(self):
+        from django.core.exceptions import ValidationError
+        from .forms import NotificationPreferenceForm
+
+        pref, _ = NotificationPreference.objects.get_or_create(user=self.user)
+        for invalid in (0, -5, 169, 999999):
+            with self.subTest(lead_hours=invalid):
+                pref.lead_hours = invalid
+                with self.assertRaises(ValidationError):
+                    pref.full_clean()
+                form = NotificationPreferenceForm(
+                    data={"new_assignment": True, "deadline_enabled": True, "lead_hours": invalid},
+                    instance=pref,
+                )
+                self.assertFalse(form.is_valid())
+                self.assertIn("lead_hours", form.errors)
+
+        for valid in (1, 168):
+            with self.subTest(lead_hours=valid):
+                pref.lead_hours = valid
+                pref.full_clean()
+                form = NotificationPreferenceForm(
+                    data={"new_assignment": True, "deadline_enabled": True, "lead_hours": valid},
+                    instance=pref,
+                )
+                self.assertTrue(form.is_valid())
+

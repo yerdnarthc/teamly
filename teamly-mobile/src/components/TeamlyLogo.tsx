@@ -1,6 +1,6 @@
 import React from "react";
-import { useColorScheme } from "nativewind";
 import Svg, { G, Path } from "react-native-svg";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
 
 interface TeamlyLogoProps {
   variant?: "icon" | "horizontal";
@@ -25,8 +25,7 @@ export function TeamlyLogo({
   variant = "icon",
   height = 32,
 }: TeamlyLogoProps) {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === "dark";
+  const isDark = useResolvedDark();
 
   const symbolColor = isDark ? "#3B82F6" : "#2563EB";
   const wordmarkColor = isDark ? "#F8FAFC" : "#090D16";

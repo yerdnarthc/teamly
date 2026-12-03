@@ -6,6 +6,10 @@ __pycache__/
 # Django
 db.sqlite3
 *.sqlite3
+celerybeat-schedule*
+
+# Firebase (local dev)
+teamly-mobile/google-services.json
 
 # Env
 .env

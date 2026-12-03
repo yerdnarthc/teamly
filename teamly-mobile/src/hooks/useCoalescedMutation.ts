@@ -48,20 +48,16 @@ export interface UseCoalescedMutationOptions<TData, TPatch, TResult = TData> {
  * Applies optimistic cache updates synchronously on every tap while coalescing
  * rapid bursts via a trailing debounce, no-op diff guard, and AbortController.
  */
-export function useCoalescedMutation<TData, TPatch, TResult = TData>({
-  queryKey,
-  mutationFn,
-  applyOptimistic,
-  mergePatch = defaultMergePatch,
-  isNoOp,
-  onSettledSuccess,
-  invalidateKeys,
-  debounceMs = 350,
-  onSuccess,
-  onError,
-}: UseCoalescedMutationOptions<TData, TPatch, TResult>) {
+export function useCoalescedMutation<TData, TPatch, TResult = TData>(
+  options: UseCoalescedMutationOptions<TData, TPatch, TResult>
+) {
   const queryClient = useQueryClient();
   const [isPending, setIsPending] = useState(false);
+
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  });
 
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,6 +75,16 @@ export function useCoalescedMutation<TData, TPatch, TResult = TData>({
     const payload = pendingPatchRef.current;
     if (payload === null) return;
     pendingPatchRef.current = null;
+
+    const {
+      queryKey,
+      mutationFn,
+      isNoOp,
+      onSettledSuccess,
+      invalidateKeys,
+      onSuccess,
+      onError,
+    } = optionsRef.current;
 
     const currentCache = queryClient.getQueryData<TData>(queryKey);
     const confirmed = confirmedSnapshotRef.current;
@@ -150,19 +156,17 @@ export function useCoalescedMutation<TData, TPatch, TResult = TData>({
         setIsPending(false);
       }
     }
-  }, [
-    invalidateKeys,
-    isNoOp,
-    mutationFn,
-    onError,
-    onSettledSuccess,
-    onSuccess,
-    queryClient,
-    queryKey,
-  ]);
+  }, [queryClient]);
 
   const trigger = useCallback(
     (patch: TPatch) => {
+      const {
+        queryKey,
+        applyOptimistic,
+        mergePatch = defaultMergePatch,
+        debounceMs = 350,
+      } = optionsRef.current;
+
       queryClient.cancelQueries({ queryKey });
 
       if (
@@ -190,7 +194,7 @@ export function useCoalescedMutation<TData, TPatch, TResult = TData>({
         void flush();
       }, debounceMs);
     },
-    [applyOptimistic, debounceMs, flush, mergePatch, queryClient, queryKey]
+    [flush, queryClient]
   );
 
   useEffect(() => {

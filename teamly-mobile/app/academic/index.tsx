@@ -1,17 +1,12 @@
 import React, { useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  RefreshControl,
-} from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { useColorScheme } from "nativewind";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { queryKeys } from "@/services/queryKeys";
 import {
+  AlertCircle,
   ArrowLeft,
   BookOpen,
   Calendar,
@@ -19,9 +14,15 @@ import {
   GraduationCap,
   Layers,
 } from "lucide-react-native";
-import { apiClient } from "../../src/services/apiClient";
-import { useAssignmentFilterStore } from "../../src/stores/assignmentFilterStore";
-import { useThemeStore } from "../../src/stores/themeStore";
+import {
+  AnimatedContentFade,
+  AnimatedSkeletonBlock,
+  PressableRow,
+} from "@/components/MotionPrimitives";
+import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge } from "@/components/SemanticBadge";
+import { apiClient } from "@/services/apiClient";
+import { useAssignmentFilterStore } from "@/stores/assignmentFilterStore";
 
 interface AcademicTermItem {
   id: number;
@@ -54,9 +55,7 @@ function formatShortDate(isoDate: string): string {
 
 export default function AcademicSubjectsScreen() {
   const router = useRouter();
-  const { colorScheme } = useColorScheme();
-  const theme = useThemeStore((state) => state.theme);
-  const isDark = colorScheme === "dark" || theme === "DARK";
+  const isDark = useResolvedDark();
 
   const setFilters = useAssignmentFilterStore((state) => state.setFilters);
   const [selectedTermId, setSelectedTermId] = useState<number | null>(null);
@@ -64,10 +63,11 @@ export default function AcademicSubjectsScreen() {
   const {
     data: terms,
     isLoading: loadingTerms,
+    isError: errorTerms,
     isRefetching: refetchingTerms,
     refetch: refetchTerms,
   } = useQuery<AcademicTermItem[]>({
-    queryKey: ["academic-terms"],
+    queryKey: queryKeys.academicTerms,
     queryFn: async () => {
       const res = await apiClient.get("/academic/terms/");
       return res.data;
@@ -77,17 +77,19 @@ export default function AcademicSubjectsScreen() {
   const {
     data: subjects,
     isLoading: loadingSubjects,
+    isError: errorSubjects,
     isRefetching: refetchingSubjects,
     refetch: refetchSubjects,
   } = useQuery<SubjectDetailItem[]>({
-    queryKey: ["subjects"],
+    queryKey: queryKeys.subjects,
     queryFn: async () => {
       const res = await apiClient.get("/academic/subjects/");
       return res.data;
     },
   });
 
-  const isLoading = loadingTerms || loadingSubjects;
+  const isLoading = !subjects && (loadingSubjects || loadingTerms);
+  const isError = errorTerms || errorSubjects;
   const isRefreshing = refetchingTerms || refetchingSubjects;
 
   const handleRefresh = async () => {
@@ -112,194 +114,330 @@ export default function AcademicSubjectsScreen() {
   return (
     <SafeAreaView
       edges={["top", "bottom", "left", "right"]}
-      className="flex-1 bg-slate-50 dark:bg-slate-900"
+      className="flex-1 bg-slate-100 dark:bg-[#090d16]"
     >
       {/* Header Bar */}
-      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+      <View className="flex-row items-center justify-between px-5 pt-2 pb-3 bg-slate-100 dark:bg-[#090d16]">
         <View className="flex-row items-center">
-          <TouchableOpacity
+          <PressableScale
             onPress={() => router.back()}
             accessibilityLabel="Go back"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            className="w-11 h-11 rounded-none bg-white dark:bg-slate-800 justify-center items-center border border-slate-200 dark:border-slate-700 mr-3"
+            containerClassName="mr-3"
+            className="w-12 h-12 min-h-[48px] rounded-[12px] bg-white dark:bg-slate-900 justify-center items-center"
           >
             <ArrowLeft size={18} color={isDark ? "#f8fafc" : "#0f172a"} />
-          </TouchableOpacity>
+          </PressableScale>
           <View>
             <Text className="text-xl font-bold text-slate-900 dark:text-white">
               Subjects & Terms
             </Text>
-            <Text className="text-xs text-slate-500 dark:text-slate-400">
-              {subjects?.length || 0} enrolled courses
+            <Text className="text-xs font-mono text-slate-500 dark:text-slate-400">
+              {subjects?.length ?? 0} enrolled courses
             </Text>
           </View>
         </View>
       </View>
 
       {isLoading ? (
-        <View className="flex-1 justify-center items-center">
-          <ActivityIndicator size="large" color="#2563eb" />
-          <Text className="text-sm text-slate-500 dark:text-slate-400 mt-3">
-            Loading academic catalog...
-          </Text>
+        <View testID="academic-loading-skeleton" className="flex-1 px-5 pt-3 gap-3">
+          <View className="flex-row gap-2">
+            <AnimatedSkeletonBlock className="h-12 w-24 rounded-[8px]" />
+            <AnimatedSkeletonBlock className="h-12 w-28 rounded-[8px]" />
+            <AnimatedSkeletonBlock className="h-12 w-24 rounded-[8px]" />
+          </View>
+          <AnimatedSkeletonBlock className="h-24" />
+          <AnimatedSkeletonBlock className="h-24" />
+          <AnimatedSkeletonBlock className="h-24" />
+        </View>
+      ) : isError ? (
+        <View className="flex-1 px-5 pt-6">
+          <View
+            testID="academic-error-state"
+            className="bg-white dark:bg-slate-900 rounded-[16px] p-6 items-center"
+          >
+            <AlertCircle size={32} color="#e11d48" />
+            <Text className="text-base font-bold text-slate-900 dark:text-white mt-3 text-center">
+              Could not load academic catalog
+            </Text>
+            <Text className="text-xs text-slate-500 dark:text-slate-400 mt-1 text-center leading-5">
+              Check your connection and try loading your subjects and terms again.
+            </Text>
+            <PressableScale
+              testID="academic-retry-button"
+              onPress={() => {
+                void handleRefresh();
+              }}
+              containerClassName="mt-4"
+              className="bg-brand-600 px-5 min-h-[48px] rounded-[12px] justify-center items-center"
+            >
+              <Text className="text-base font-semibold text-white">
+                Try Again
+              </Text>
+            </PressableScale>
+          </View>
         </View>
       ) : (
         <ScrollView
-          className="flex-1 px-5 pt-4"
-          contentContainerStyle={{ paddingBottom: 48 }}
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingTop: 12,
+            paddingBottom: 48,
+          }}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+            />
           }
         >
-          {/* Academic Terms Section */}
+          {/* Term Filter Chips */}
           {terms && terms.length > 0 && (
-            <View className="mb-6">
-              <View className="flex-row items-center justify-between mb-3">
-                <View className="flex-row items-center">
-                  <Calendar size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
-                  <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
-                    Academic Terms
-                  </Text>
-                </View>
-                {selectedTermId !== null && (
-                  <TouchableOpacity onPress={() => setSelectedTermId(null)}>
-                    <Text className="text-xs font-semibold text-brand-600 dark:text-brand-400">
-                      Show all terms
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {terms.map((term) => {
-                const isSelected = selectedTermId === term.id;
-                return (
-                  <TouchableOpacity
-                    key={term.id}
-                    onPress={() =>
-                      setSelectedTermId(isSelected ? null : term.id)
-                    }
-                    className={`p-4 rounded-none mb-2.5 border ${
-                      isSelected
-                        ? "bg-brand-50 dark:bg-brand-950/60 border-brand-500 dark:border-brand-500"
-                        : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+            <View className="mb-5">
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8 }}
+              >
+                <PressableScale
+                  testID="term-filter-all"
+                  onPress={() => setSelectedTermId(null)}
+                  className={`min-h-[48px] px-4 rounded-[8px] flex-row items-center justify-center ${
+                    selectedTermId === null
+                      ? "bg-brand-600"
+                      : "bg-white dark:bg-slate-900"
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      selectedTermId === null
+                        ? "text-white"
+                        : "text-slate-700 dark:text-slate-300"
                     }`}
                   >
-                    <View className="flex-row items-center justify-between mb-1.5">
-                      <View className="flex-row items-center flex-1 mr-2">
-                        <GraduationCap
-                          size={18}
-                          color={isDark ? "#60a5fa" : "#2563eb"}
-                        />
-                        <Text className="text-base font-bold text-slate-900 dark:text-white ml-2">
-                          {term.name}
-                        </Text>
-                      </View>
+                    All Terms
+                  </Text>
+                  <Text
+                    className={`text-[11px] font-mono font-semibold ml-2 ${
+                      selectedTermId === null
+                        ? "text-white/80"
+                        : "text-slate-400 dark:text-slate-500"
+                    }`}
+                  >
+                    {subjects?.length ?? 0}
+                  </Text>
+                </PressableScale>
 
-                      <View
-                        className={`px-2.5 py-0.5 rounded-none ${
-                          term.is_active
-                            ? "bg-emerald-100 dark:bg-emerald-950/70"
-                            : "bg-slate-100 dark:bg-slate-700"
+                {terms.map((term) => {
+                  const isSelected = selectedTermId === term.id;
+                  return (
+                    <PressableScale
+                      key={`chip-${term.id}`}
+                      testID={`term-filter-${term.id}`}
+                      onPress={() =>
+                        setSelectedTermId(isSelected ? null : term.id)
+                      }
+                      className={`min-h-[48px] px-4 rounded-[8px] flex-row items-center justify-center ${
+                        isSelected
+                          ? "bg-brand-600"
+                          : "bg-white dark:bg-slate-900"
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
+                          isSelected
+                            ? "text-white"
+                            : "text-slate-700 dark:text-slate-300"
                         }`}
                       >
-                        <Text
-                          className={`text-[11px] font-bold uppercase tracking-wider ${
-                            term.is_active
-                              ? "text-emerald-700 dark:text-emerald-300"
-                              : "text-slate-600 dark:text-slate-300"
-                          }`}
-                        >
-                          {term.is_active ? "Active" : "Archived"}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View className="flex-row items-center justify-between mt-1">
-                      <Text className="text-xs text-slate-500 dark:text-slate-400">
-                        {formatShortDate(term.starts_on)} – {formatShortDate(term.ends_on)}
+                        {term.name}
                       </Text>
-                      <Text className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <Text
+                        className={`text-[11px] font-mono font-semibold ml-2 ${
+                          isSelected
+                            ? "text-white/80"
+                            : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        {term.subject_count ?? 0}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* Compact Horizontal Academic Terms Strip */}
+          {terms && terms.length > 0 && (
+            <View className="mb-6">
+              <View className="flex-row items-center mb-2.5">
+                <Calendar size={15} color={isDark ? "#60a5fa" : "#2563eb"} />
+                <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
+                  Academic Terms
+                </Text>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 10 }}
+              >
+                {terms.map((term) => {
+                  const isSelected = selectedTermId === term.id;
+                  return (
+                    <PressableScale
+                      key={term.id}
+                      testID={`term-card-${term.id}`}
+                      onPress={() =>
+                        setSelectedTermId(isSelected ? null : term.id)
+                      }
+                      className={`p-3.5 min-h-[48px] w-[240px] rounded-[16px] ${
+                        isSelected
+                          ? "bg-brand-50 dark:bg-brand-950/60"
+                          : "bg-white dark:bg-slate-900"
+                      }`}
+                    >
+                      <View className="flex-row items-center justify-between mb-1.5">
+                        <View className="flex-row items-center flex-1 mr-2">
+                          <GraduationCap
+                            size={16}
+                            color={isDark ? "#60a5fa" : "#2563eb"}
+                          />
+                          <Text
+                            className="text-sm font-bold text-slate-900 dark:text-white ml-2 flex-1"
+                            numberOfLines={1}
+                          >
+                            {term.name}
+                          </Text>
+                        </View>
+
+                        <SemanticBadge
+                          label={term.is_active ? "Active" : "Archived"}
+                          tone={term.is_active ? "success" : "neutral"}
+                        />
+                      </View>
+
+                      <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {formatShortDate(term.starts_on)} –{" "}
+                        {formatShortDate(term.ends_on)}
+                      </Text>
+                      <Text className="text-[11px] font-semibold font-mono text-slate-600 dark:text-slate-300 mt-1">
                         {term.subject_count ?? 0}{" "}
                         {(term.subject_count ?? 0) === 1 ? "course" : "courses"}
                       </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
             </View>
           )}
 
           {/* Enrolled Subjects Section */}
-          <View className="flex-row items-center mb-3">
-            <Layers size={16} color={isDark ? "#60a5fa" : "#2563eb"} />
-            <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
-              Enrolled Subjects ({filteredSubjects.length})
-            </Text>
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="flex-row items-center">
+              <Layers size={15} color={isDark ? "#60a5fa" : "#2563eb"} />
+              <Text className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 ml-1.5">
+                Enrolled Subjects ({filteredSubjects.length})
+              </Text>
+            </View>
+            {selectedTermId !== null && (
+              <PressableScale
+                onPress={() => setSelectedTermId(null)}
+                className="min-h-[48px] px-2 justify-center"
+              >
+                <Text className="text-xs font-semibold text-brand-600 dark:text-brand-400">
+                  Reset
+                </Text>
+              </PressableScale>
+            )}
           </View>
 
-          {filteredSubjects.length > 0 ? (
-            filteredSubjects.map((subject) => {
-              const accentColor = subject.color || "#3b82f6";
-              return (
-                <TouchableOpacity
-                  key={subject.id}
-                  onPress={() => handleOpenCourseAssignments(subject.id)}
-                  className="bg-white dark:bg-slate-800 rounded-none p-4 mb-3 border border-slate-200 dark:border-slate-700 flex-row items-center"
-                >
-                  {/* Color Accent Pill */}
-                  <View
-                    className="w-2 self-stretch rounded-none mr-3.5"
-                    style={{ backgroundColor: accentColor }}
-                  />
+          <AnimatedContentFade transitionKey={selectedTermId ?? "all"}>
+            {filteredSubjects.length > 0 ? (
+              filteredSubjects.map((subject) => {
+                const accentColor = subject.color || "#2563eb";
+                return (
+                  <PressableRow
+                    key={subject.id}
+                    testID={`subject-card-${subject.id}`}
+                    onPress={() => handleOpenCourseAssignments(subject.id)}
+                    containerClassName="mb-3"
+                    className="bg-white dark:bg-slate-900 rounded-[16px] p-4 flex-row items-center min-h-[48px]"
+                  >
+                    {/* Leading Tinted Subject Badge */}
+                    <View
+                      className="w-11 h-11 rounded-[12px] items-center justify-center mr-3.5"
+                      style={{ backgroundColor: `${accentColor}1A` }}
+                    >
+                      <BookOpen size={18} color={accentColor} />
+                    </View>
 
-                  <View className="flex-1">
-                    <View className="flex-row items-center mb-1">
-                      <View
-                        className="w-2.5 h-2.5 rounded-full mr-2"
-                        style={{ backgroundColor: accentColor }}
-                      />
+                    <View className="flex-1 mr-2">
                       <Text
-                        className="text-base font-bold text-slate-900 dark:text-white flex-1"
+                        className="text-base font-bold text-slate-900 dark:text-white"
                         numberOfLines={1}
                       >
                         {subject.name}
                       </Text>
+
+                      <Text className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-2.5">
+                        {subject.term?.name || "Current Term"}
+                      </Text>
+
+                      <View className="flex-row items-center gap-2">
+                        <SemanticBadge
+                          label={`${subject.active_assignment_count} active`}
+                          tone={
+                            subject.active_assignment_count > 0
+                              ? "info"
+                              : "neutral"
+                          }
+                          mono
+                        />
+                        <SemanticBadge
+                          label={`${subject.assignment_count} total`}
+                          mono
+                        />
+                      </View>
                     </View>
 
-                    <Text className="text-xs text-slate-500 dark:text-slate-400 mb-2.5">
-                      {subject.term?.name || "Current Term"}
+                    <ChevronRight size={18} color="#94a3b8" />
+                  </PressableRow>
+                );
+              })
+            ) : (
+              <View
+                testID="academic-empty-state"
+                className="bg-white dark:bg-slate-900 rounded-[16px] p-8 items-center"
+              >
+                <BookOpen size={40} color="#94a3b8" />
+                <Text className="text-base font-bold text-slate-800 dark:text-slate-200 mt-3 text-center">
+                  {selectedTermId !== null
+                    ? "No subjects in this term"
+                    : "No enrolled subjects found"}
+                </Text>
+                <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1 leading-5">
+                  {selectedTermId !== null
+                    ? "Switch back to All Terms to view your other enrolled courses."
+                    : "Your synced Microsoft Teams courses and academic terms will appear here."}
+                </Text>
+                {selectedTermId !== null && (
+                  <PressableScale
+                    testID="academic-reset-term-button"
+                    onPress={() => setSelectedTermId(null)}
+                    containerClassName="mt-4"
+                    className="bg-brand-600 px-5 min-h-[48px] rounded-[12px] justify-center items-center"
+                  >
+                    <Text className="text-base font-semibold text-white">
+                      Show All Terms
                     </Text>
-
-                    <View className="flex-row items-center gap-2">
-                      <View className="bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1 rounded-none border border-blue-200 dark:border-blue-800">
-                        <Text className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                          {subject.active_assignment_count} active
-                        </Text>
-                      </View>
-                      <View className="bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-none">
-                        <Text className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                          {subject.assignment_count} total
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <ChevronRight size={18} color="#94a3b8" />
-                </TouchableOpacity>
-              );
-            })
-          ) : (
-            <View className="bg-white dark:bg-slate-800 rounded-none p-8 border border-slate-200 dark:border-slate-700 items-center">
-              <BookOpen size={40} color="#94a3b8" />
-              <Text className="text-base font-bold text-slate-800 dark:text-slate-200 mt-3 text-center">
-                No enrolled subjects found
-              </Text>
-              <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mt-1 leading-5">
-                Your synced Microsoft Teams courses and academic terms will appear here.
-              </Text>
-            </View>
-          )}
+                  </PressableScale>
+                )}
+              </View>
+            )}
+          </AnimatedContentFade>
         </ScrollView>
       )}
     </SafeAreaView>

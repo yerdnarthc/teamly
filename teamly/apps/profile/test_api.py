@@ -48,6 +48,9 @@ class ProfileApiTests(TestCase):
         self.assertEqual(response.data["bio"], "Studying Analytical Computing")
         self.assertIsNotNone(response.data["microsoft_account"])
         self.assertTrue(response.data["microsoft_account"]["is_connected"])
+        self.assertFalse(response.data["microsoft_account"]["needs_reconnect"])
+        self.assertNotIn("encrypted_access_token", response.data["microsoft_account"])
+        self.assertNotIn("encrypted_refresh_token", response.data["microsoft_account"])
         self.assertEqual(
             response.data["microsoft_account"]["teams_user_id"], "teams_ada_123"
         )

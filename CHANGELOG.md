@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add BrandLoadingOverlay transitions, Profile zod validation, and RNTL suite
+- Add Soft Minimalist AppDialogHost and replace Alert.alert
+- Add DevicePushToken model and /api/v1/notifications/devices/ API
+- Add AI Study screen test suite and synchronous adoptingKeyRef lock
+- Add async 202 polling status UI and Adopt double-tap guard
+- Add manual Subtask CRUD with haptics and migrate Assignment Detail to Soft Minimalist
+- Address code review findings (@/* imports, subject=0 check, priority tie-break test, 16px sheet radius)
+- Add Teamly (Dev) Developer Tools screen and relocate Notification simulator
+- Add professor-action Graph sandbox CLI and gated REST API
+- Add debug-only ADB external notification trigger and QA commands
+- Add in-app capture toast banner for Teams assignments
+- Add dev-only Notification Capture simulation harness and ADB QA runbook
+- Add Android Teams NotificationListenerService module and CNG plugin
+- Add unified Soft Minimalist motion and UI refinements to Microsoft card, Sync Diagnostics, and Academic screens
+- Add Celery Beat periodic sync tasks, new-assignment notifications, and AI hook
+- Add Microsoft OAuth2 PKCE connect/disconnect with encrypted token storage
 - Add deterministic pr-gate workflow, PR template, and tests by @yerdnarthc
 - Address code-review and doc-sync findings for #37 by @yerdnarthc
 - Add doc-sync gate and human-only Draft PR workflow by @yerdnarthc
@@ -36,6 +52,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add application ERD by @yerdnarthc
 
 ### Changed
+- Drop legacy user_settings table in accounts.0005 and sync TECH_STACK
+- Retire UserSettings model and drop user_settings table
+- Redesign DeadlinePickerCard with Soft Minimalist calendar and time controls
+- Merge pull request #85 from yerdnarthc/feat/mobile-expo-notifications
+- Integrate expo-notifications permission, token lifecycle, and tap routing
+- Merge pull request #84 from yerdnarthc/feat/reminders-soft-minimalist-tests
+- Hoist segmented header above FlashList and memoize rows for instant tab content switch
+- Eliminate Reminders & Alerts tab-switch latency via precomputed entries and startTransition
+- Polish Reminders & Alerts segmented tabs to Soft Minimalist
+- Finish Soft Minimalist polish on Reminders & Alerts and add tests
+- Merge pull request #83 from yerdnarthc/feat/celery-push-dispatcher
+- Append remote Expo Push delivery follow-up
+- Sync TECH_STACK, README, and .gitignore for notifications slice
+- Dispatch due Deadline Reminders and Graph-synced New Assignment pushes via Celery Beat
+- Validate lead_hours (1-168) and add SSR reminder parity
+- Merge pull request #77 from yerdnarthc/feat/gemini-3-5-flash-lite-adapter
+- Sync TECH_STACK for Gemini AI pipeline and status tracking
+- Polish AI Study screen UI, motion, and prohibit AI glyph artifacts
+- Offload AI analysis to Celery with 202 API and sync re-analysis hook
+- Bump expo (~58.1.1) and expo-router (~58.0.34)
+- Implement Gemini 3.5 Flash Lite adapter, content-hash caching, and status tracking
+- Merge pull request #72 from yerdnarthc/feat/subtask-crud-detail-ui
+- Sync README and mobile module buckets for feat/subtask-crud-detail-ui
+- Optimize client responsiveness, optimistic UX, motion, and native capture bridge
+- Optimize API queries, add GZip middleware and composite indexes
+- Redesign Assignment Detail with Education Workspace patterns, motion primitives, and DESIGN.md docs
+- Make checklist CRUD/reorder instant with optimistic cache updates and bulk reorder endpoint
+- Auto-create default status/priority and migrate assignment forms to Soft Minimalist
+- Harden list API pagination/sort/annotations and migrate feed & filter to Soft Minimalist
+- Merge pull request #71 from yerdnarthc/chore/ignore-android-module-build
+- Ignore and untrack Android module Gradle build artifacts
+- Merge pull request #64 from yerdnarthc/fix/ci-developer-tools-test
+- Merge pull request #63 from yerdnarthc/feat/graph-offline-sandbox
+- Deduplicate active sandbox spec lookup and verify reminder reschedule
+- Unify EducationGraphSource seam with v1.0 offline sandbox
+- Merge pull request #62 from yerdnarthc/feat/android-notification-capture
+- Sync TECH_STACK for feat/android-notification-capture
+- Post Android OS heads-up notifications on background capture
+- Wire Notification Capture offline queue, Profile opt-in card, and Diagnostics status
+- Ingest and deduplicate Android Teams notification captures
+- Merge pull request #55 from yerdnarthc/feat/live-teams-sync
+- Mark Student Direct Mode as planned in TECH_STACK.md for feat/live-teams-sync
+- Compact DESIGN.md, clear doctor dead-path, and refresh Impeccable design sidecar
+- Migrate Academic Subjects & Terms to Soft Minimalist with term-filtering tests
+- Clean up Graph client pagination, resource mapping, and typed helpers
+- Track DeadlineHistory shifts and ingest read-only Teams Attachments
+- Sync enrolled Subjects and Assignments via live Microsoft Graph delta queries
+- Record ADR-0012 dual-mode Teams ingestion and fix Graph scopes
+- Merge pull request #43 from yerdnarthc/docs/update-changelog by @yerdnarthc in [#43](https://github.com/yerdnarthc/teamly/pull/43)
+- Update CHANGELOG.md by @yerdnarthc
 - Merge pull request #42 from yerdnarthc/develop by @yerdnarthc in [#42](https://github.com/yerdnarthc/teamly/pull/42)
 - Merge pull request #41 from yerdnarthc/feat/ci-pr-gate by @yerdnarthc in [#41](https://github.com/yerdnarthc/teamly/pull/41)
 - Document CI pr-gate enforcement for #38 by @yerdnarthc
@@ -100,6 +166,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial commit: Teamly Django auth foundation by @yerdnarthc
 
 ### Fixed
+- Preserve Display Theme button border radius on selection
+- Preserve calendar day cell border radius on selection
+- Silence expected warning logs and sql demo print
+- Enforce rounded-[12px] pill radius via native style on segmented tabs
+- Scope select_for_update to self and avoid requeuing sent reminders
+- Sanitize AI summary and suggestion text on AI Study and detail screens
+- Render all suggested subtasks in AI Study tab
+- Move subtask logic to service, use @/* imports, remove resting row borders
+- Enforce 48dp PressableScale subtask actions, Max sort_order, and _get_owned_subtask helper
+- Ensure defaults in field validators, reuse expand_priority_codes, and align Subject labels
+- Unify canonical term, 4 courses, and provisional subject merge
+- Handle loading/error pill states and deduplicate metric tiles
+- Release pooled Postgres connections per request for Supabase Nano
+- Auto-prompt Android 13+ POST_NOTIFICATIONS and fix QA ADB quoting
+- Synchronize NotificationQueueStore across instances and ignore module build output
+- Fix Sync Diagnostics badges, reconnect/partial-error UX, and Soft Minimalist migration
 - Harden pr-gate fence, path, and field validation by @yerdnarthc
 - Force-drop Postgres test DB when Supavisor holds idle session by @yerdnarthc
 - Isolate expired-token logout, clear cache on forced 401, and fix root lint warnings by @yerdnarthc
@@ -128,10 +210,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix psycopg and bumped Django by @yerdnarthc
 
 ### Removed
+- Remove legacy login, register, and user_settings wrapper apps
+- Remove overlapping act() and sync scheduler in developerToolsScreen test
+- Remove dead conditional in sandbox cursor assertion
 - Remove dynamic shadow utility to prevent CssInterop remount warning by @yerdnarthc
 
 ### New Contributors
-* @yerdnarthc made their first contribution in [#42](https://github.com/yerdnarthc/teamly/pull/42)
+* @yerdnarthc made their first contribution in [#43](https://github.com/yerdnarthc/teamly/pull/43)
 
 
 <!-- generated by git-cliff -->

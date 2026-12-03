@@ -25,6 +25,9 @@ class SyncRun(models.Model):
 
     class Meta:
         db_table = "sync_run"
+        indexes = [
+            models.Index(fields=["user", "-started_at"], name="syncrun_user_start_idx"),
+        ]
 
     def __str__(self):
         return f"Sync {self.id} for {self.user.username} — {self.result}"
@@ -34,7 +37,7 @@ class SyncCursor(models.Model):
     subject = models.OneToOneField(
         "academic.Subject", on_delete=models.CASCADE, related_name="sync_cursor"
     )
-    delta_link_ref = models.CharField(max_length=256, blank=True)
+    delta_link_ref = models.TextField(blank=True)
     last_ok_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True)
 
@@ -63,6 +66,27 @@ class AssignmentEvent(models.Model):
 
     class Meta:
         db_table = "assignment_event"
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="asgevt_user_created_idx"),
+        ]
 
     def __str__(self):
         return f"{self.kind} — {self.user.username}"
+
+
+class GraphSandboxState(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="graph_sandbox_state",
+    )
+    anchor_at = models.DateTimeField()
+    revision = models.PositiveIntegerField(default=1)
+    state = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "graph_sandbox_state"
+
+    def __str__(self):
+        return f"Sandbox state for {self.user.username} (rev {self.revision})"

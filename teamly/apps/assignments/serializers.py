@@ -1,8 +1,8 @@
 from rest_framework import serializers
 
 from apps.academic.models import Subject
-from apps.ai_assistant.models import AiSummary
-from .models import Assignment, Priority, Status, Subtask
+from apps.ai_assistant.models import AiSummary, DeadlineHistory
+from .models import Assignment, Attachment, Priority, Status, Subtask
 from .querysets import expand_priority_codes
 
 
@@ -30,19 +30,48 @@ class SubtaskSerializer(serializers.ModelSerializer):
         fields = ("id", "title", "is_done", "sort_order")
         read_only_fields = ("id",)
 
+    def validate_title(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Subtask title cannot be blank.")
+        return cleaned
+
 
 class AiSummaryBriefSerializer(serializers.ModelSerializer):
     class Meta:
         model = AiSummary
-        fields = ("summary", "requirements", "deadlines", "suggested_subtasks", "model", "created_at")
+        fields = (
+            "summary",
+            "requirements",
+            "deadlines",
+            "suggested_subtasks",
+            "model",
+            "status",
+            "error_message",
+            "created_at",
+        )
+
+
+class AttachmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Attachment
+        fields = ("id", "label", "url_or_drive_id", "kind", "added_by")
+        read_only_fields = fields
+
+
+class DeadlineHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DeadlineHistory
+        fields = ("id", "old_due", "new_due", "detected_at", "source")
+        read_only_fields = fields
 
 
 class AssignmentListSerializer(serializers.ModelSerializer):
     status = StatusSerializer(read_only=True)
     priority = PrioritySerializer(read_only=True)
     subject = SubjectBriefSerializer(read_only=True)
-    subtask_count = serializers.IntegerField(source="subtasks.count", read_only=True)
-    completed_subtask_count = serializers.SerializerMethodField()
+    subtask_count = serializers.IntegerField(read_only=True)
+    completed_subtask_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Assignment
@@ -60,15 +89,14 @@ class AssignmentListSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
-    def get_completed_subtask_count(self, obj) -> int:
-        return obj.subtasks.filter(is_done=True).count()
-
 
 class AssignmentDetailSerializer(serializers.ModelSerializer):
     status = StatusSerializer(read_only=True)
     priority = PrioritySerializer(read_only=True)
     subject = SubjectBriefSerializer(read_only=True)
     subtasks = SubtaskSerializer(many=True, read_only=True)
+    attachments = AttachmentSerializer(many=True, read_only=True)
+    deadline_history = serializers.SerializerMethodField()
     ai_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -85,10 +113,19 @@ class AssignmentDetailSerializer(serializers.ModelSerializer):
             "priority",
             "subject",
             "subtasks",
+            "attachments",
+            "deadline_history",
             "ai_summary",
             "created_at",
             "updated_at",
         )
+
+    def get_deadline_history(self, obj):
+        entries = sorted(
+            obj.deadline_history.all(),
+            key=lambda h: (h.detected_at, h.id),
+        )
+        return DeadlineHistorySerializer(entries, many=True).data
 
     def get_ai_summary(self, obj):
         try:
@@ -127,6 +164,11 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_status_code(self, value):
+        if value == "NOT_STARTED":
+            status, _ = Status.objects.get_or_create(
+                code="NOT_STARTED", defaults={"label": "Not Started"}
+            )
+            return status
         try:
             return Status.objects.get(code=value)
         except Status.DoesNotExist:
@@ -134,6 +176,10 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
 
     def validate_priority_code(self, value):
         priority = Priority.objects.filter(code__in=expand_priority_codes(value)).first()
+        if priority is None and value in expand_priority_codes("MEDIUM"):
+            priority, _ = Priority.objects.get_or_create(
+                code="MEDIUM", defaults={"rank": 2}
+            )
         if priority is None:
             raise serializers.ValidationError(f"Invalid priority code: {value}")
         return priority
@@ -149,11 +195,20 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         user = self.context["request"].user
-        status = validated_data.pop("status_code", None) or Status.objects.get(code="NOT_STARTED")
-        priority = (
-            validated_data.pop("priority_code", None)
-            or Priority.objects.filter(code__in=["MEDIUM", "MED"]).first()
-        )
+        status = validated_data.pop("status_code", None)
+        if status is None:
+            status, _ = Status.objects.get_or_create(
+                code="NOT_STARTED", defaults={"label": "Not Started"}
+            )
+        priority = validated_data.pop("priority_code", None)
+        if priority is None:
+            priority = Priority.objects.filter(
+                code__in=expand_priority_codes("MEDIUM")
+            ).first()
+            if priority is None:
+                priority, _ = Priority.objects.get_or_create(
+                    code="MEDIUM", defaults={"rank": 2}
+                )
         subject = validated_data.pop("subject_id", None)
 
         return Assignment.objects.create(

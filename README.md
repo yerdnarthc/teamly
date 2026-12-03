@@ -100,11 +100,11 @@ After setting `DATABASE_URL` in `teamly/.env`, run `python manage.py check` and 
 - **REST API (`/api/v1/`)**:
   - `/api/v1/auth/` — SimpleJWT token obtain/refresh/blacklist, registration, account preferences (`ThemeMode`), and 3-step OTP **Account Recovery**.
   - `/api/v1/profile/` — Student academic profile and connected Microsoft account status.
-  - `/api/v1/assignments/` — Assignment CRUD, filtering/sorting, workload metrics, subtask toggling, and AI subtask adoption.
+  - `/api/v1/assignments/` — Assignment CRUD, filtering/sorting, workload metrics, subtask CRUD & reordering, and AI subtask adoption.
   - `/api/v1/academic/` — Enrolled **Subjects** and **Academic Terms**.
   - `/api/v1/assistant/` — AI study workspace, analysis triggers, and feedback ratings.
   - `/api/v1/sync/` — Microsoft Teams synchronization trigger and sync diagnostics/event stream.
-  - `/api/v1/notifications/` — **Notification Preferences**, scheduled **Deadline Reminders**, and delivery logs.
+  - `/api/v1/notifications/` — **Notification Preferences**, scheduled **Deadline Reminders**, delivery logs, and Expo push device token registration (`/api/v1/notifications/devices/`).
 - **SSR Web Views**: `/home/`, `/assignments/`, `/academic/`, `/assistant/`, `/sync/`, `/notifications/`, `/profile/`, `/accounts/`, `/login/`, `/register/`, `/settings/`, and `/admin/`.
 
 ## Design & Documentation Pointers

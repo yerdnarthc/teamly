@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { User, Lock, ArrowRight } from "lucide-react-native";
 import { useAuthStore } from "../src/stores/authStore";
-import { useLoadingOverlayStore } from "../src/stores/loadingOverlayStore";
+import { useLoadingOverlayStore } from "@/stores/loadingOverlayStore";
 import { usePasswordResetStore } from "../src/stores/passwordResetStore";
 import { resolveLoginError } from "@/utils/auth-errors";
 import {
@@ -33,6 +33,10 @@ export default function LoginScreen() {
     (state) => state.clearResetSuccessMessage
   );
   const passwordRef = useRef<AuthFieldRef>(null);
+
+  useEffect(() => {
+    useLoadingOverlayStore.getState().markReady("sign-out");
+  }, []);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -75,11 +79,12 @@ export default function LoginScreen() {
 
     setFieldErrors({});
     setLoading(true);
+    useLoadingOverlayStore.getState().show("sign-in");
     try {
       await login(cleanUsername, password);
-      useLoadingOverlayStore.getState().show("sign-in");
       router.replace("/(tabs)");
     } catch (err: unknown) {
+      useLoadingOverlayStore.getState().hide();
       const { formError: nextFormError, fieldErrors: nextFieldErrors } =
         resolveLoginError(err);
       if (Object.keys(nextFieldErrors).length > 0) {

@@ -9,5 +9,7 @@ class ApiProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = ProfileSerializer
 
     def get_object(self):
-        profile, _ = Profile.objects.get_or_create(user=self.request.user)
+        profile, _ = Profile.objects.select_related(
+            "user", "user__microsoft_account"
+        ).get_or_create(user=self.request.user)
         return profile

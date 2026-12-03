@@ -1,4 +1,6 @@
 import datetime
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -6,13 +8,19 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.academic.models import AcademicTerm, Subject
-from apps.ai_assistant.advisor import analyze_assignment
+from apps.ai_assistant.advisor import DeterministicAiAdapter, analyze_assignment
 from apps.ai_assistant.models import AiFeedback, AiSummary
 from apps.assignments.models import Assignment, Priority, Status
 
 
 class AiAssistantApiTests(TestCase):
     def setUp(self):
+        self.enterContext(
+            patch(
+                "apps.ai_assistant.advisor.get_default_adapter",
+                return_value=DeterministicAiAdapter(),
+            )
+        )
         self.client = APIClient()
         self.user = User.objects.create_user(
             username="ai_api_student", password="Password123!"
@@ -112,13 +120,20 @@ class AiAssistantApiTests(TestCase):
             "api_v1_assistant:analyze", args=[self.unanalyzed_assignment.id]
         )
         response = self.client.post(url, format="json")
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         self.assertTrue(
             AiSummary.objects.filter(assignment=self.unanalyzed_assignment).exists()
         )
         self.assertEqual(
             response.data["assignment"]["title"], "Dynamic Programming Problem Set"
         )
+        self.assertEqual(response.data["status"], AiSummary.AnalysisStatus.COMPLETED)
+        self.assertEqual(response.data["error_message"], "")
+
+        # Second call on unchanged content returns 200 OK cache hit
+        cached_response = self.client.post(url, format="json")
+        self.assertEqual(cached_response.status_code, 200)
+        self.assertEqual(cached_response.data["status"], AiSummary.AnalysisStatus.COMPLETED)
 
         # Other user's assignment must 404
         other_url = reverse("api_v1_assistant:analyze", args=[self.other_assignment.id])
@@ -127,10 +142,14 @@ class AiAssistantApiTests(TestCase):
     def test_analyze_all_active_endpoint_processes_pending_assignments(self):
         url = reverse("api_v1_assistant:analyze-all")
         response = self.client.post(url, format="json")
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["queued_count"], 1)
         self.assertEqual(response.data["analyzed_count"], 1)
         self.assertTrue(
-            AiSummary.objects.filter(assignment=self.unanalyzed_assignment).exists()
+            AiSummary.objects.filter(
+                assignment=self.unanalyzed_assignment,
+                status=AiSummary.AnalysisStatus.COMPLETED,
+            ).exists()
         )
 
     def test_feedback_endpoint_records_rating_for_own_summary(self):
@@ -162,7 +181,7 @@ class AiAssistantApiTests(TestCase):
         )
         analyze_url = reverse("api_v1_assistant:analyze", args=[deadline_asg.id])
         analyze_resp = self.client.post(analyze_url, format="json")
-        self.assertEqual(analyze_resp.status_code, 201)
+        self.assertEqual(analyze_resp.status_code, 202)
         self.assertIn("deadlines", analyze_resp.data)
         self.assertTrue(len(analyze_resp.data["deadlines"]) >= 1)
 
@@ -171,3 +190,50 @@ class AiAssistantApiTests(TestCase):
         matched = [s for s in ws_resp.data["summaries"] if s["assignment"]["id"] == deadline_asg.id]
         self.assertEqual(len(matched), 1)
         self.assertEqual(matched[0]["deadlines"], analyze_resp.data["deadlines"])
+        self.assertEqual(matched[0]["status"], AiSummary.AnalysisStatus.COMPLETED)
+
+    def test_assignment_detail_exposes_ai_summary_status_and_error_message(self):
+        detail_url = reverse("api_v1_assignments:assignment-detail", args=[self.analyzed_assignment.id])
+        resp = self.client.get(detail_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["ai_summary"]["status"], AiSummary.AnalysisStatus.COMPLETED)
+        self.assertEqual(resp.data["ai_summary"]["error_message"], "")
+
+    def test_analyze_all_active_returns_200_idle_when_nothing_pending(self):
+        url = reverse("api_v1_assistant:analyze-all")
+        self.assertEqual(self.client.post(url, format="json").status_code, 202)
+        idle_resp = self.client.post(url, format="json")
+        self.assertEqual(idle_resp.status_code, 200)
+        self.assertEqual(idle_resp.data["queued_count"], 0)
+        self.assertEqual(idle_resp.data["status"], "IDLE")
+
+    def test_workspace_query_count_remains_constant(self):
+        for i in range(5):
+            asg = Assignment.objects.create(
+                user=self.user,
+                title=f"Analyzed {i}",
+                status=self.status_todo,
+                priority=self.priority_high,
+            )
+            summary = AiSummary.objects.create(
+                assignment=asg,
+                summary=f"Summary {i}",
+                requirements=["Req 1"],
+                suggested_subtasks=["Step 1", "Step 2"],
+                model="test",
+            )
+            AiFeedback.objects.create(ai_summary=summary, rating="UP")
+        for i in range(3):
+            Assignment.objects.create(
+                user=self.user,
+                title=f"Pending {i}",
+                status=self.status_todo,
+                priority=self.priority_high,
+            )
+
+        ws_url = reverse("api_v1_assistant:workspace")
+        with self.assertNumQueries(5):
+            resp = self.client.get(ws_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data["summaries"]), 6)
+        self.assertEqual(len(resp.data["unanalyzed_assignments"]), 4)

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput } from "react-native";
 import { useColorScheme } from "nativewind";
 import Animated, {
+  cancelAnimation,
   interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
@@ -92,6 +93,9 @@ function OtpCell({
     caretOpacity.set(
       withRepeat(withTiming(0.15, { duration: 520, easing: EASE_OUT }), -1, true)
     );
+    return () => {
+      cancelAnimation(caretOpacity);
+    };
   }, [caretOpacity, reducedMotion, showCaret]);
 
   const cellStyle = useAnimatedStyle(() => {

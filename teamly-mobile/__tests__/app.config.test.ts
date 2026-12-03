@@ -94,7 +94,10 @@ describe("app.config", () => {
     expect(config.plugins).toEqual([
       "expo-router",
       "expo-secure-store",
+      "expo-web-browser",
+      "expo-notifications",
       "@react-native-community/datetimepicker",
+      "./modules/teams-notification-capture/app.plugin.js",
     ]);
     expect(config.runtimeVersion).toEqual({ policy: "appVersion" });
     expect(config.updates).toEqual({

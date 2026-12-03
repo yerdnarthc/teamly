@@ -1,26 +1,31 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
-  ScrollView,
   RefreshControl,
-  ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
+import { FlashList } from "@shopify/flash-list";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Calendar,
   Clock,
   AlertCircle,
   CheckCircle2,
   ChevronRight,
   ListTodo,
-  Sparkles,
 } from "lucide-react-native";
+import { PressableScale } from "@/components/PressableScale";
+import { SemanticBadge } from "@/components/SemanticBadge";
+import { AnimatedSkeletonBlock } from "@/components/MotionPrimitives";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import {
+  prefetchAssignmentDetail,
+  type AssignmentListItem,
+} from "@/services/assignmentCache";
+import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "../../src/services/apiClient";
-import { AssignmentListItem } from "./index";
+import { unwrapPaginatedResults } from "@/types/pagination";
 
 interface WorkloadMetrics {
   total_count: number;
@@ -32,11 +37,13 @@ interface WorkloadMetrics {
 interface DeadlineGroup {
   key: string;
   title: string;
-  badgeBg: string;
-  badgeText: string;
   dotColor: string;
   data: AssignmentListItem[];
 }
+
+type UpcomingListRow =
+  | { type: "header"; key: string; title: string; dotColor: string; count: number }
+  | { type: "assignment"; key: string; item: AssignmentListItem };
 
 function formatDueText(dueAtStr: string | null): {
   label: string;
@@ -67,56 +74,160 @@ function formatDueText(dueAtStr: string | null): {
 
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
   if (due.getTime() <= todayEnd.getTime()) {
-    return { label: `Today · ${timeStr}`, isOverdue: false, isUrgent: true };
+    return { label: `Today, ${timeStr}`, isOverdue: false, isUrgent: true };
   }
 
   const tomorrowEnd = new Date(todayEnd.getTime() + 24 * 60 * 60 * 1000);
   if (due.getTime() <= tomorrowEnd.getTime()) {
-    return { label: `Tomorrow · ${timeStr}`, isOverdue: false, isUrgent: false };
+    return { label: `Tomorrow, ${timeStr}`, isOverdue: false, isUrgent: false };
   }
 
   const monthDay = due.toLocaleDateString([], { month: "short", day: "numeric" });
-  return { label: `${monthDay} · ${timeStr}`, isOverdue: false, isUrgent: false };
+  return { label: `${monthDay}, ${timeStr}`, isOverdue: false, isUrgent: false };
 }
+
+const UpcomingAssignmentCard = React.memo(function UpcomingAssignmentCard({
+  item,
+  onPress,
+  onPressIn,
+}: {
+  item: AssignmentListItem;
+  onPress: (id: number) => void;
+  onPressIn: (id: number) => void;
+}) {
+  const dueInfo = formatDueText(item.due_at);
+  const subjectColor = item.subject?.color || "#3b82f6";
+
+  return (
+    <PressableScale
+      onPress={() => onPress(item.id)}
+      onPressIn={() => onPressIn(item.id)}
+      containerClassName="mb-3"
+      className="bg-white dark:bg-slate-900 p-4 rounded-[16px]"
+    >
+      <View className="flex-row justify-between items-center mb-2.5">
+        <View className="flex-1 mr-2">
+          {item.subject ? (
+            <SemanticBadge
+              label={item.subject.name}
+              dotColor={subjectColor}
+              variant="inline"
+              truncate
+            />
+          ) : (
+            <SemanticBadge label="General" variant="inline" />
+          )}
+        </View>
+
+        {item.priority.code === "HIGH" || item.priority.code === "URGENT" ? (
+          <SemanticBadge
+            label={item.priority.code === "URGENT" ? "Urgent" : "High"}
+            tone="danger"
+            className="flex-shrink-0"
+          />
+        ) : item.source === "TEAMS" ? (
+          <SemanticBadge label="Teams" tone="info" className="flex-shrink-0" />
+        ) : null}
+      </View>
+
+      <Text
+        className="text-base font-bold text-[#090d16] dark:text-[#f8fafc] mb-3"
+        numberOfLines={2}
+      >
+        {item.title}
+      </Text>
+
+      <View className="flex-row items-center justify-between pt-2">
+        <SemanticBadge
+          label={dueInfo.label}
+          tone={
+            dueInfo.isOverdue
+              ? "danger"
+              : dueInfo.isUrgent
+              ? "warning"
+              : "neutral"
+          }
+          icon={
+            dueInfo.isOverdue ? (
+              <AlertCircle size={12} color="#e11d48" />
+            ) : (
+              <Clock
+                size={12}
+                color={dueInfo.isUrgent ? "#d97706" : "#64748b"}
+              />
+            )
+          }
+          mono
+        />
+
+        <View className="flex-row items-center ml-2">
+          {item.subtask_count > 0 && (
+            <SemanticBadge
+              label={`${item.completed_subtask_count}/${item.subtask_count}`}
+              icon={<ListTodo size={11} color="#64748b" />}
+              mono
+              className="mr-2"
+            />
+          )}
+          <ChevronRight size={15} color="#94a3b8" />
+        </View>
+      </View>
+    </PressableScale>
+  );
+});
 
 export default function UpcomingScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const isDark = useResolvedDark();
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
-  // 1. Fetch workload summary metrics
-  const {
-    data: metrics,
-    refetch: refetchMetrics,
-    isRefetching: isRefetchingMetrics,
-  } = useQuery<WorkloadMetrics>({
-    queryKey: ["workload-metrics"],
+  const { data: metrics, refetch: refetchMetrics } = useQuery<WorkloadMetrics>({
+    queryKey: queryKeys.workloadMetrics,
     queryFn: async () => {
       const res = await apiClient.get("/assignments/metrics/");
       return res.data;
     },
   });
 
-  // 2. Fetch upcoming assignments ordered chronologically
   const {
     data: assignments,
     isLoading,
-    isRefetching: isRefetchingUpcoming,
     refetch: refetchUpcoming,
   } = useQuery<AssignmentListItem[]>({
-    queryKey: ["assignments", "upcoming"],
+    queryKey: queryKeys.assignments.upcoming,
     queryFn: async () => {
-      const res = await apiClient.get("/assignments/?upcoming=true");
-      return res.data;
+      const res = await apiClient.get("/assignments/", {
+        params: { upcoming: "true", page_size: 100 },
+      });
+      return unwrapPaginatedResults<AssignmentListItem>(res.data);
     },
   });
 
-  const isRefreshing = isRefetchingMetrics || isRefetchingUpcoming;
+  const handleRefresh = React.useCallback(async () => {
+    setIsManualRefreshing(true);
+    try {
+      await Promise.all([refetchMetrics(), refetchUpcoming()]);
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  }, [refetchMetrics, refetchUpcoming]);
 
-  const handleRefresh = async () => {
-    await Promise.all([refetchMetrics(), refetchUpcoming()]);
-  };
+  const handleOpenAssignment = React.useCallback(
+    (id: number) => {
+      router.push(`/assignment/${id}`);
+    },
+    [router]
+  );
 
-  // Group assignments into chronological deadline buckets
-  const groupedSections = useMemo(() => {
+  const handlePrefetchAssignment = React.useCallback(
+    (id: number) => {
+      prefetchAssignmentDetail(queryClient, id);
+    },
+    [queryClient]
+  );
+
+  const rows = useMemo<UpcomingListRow[]>(() => {
     if (!assignments || assignments.length === 0) return [];
 
     const now = new Date();
@@ -149,103 +260,63 @@ export default function UpcomingScreen() {
     }
 
     const sections: DeadlineGroup[] = [];
-
     if (overdueList.length > 0) {
-      sections.push({
-        key: "overdue",
-        title: "Overdue",
-        badgeBg: "bg-rose-100 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900",
-        badgeText: "text-rose-700 dark:text-rose-300",
-        dotColor: "#e11d48",
-        data: overdueList,
-      });
+      sections.push({ key: "overdue", title: "Overdue", dotColor: "#e11d48", data: overdueList });
     }
-
     if (todayList.length > 0) {
-      sections.push({
-        key: "today",
-        title: "Due Today",
-        badgeBg: "bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900",
-        badgeText: "text-amber-700 dark:text-amber-300",
-        dotColor: "#d97706",
-        data: todayList,
-      });
+      sections.push({ key: "today", title: "Due Today", dotColor: "#d97706", data: todayList });
     }
-
     if (tomorrowList.length > 0) {
-      sections.push({
-        key: "tomorrow",
-        title: "Due Tomorrow",
-        badgeBg: "bg-blue-100 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900",
-        badgeText: "text-blue-700 dark:text-blue-300",
-        dotColor: "#2563eb",
-        data: tomorrowList,
-      });
+      sections.push({ key: "tomorrow", title: "Due Tomorrow", dotColor: "#2563eb", data: tomorrowList });
     }
-
     if (thisWeekList.length > 0) {
-      sections.push({
-        key: "this-week",
-        title: "Later This Week",
-        badgeBg: "bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900",
-        badgeText: "text-indigo-700 dark:text-indigo-300",
-        dotColor: "#6366f1",
-        data: thisWeekList,
-      });
+      sections.push({ key: "this-week", title: "Later This Week", dotColor: "#6366f1", data: thisWeekList });
     }
-
     if (laterList.length > 0) {
-      sections.push({
-        key: "later",
-        title: "Upcoming Later",
-        badgeBg: "bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700",
-        badgeText: "text-slate-700 dark:text-slate-300",
-        dotColor: "#64748b",
-        data: laterList,
-      });
+      sections.push({ key: "later", title: "Upcoming Later", dotColor: "#64748b", data: laterList });
     }
 
-    return sections;
+    const flattened: UpcomingListRow[] = [];
+    for (const section of sections) {
+      flattened.push({
+        type: "header",
+        key: `hdr-${section.key}`,
+        title: section.title,
+        dotColor: section.dotColor,
+        count: section.data.length,
+      });
+      for (const item of section.data) {
+        flattened.push({
+          type: "assignment",
+          key: `asg-${item.id}`,
+          item,
+        });
+      }
+    }
+    return flattened;
   }, [assignments]);
 
-  return (
-    <SafeAreaView edges={["left", "right"]} className="flex-1 bg-slate-50 dark:bg-slate-900">
-      <ScrollView
-        className="flex-1 px-5 pt-3"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
-        refreshControl={
-          <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
-        }
-      >
-        {/* Screen Header */}
-        <View className="mb-4">
-          <Text className="text-2xl font-bold text-slate-900 dark:text-white">
-            Upcoming Deadlines
-          </Text>
-          <Text className="text-xs text-slate-500 mt-0.5">
-            Chronological milestones & approaching coursework
-          </Text>
-        </View>
-
-        {/* Workload Metrics Banner */}
-        <View className="flex-row gap-2.5 mb-6">
-          {/* Active Card */}
-          <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-100 dark:border-slate-700">
+  const listHeader = useMemo(
+    () => (
+      <View className="pt-3 mb-5">
+        <Text className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+          Chronological milestones & approaching coursework
+        </Text>
+        <View className="flex-row gap-2.5">
+          <View className="flex-1 bg-white dark:bg-slate-900 p-3.5 rounded-[16px]">
             <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Active
             </Text>
-            <Text className="text-xl font-bold text-slate-800 dark:text-white mt-0.5">
+            <Text className="text-xl font-mono font-bold text-[#090d16] dark:text-[#f8fafc] mt-0.5">
               {metrics?.active_count ?? "-"}
             </Text>
           </View>
 
-          {/* Overdue Card */}
           <View
-            className={`flex-1 p-3.5 rounded-none border ${
+            className={`flex-1 p-3.5 rounded-[16px] ${
               (metrics?.overdue_count ?? 0) > 0
-                ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900"
-                : "bg-white dark:bg-slate-800 border-slate-100 dark:border-slate-700"
+                ? "bg-rose-50 dark:bg-rose-950/40"
+                : "bg-white dark:bg-slate-900"
             }`}
           >
             <Text
@@ -258,180 +329,100 @@ export default function UpcomingScreen() {
               Overdue
             </Text>
             <Text
-              className={`text-xl font-bold mt-0.5 ${
+              className={`text-xl font-mono font-bold mt-0.5 ${
                 (metrics?.overdue_count ?? 0) > 0
                   ? "text-rose-600 dark:text-rose-400"
-                  : "text-slate-800 dark:text-white"
+                  : "text-[#090d16] dark:text-[#f8fafc]"
               }`}
             >
               {metrics?.overdue_count ?? 0}
             </Text>
           </View>
 
-          {/* Completed Card */}
-          <View className="flex-1 bg-white dark:bg-slate-800 p-3.5 rounded-none border border-slate-100 dark:border-slate-700">
+          <View className="flex-1 bg-white dark:bg-slate-900 p-3.5 rounded-[16px]">
             <Text className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Completed
             </Text>
-            <Text className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+            <Text className="text-xl font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
               {metrics?.completed_count ?? "-"}
             </Text>
           </View>
         </View>
+      </View>
+    ),
+    [metrics]
+  );
 
-        {/* Content Loading State */}
-        {isLoading ? (
-          <View className="py-20 justify-center items-center">
-            <ActivityIndicator size="large" color="#2563eb" />
-            <Text className="text-xs text-slate-500 mt-3">Loading schedule...</Text>
+  const renderRow = React.useCallback(
+    ({ item: row }: { item: UpcomingListRow }) => {
+      if (row.type === "header") {
+        return (
+          <View className="flex-row items-center mt-2 mb-2.5">
+            <View
+              className="w-2.5 h-2.5 rounded-full mr-2"
+              style={{ backgroundColor: row.dotColor }}
+            />
+            <Text className="text-sm font-bold text-slate-800 dark:text-slate-200 flex-1">
+              {row.title}
+            </Text>
+            <SemanticBadge label={String(row.count)} mono />
           </View>
-        ) : groupedSections.length > 0 ? (
-          /* Chronological Deadline Sections */
-          groupedSections.map((section) => (
-            <View key={section.key} className="mb-6">
-              {/* Section Header */}
-              <View className="flex-row items-center mb-2.5">
-                <View
-                  className="w-2.5 h-2.5 rounded-full mr-2"
-                  style={{ backgroundColor: section.dotColor }}
-                />
-                <Text className="text-sm font-bold text-slate-800 dark:text-slate-200 flex-1">
-                  {section.title}
-                </Text>
-                <View className={`px-2 py-0.5 rounded-none ${section.badgeBg}`}>
-                  <Text className={`text-[11px] font-semibold ${section.badgeText}`}>
-                    {section.data.length}
-                  </Text>
-                </View>
+        );
+      }
+
+      return (
+        <UpcomingAssignmentCard
+          item={row.item}
+          onPress={handleOpenAssignment}
+          onPressIn={handlePrefetchAssignment}
+        />
+      );
+    },
+    [handleOpenAssignment, handlePrefetchAssignment]
+  );
+
+  return (
+    <SafeAreaView
+      edges={["left", "right"]}
+      className="flex-1 bg-slate-100 dark:bg-[#090d16] px-4"
+    >
+      {isLoading && !assignments ? (
+        <View className="flex-1 pt-3">
+          {listHeader}
+          <AnimatedSkeletonBlock className="h-28 w-full mb-3" />
+          <AnimatedSkeletonBlock className="h-28 w-full mb-3" />
+          <AnimatedSkeletonBlock className="h-28 w-full" />
+        </View>
+      ) : (
+        <FlashList
+          data={rows}
+          keyExtractor={(row) => row.key}
+          getItemType={(row) => row.type}
+          renderItem={renderRow}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={
+            <View className="py-16 justify-center items-center px-6">
+              <View className="w-16 h-16 rounded-[16px] bg-emerald-50 dark:bg-emerald-950/60 justify-center items-center mb-4">
+                <CheckCircle2 size={36} color={isDark ? "#34d399" : "#059669"} />
               </View>
-
-              {/* Assignment Cards */}
-              {section.data.map((item) => {
-                const dueInfo = formatDueText(item.due_at);
-                const subjectColor = item.subject?.color || "#3b82f6";
-
-                return (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() => router.push(`/assignment/${item.id}`)}
-                    className="bg-white dark:bg-slate-800 p-4 rounded-none mb-3 border border-slate-100 dark:border-slate-700"
-                  >
-                    {/* Top Row: Subject (Left) and Priority / Source (Right) */}
-                    <View className="flex-row justify-between items-center mb-2.5">
-                      <View className="flex-1 mr-2">
-                        {item.subject ? (
-                          <View
-                            className="px-2.5 py-1 rounded-none flex-row items-center self-start max-w-[85%]"
-                            style={{ backgroundColor: `${subjectColor}15` }}
-                          >
-                            <View
-                              className="w-2 h-2 rounded-full mr-1.5 flex-shrink-0"
-                              style={{ backgroundColor: subjectColor }}
-                            />
-                            <Text
-                              className="text-xs font-semibold"
-                              style={{ color: subjectColor }}
-                              numberOfLines={1}
-                              ellipsizeMode="tail"
-                            >
-                              {item.subject.name}
-                            </Text>
-                          </View>
-                        ) : (
-                          <View className="bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-none self-start">
-                            <Text className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                              General
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-
-                      {item.priority.code === "HIGH" || item.priority.code === "URGENT" ? (
-                        <View className="bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-none border border-rose-200 dark:border-rose-900 flex-shrink-0">
-                          <Text className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-                            {item.priority.code === "URGENT" ? "Urgent" : "High"}
-                          </Text>
-                        </View>
-                      ) : item.source === "TEAMS" ? (
-                        <View className="bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-none border border-indigo-200 dark:border-indigo-900 flex-shrink-0">
-                          <Text className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                            Teams
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    {/* Middle: Title */}
-                    <Text
-                      className="text-base font-bold text-slate-900 dark:text-white mb-3"
-                      numberOfLines={2}
-                    >
-                      {item.title}
-                    </Text>
-
-                    {/* Dedicated Bottom Row: Deadline Badge (Left) & Metadata (Right) */}
-                    <View className="flex-row items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-700/60">
-                      {/* Due Countdown Tag with full breathing room */}
-                      <View
-                        className={`px-2.5 py-1 rounded-none flex-row items-center border ${
-                          dueInfo.isOverdue
-                            ? "bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800"
-                            : dueInfo.isUrgent
-                            ? "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800"
-                            : "bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600"
-                        }`}
-                      >
-                        {dueInfo.isOverdue ? (
-                          <AlertCircle size={12} color="#e11d48" />
-                        ) : (
-                          <Clock size={12} color={dueInfo.isUrgent ? "#d97706" : "#64748b"} />
-                        )}
-                        <Text
-                          className={`text-xs font-semibold ml-1.5 ${
-                            dueInfo.isOverdue
-                              ? "text-rose-700 dark:text-rose-300"
-                              : dueInfo.isUrgent
-                              ? "text-amber-800 dark:text-amber-200"
-                              : "text-slate-600 dark:text-slate-300"
-                          }`}
-                        >
-                          {dueInfo.label}
-                        </Text>
-                      </View>
-
-                      {/* Right: Subtasks / Action Chevron */}
-                      <View className="flex-row items-center ml-2">
-                        {item.subtask_count > 0 && (
-                          <View className="flex-row items-center mr-2 bg-slate-100 dark:bg-slate-700/60 px-2 py-0.5 rounded-none">
-                            <ListTodo size={11} color="#64748b" />
-                            <Text className="text-[11px] text-slate-600 dark:text-slate-300 ml-1 font-medium">
-                              {item.completed_subtask_count}/{item.subtask_count}
-                            </Text>
-                          </View>
-                        )}
-                        <ChevronRight size={15} color="#94a3b8" />
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+              <Text className="text-lg font-bold text-[#090d16] dark:text-[#f8fafc] text-center mb-1">
+                All Caught Up!
+              </Text>
+              <Text className="text-sm text-slate-500 dark:text-slate-400 text-center max-w-xs leading-5">
+                You have no active deadlines approaching. Excellent work staying ahead of your courses!
+              </Text>
             </View>
-          ))
-        ) : (
-          /* Empty State: All caught up */
-          <View className="py-20 justify-center items-center px-6">
-            <View className="w-16 h-16 rounded-none bg-emerald-100 dark:bg-emerald-950/60 justify-center items-center mb-4">
-              <CheckCircle2 size={36} color="#059669" />
-            </View>
-            <Text className="text-lg font-bold text-slate-800 dark:text-white text-center mb-1">
-              All Caught Up!
-            </Text>
-            <Text className="text-sm text-slate-500 text-center max-w-xs leading-5">
-              You have no active deadlines approaching. Excellent work staying ahead of your courses!
-            </Text>
-          </View>
-        )}
-      </ScrollView>
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={isManualRefreshing}
+              onRefresh={handleRefresh}
+              tintColor="#2563eb"
+            />
+          }
+          contentContainerStyle={{ paddingBottom: 100 }}
+        />
+      )}
     </SafeAreaView>
   );
 }

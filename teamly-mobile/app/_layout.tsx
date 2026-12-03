@@ -1,13 +1,18 @@
 import "../global.css";
-import React, { useEffect, useRef } from "react";
-import { Appearance, AppState, type AppStateStatus, View } from "react-native";
+import React, { useEffect } from "react";
+import { View } from "react-native";
 import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
+import { AppDialogHost } from "@/components/AppDialogHost";
 import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
-import { queryClient } from "@/services/queryClient";
+import { CaptureToastBanner } from "../src/components/CaptureToastBanner";
+import { queryClient, setupQueryLifecycle } from "@/services/queryClient";
+import { useNotificationCaptureBridge } from "@/hooks/useNotificationCaptureBridge";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
 import { useAuthStore } from "../src/stores/authStore";
 import { useLoadingOverlayStore } from "../src/stores/loadingOverlayStore";
 import { useThemeStore } from "../src/stores/themeStore";
@@ -17,7 +22,7 @@ const TeamlyDarkTheme = {
   colors: {
     ...DarkTheme.colors,
     primary: "#3b82f6",
-    background: "#0f172a",
+    background: "#090d16",
     card: "#0f172a",
     text: "#f8fafc",
     border: "#1e293b",
@@ -30,9 +35,9 @@ const TeamlyLightTheme = {
   colors: {
     ...DefaultTheme.colors,
     primary: "#2563eb",
-    background: "#f8fafc",
+    background: "#f1f5f9",
     card: "#ffffff",
-    text: "#0f172a",
+    text: "#090d16",
     border: "#f1f5f9",
     notification: "#ef4444",
   },
@@ -43,39 +48,25 @@ export default function RootLayout() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
   const theme = useThemeStore((state) => state.theme);
+  const hydrateLocalTheme = useThemeStore((state) => state.hydrateLocalTheme);
   const loadTheme = useThemeStore((state) => state.loadTheme);
-  const { colorScheme, setColorScheme } = useColorScheme();
-  const wasInBackgroundRef = useRef(false);
+  const { setColorScheme } = useColorScheme();
 
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    void hydrateLocalTheme();
+    void checkAuth();
+  }, [checkAuth, hydrateLocalTheme]);
+
+  useEffect(() => setupQueryLifecycle(), []);
+
+  useNotificationCaptureBridge(isAuthenticated);
+  usePushNotifications(isAuthenticated);
 
   useEffect(() => {
-    if (!isAuthLoading && !isAuthenticated) {
+    if (!isAuthLoading) {
       useLoadingOverlayStore.getState().markReady("launch");
     }
-  }, [isAuthLoading, isAuthenticated]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener(
-      "change",
-      (nextState: AppStateStatus) => {
-        if (nextState === "background") {
-          wasInBackgroundRef.current = true;
-          return;
-        }
-        if (nextState === "active" && wasInBackgroundRef.current) {
-          wasInBackgroundRef.current = false;
-          if (!useLoadingOverlayStore.getState().visible) {
-            useLoadingOverlayStore.getState().show("resume");
-          }
-        }
-      }
-    );
-
-    return () => subscription.remove();
-  }, []);
+  }, [isAuthLoading]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -84,26 +75,11 @@ export default function RootLayout() {
   }, [isAuthenticated, loadTheme]);
 
   useEffect(() => {
-    const nativeMode =
-      theme === "SYSTEM" ? "unspecified" : theme === "DARK" ? "dark" : "light";
     setColorScheme(theme === "SYSTEM" ? "system" : theme === "DARK" ? "dark" : "light");
-
-    // Defer native Appearance override so the UI button & NativeWind paint on the next frame
-    const timer = setTimeout(() => {
-      if (typeof Appearance.setColorScheme === "function") {
-        try {
-          Appearance.setColorScheme(nativeMode);
-        } catch {
-          // Ignore on platforms where native override isn't supported
-        }
-      }
-    }, 0);
-
-    return () => clearTimeout(timer);
   }, [theme, setColorScheme]);
 
-  const isDark = colorScheme === "dark" || theme === "DARK";
-  const bgThemeColor = isDark ? "#0f172a" : "#f8fafc";
+  const isDark = useResolvedDark();
+  const bgThemeColor = isDark ? "#090d16" : "#f1f5f9";
 
   return (
     <View style={{ flex: 1, backgroundColor: bgThemeColor }}>
@@ -191,6 +167,7 @@ export default function RootLayout() {
                 <Stack.Screen
                   name="assignment/new"
                   options={{
+                    presentation: "modal",
                     headerShown: false,
                     contentStyle: { backgroundColor: bgThemeColor },
                   }}
@@ -198,10 +175,12 @@ export default function RootLayout() {
                 <Stack.Screen
                   name="modal/filter"
                   options={{
-                    presentation: "transparentModal",
-                    animation: "fade",
+                    presentation: "formSheet",
+                    sheetGrabberVisible: true,
+                    sheetAllowedDetents: [0.75, 1.0],
+                    sheetCornerRadius: 16,
                     headerShown: false,
-                    contentStyle: { backgroundColor: "transparent" },
+                    contentStyle: { backgroundColor: isDark ? "#0f172a" : "#ffffff" },
                   }}
                 />
                 <Stack.Screen
@@ -225,7 +204,16 @@ export default function RootLayout() {
                     contentStyle: { backgroundColor: bgThemeColor },
                   }}
                 />
+                <Stack.Screen
+                  name="developer-tools"
+                  options={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: bgThemeColor },
+                  }}
+                />
               </Stack>
+              <CaptureToastBanner />
+              <AppDialogHost />
               <BrandLoadingOverlay />
             </View>
           </ThemeProvider>

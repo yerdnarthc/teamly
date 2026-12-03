@@ -8,6 +8,10 @@ class MicrosoftAccount(models.Model):
     teams_user_id = models.CharField(max_length=64, unique=True)
     tenant_id = models.CharField(max_length=64)
     scopes_granted = models.TextField()
+    encrypted_access_token = models.TextField(blank=True, default="")
+    encrypted_refresh_token = models.TextField(blank=True, default="")
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    needs_reconnect = models.BooleanField(default=False)
     connected_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

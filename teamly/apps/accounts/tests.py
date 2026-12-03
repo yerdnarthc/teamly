@@ -37,6 +37,32 @@ class AccountsAuthTests(TestCase):
         self.assertRedirects(response, reverse("login:login"))
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_login_with_bad_credentials_shows_errors(self):
+        response = self.client.post(
+            reverse("login:login"),
+            {"username": self.username, "password": "wrong"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "correct username and password")
+
+    def test_logout_get_does_not_log_out(self):
+        self.client.login(username=self.username, password=self.password)
+        self.client.get(reverse("login:logout"))
+        home = self.client.get(reverse("home:home"))
+        self.assertEqual(home.status_code, 200)
+
+    def test_logout_post_via_login_namespace_redirects_to_login(self):
+        self.client.login(username=self.username, password=self.password)
+        response = self.client.post(reverse("login:logout"))
+        self.assertRedirects(response, reverse("login:login"))
+
+    def test_evil_next_url_is_ignored(self):
+        response = self.client.post(
+            reverse("login:login") + "?next=https://evil.example/phish",
+            {"username": self.username, "password": self.password},
+        )
+        self.assertRedirects(response, reverse("home:home"))
+
 
 class AccountsRegistrationTests(TestCase):
     def test_register_view_get_renders_form(self):
@@ -59,6 +85,26 @@ class AccountsRegistrationTests(TestCase):
         self.client.login(username="logged_in", password="pw")
         response = self.client.get(reverse("accounts:register"))
         self.assertRedirects(response, reverse("home:home"))
+
+    def test_register_route_creates_user_then_login_then_home(self):
+        response = self.client.post(
+            reverse("register:register"),
+            {
+                "username": "review_user",
+                "password1": "Testpass123!",
+                "password2": "Testpass123!",
+            },
+        )
+        self.assertRedirects(response, reverse("login:login"))
+        self.assertTrue(User.objects.filter(username="review_user").exists())
+        home = self.client.get(reverse("home:home"))
+        self.assertRedirects(home, reverse("login:login") + "?next=/home/")
+        self.client.post(
+            reverse("login:login"),
+            {"username": "review_user", "password": "Testpass123!"},
+        )
+        home = self.client.get(reverse("home:home"))
+        self.assertContains(home, "review_user")
 
 
 class AccountsModelAndDashboardTests(TestCase):
@@ -97,6 +143,18 @@ class AccountSettingsTests(TestCase):
         response = self.client.get(reverse("user_settings:settings"))
         self.assertRedirects(
             response, reverse("login:login") + "?next=/settings/"
+        )
+
+    def test_backward_compatible_user_settings_route_post_updates_theme(self):
+        self.client.login(username="settings_student", password="Testpass123!")
+        response = self.client.post(
+            reverse("user_settings:settings"),
+            {"theme": AccountPreference.ThemeMode.DARK},
+        )
+        self.assertRedirects(response, reverse("accounts:settings"))
+        self.assertEqual(
+            AccountPreference.objects.get(user=self.user).theme,
+            AccountPreference.ThemeMode.DARK,
         )
 
     def test_settings_view_get_renders_3_way_theme_form(self):

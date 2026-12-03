@@ -1,10 +1,16 @@
+import logging
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from apps.notifications.services import schedule_deadline_reminder
+
 from .forms import AssignmentForm
 from .models import Assignment, Attachment, PersonalNote, Priority, Status, Subtask
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
@@ -50,6 +56,7 @@ def assignment_create_view(request):
             assignment.user = request.user
             assignment.source = Assignment.Source.MANUAL
             assignment.save()
+            schedule_deadline_reminder(assignment)
             return redirect("assignments:list")
     else:
         form = AssignmentForm(user=request.user)
@@ -128,6 +135,7 @@ def assignment_update_status_view(request, pk):
         new_status = get_object_or_404(Status, code=status_code)
         assignment.status = new_status
         assignment.save(update_fields=["status", "updated_at"])
+        schedule_deadline_reminder(assignment)
     return redirect("assignments:detail", pk=assignment.pk)
 
 
@@ -171,13 +179,11 @@ def sql_showcase_view(request):
     )
     subquery_sql = str(subquery_assignments.query)
 
-    # Print queries to console for terminal inspection during demo
-    print("\n" + "=" * 60)
-    print("[SQL DEMO] 1. GENERATED JOIN SQL:")
-    print(join_sql)
-    print("\n[SQL DEMO] 2. GENERATED SUBQUERY SQL:")
-    print(subquery_sql)
-    print("=" * 60 + "\n")
+    # Log queries at debug level for terminal inspection during demo
+    logger.debug("\n%s", "=" * 60)
+    logger.debug("[SQL DEMO] 1. GENERATED JOIN SQL:\n%s", join_sql)
+    logger.debug("[SQL DEMO] 2. GENERATED SUBQUERY SQL:\n%s", subquery_sql)
+    logger.debug("%s\n", "=" * 60)
 
     return render(
         request,

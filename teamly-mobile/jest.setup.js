@@ -21,6 +21,18 @@ jest.mock("react-native-reanimated", () => {
     return ref.current;
   };
 
+  const createLayoutAnimationMock = () => {
+    const builder = {
+      duration: () => builder,
+      delay: () => builder,
+      easing: () => builder,
+      reduceMotion: () => builder,
+      springify: () => builder,
+      damping: () => builder,
+    };
+    return builder;
+  };
+
   return {
     __esModule: true,
     default: {
@@ -36,6 +48,9 @@ jest.mock("react-native-reanimated", () => {
     ScrollView,
     Image,
     FlatList,
+    FadeIn: createLayoutAnimationMock(),
+    FadeOut: createLayoutAnimationMock(),
+    LinearTransition: createLayoutAnimationMock(),
     useSharedValue,
     useAnimatedStyle: (updater) => updater(),
     useDerivedValue: (updater) => {

@@ -2,10 +2,20 @@ import { create } from "zustand";
 import { tokenStorage } from "../services/tokenStorage";
 import { apiClient, registerUnauthorizedHandler } from "../services/apiClient";
 import { queryClient } from "../services/queryClient";
+import { clearPendingNotificationQueue } from "../services/notificationCaptureService";
+import { deregisterPushTokenAsync } from "../services/pushNotificationService";
+import { useThemeStore } from "./themeStore";
+import { useAssignmentFilterStore } from "./assignmentFilterStore";
+import { usePasswordResetStore } from "./passwordResetStore";
 
 function clearSessionState() {
   queryClient.clear();
+  const clearQueuePromise = clearPendingNotificationQueue();
+  useThemeStore.getState().reset();
+  useAssignmentFilterStore.getState().resetAll();
+  usePasswordResetStore.getState().resetFlow();
   useAuthStore.setState({ user: null, isAuthenticated: false });
+  return clearQueuePromise;
 }
 
 export interface User {
@@ -51,16 +61,21 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
+    await deregisterPushTokenAsync();
     const refresh = await tokenStorage.getRefreshToken();
-    if (refresh) {
-      try {
-        await apiClient.post("/auth/token/blacklist/", { refresh });
-      } catch {
-        // Continue logout even if remote blacklist fails
-      }
-    }
+    const blacklistPromise = refresh
+      ? apiClient
+          .post("/auth/token/blacklist/", { refresh }, { timeout: 3000 })
+          .catch(() => {})
+      : null;
     await tokenStorage.clearTokens();
-    clearSessionState();
+    await clearSessionState();
+    if (blacklistPromise) {
+      await Promise.race([
+        blacklistPromise,
+        new Promise<void>((resolve) => setTimeout(resolve, 50)),
+      ]);
+    }
   },
 
   checkAuth: async () => {

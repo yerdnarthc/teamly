@@ -60,7 +60,7 @@ describe("resolveLoginError", () => {
       })
     ).toEqual({
       formError:
-        "Access denied. Your account may be inactive — contact support if this continues.",
+        "Access denied. Your account may be inactive; contact support if this continues.",
       fieldErrors: {},
     });
   });

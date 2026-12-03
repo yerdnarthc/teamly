@@ -2,15 +2,15 @@ import React from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useColorScheme } from "nativewind";
 import {
   ArrowRight,
   RefreshCw,
   ListChecks,
   ShieldCheck,
 } from "lucide-react-native";
-import { useAuthStore } from "../src/stores/authStore";
-import { TeamlyLogo } from "../src/components/TeamlyLogo";
+import { useResolvedDark } from "@/hooks/useResolvedDark";
+import { useAuthStore } from "@/stores/authStore";
+import { TeamlyLogo } from "@/components/TeamlyLogo";
 
 const CAPABILITIES = [
   {
@@ -32,9 +32,9 @@ const CAPABILITIES = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuthStore();
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === "dark";
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const isDark = useResolvedDark();
 
   if (isLoading) {
     return null;

@@ -1,9 +1,32 @@
 import abc
+import hashlib
+import logging
 import os
 import re
 
+from django.db import IntegrityError
+from django.db.models import Max, Prefetch, Q
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
+
 from apps.assignments.models import Assignment, Subtask
 from .models import AiFeedback, AiSummary
+
+logger = logging.getLogger(__name__)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _strip_html(text: str) -> str:
+    return _HTML_TAG_RE.sub(" ", text or "").strip()
+
+
+def compute_content_hash(title: str, instructions: str) -> str:
+    """Return SHA-256 hex digest of normalized assignment title and cleaned instructions."""
+    norm_title = " ".join((title or "").split()).strip().lower()
+    norm_instructions = " ".join(_strip_html(instructions).split()).strip().lower()
+    payload = f"{norm_title}\n{norm_instructions}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 class BaseAiAdapter(abc.ABC):
@@ -20,7 +43,7 @@ class DeterministicAiAdapter(BaseAiAdapter):
     """
 
     def analyze(self, title: str, instructions: str) -> dict:
-        clean_text = re.sub(r"<[^>]+>", "", instructions or "").strip()
+        clean_text = _strip_html(instructions)
         lines = [line.strip() for line in clean_text.splitlines() if line.strip()]
 
         # Split sentences if no distinct lines
@@ -100,19 +123,102 @@ def _extract_deadline_hints(text: str) -> list[str]:
     return hints[:5]
 
 
+class _GeminiStudyBreakdown(BaseModel):
+    summary: str = Field(description="Concise 1-2 sentence assistive study overview.")
+    requirements: list[str] = Field(
+        description="Up to 5 key deliverable requirements extracted from the instructions."
+    )
+    deadlines: list[str] = Field(
+        description="Up to 5 explicit date or deadline hints mentioned in the instructions."
+    )
+    suggested_subtasks: list[str] = Field(
+        description="Up to 6 concise, actionable student checklist steps (under 80 chars each)."
+    )
+
+
 class GeminiAiAdapter(BaseAiAdapter):
     """
     Production adapter utilizing Google Gemini API for structured requirement analysis.
-    Gracefully falls back to DeterministicAiAdapter when API keys are not configured.
+    Gracefully falls back to DeterministicAiAdapter when API keys are absent or upstream errors occur.
     """
 
+    DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+    def __init__(self, model: str | None = None):
+        self.model = model
+
+    def _resolve_model(self) -> str:
+        return (
+            self.model
+            or os.environ.get("GEMINI_MODEL", "").strip()
+            or self.DEFAULT_MODEL
+        )
+
     def analyze(self, title: str, instructions: str) -> dict:
-        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        model_name = self._resolve_model()
+        api_key = (
+            os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
+            or ""
+        ).strip()
         if not api_key:
+            logger.warning(
+                "GeminiAiAdapter fallback to deterministic analyzer (model=%s, reason=missing_api_key)",
+                model_name,
+            )
             return DeterministicAiAdapter().analyze(title, instructions)
 
-        # Production Gemini LLM invocation placeholder
-        return DeterministicAiAdapter().analyze(title, instructions)
+        clean_instructions = _strip_html(instructions)
+        prompt = (
+            "You are an assistive study planner for a university student.\n"
+            "Analyze the assignment below and extract a concise study breakdown. "
+            "Do not invent due dates not present in the text.\n\n"
+            f"Title: {title}\n"
+            f"Instructions:\n{clean_instructions or '(No instructions provided)'}"
+        )
+
+        try:
+            client = genai.Client(api_key=api_key)
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=_GeminiStudyBreakdown,
+                    temperature=0.2,
+                ),
+            )
+            parsed = getattr(response, "parsed", None)
+            if parsed is None:
+                raw_text = (getattr(response, "text", None) or "").strip()
+                if not raw_text:
+                    raise ValueError("Empty response from Gemini")
+                parsed = _GeminiStudyBreakdown.model_validate_json(raw_text)
+
+            summary_text = (parsed.summary or "").strip()
+            requirements = [r.strip() for r in (parsed.requirements or []) if r and r.strip()][:5]
+            deadlines = [d.strip() for d in (parsed.deadlines or []) if d and d.strip()][:5]
+            suggested_subtasks = [
+                s.strip()[:80] for s in (parsed.suggested_subtasks or []) if s and s.strip()
+            ][:6]
+
+            if not summary_text or not suggested_subtasks:
+                raise ValueError("Incomplete structured output from Gemini")
+
+            return {
+                "summary": summary_text,
+                "requirements": requirements,
+                "deadlines": deadlines,
+                "suggested_subtasks": suggested_subtasks,
+                "model": model_name[:40],
+            }
+        except Exception as exc:
+            logger.warning(
+                "GeminiAiAdapter fallback to deterministic analyzer (model=%s, error_type=%s)",
+                model_name,
+                type(exc).__name__,
+            )
+            return DeterministicAiAdapter().analyze(title, instructions)
 
 
 def get_default_adapter() -> BaseAiAdapter:
@@ -120,11 +226,27 @@ def get_default_adapter() -> BaseAiAdapter:
     return GeminiAiAdapter()
 
 
-def analyze_assignment(assignment: Assignment, adapter: BaseAiAdapter | None = None) -> AiSummary:
+def analyze_assignment(
+    assignment: Assignment,
+    adapter: BaseAiAdapter | None = None,
+    force: bool = False,
+) -> AiSummary:
     """
     Deep module interface analyzing an assignment's instructions to generate
     an assistive summary, key requirements, and actionable subtask proposals.
+    Skips upstream AI calls when content_hash matches a completed summary unless force=True.
     """
+    content_hash = compute_content_hash(assignment.title, assignment.instructions)
+    if not force:
+        existing = AiSummary.objects.filter(assignment=assignment).first()
+        if (
+            existing is not None
+            and existing.status == AiSummary.AnalysisStatus.COMPLETED
+            and existing.content_hash == content_hash
+            and bool(existing.summary)
+        ):
+            return existing
+
     if adapter is None:
         adapter = get_default_adapter()
 
@@ -138,9 +260,66 @@ def analyze_assignment(assignment: Assignment, adapter: BaseAiAdapter | None = N
             "deadlines": analysis.get("deadlines", []),
             "suggested_subtasks": analysis.get("suggested_subtasks", []),
             "model": analysis.get("model", "deterministic-v1"),
+            "content_hash": content_hash,
+            "status": AiSummary.AnalysisStatus.COMPLETED,
+            "error_message": "",
         },
     )
     return ai_summary
+
+
+def queue_assignment_analysis(assignment: Assignment, force: bool = False) -> tuple[AiSummary, bool]:
+    """
+    Prepares an Assignment for async AI analysis.
+    Returns (summary, should_enqueue): False when a COMPLETED summary matches content_hash.
+    """
+    content_hash = compute_content_hash(assignment.title, assignment.instructions)
+    existing = AiSummary.objects.filter(assignment=assignment).first()
+    if (
+        not force
+        and existing is not None
+        and existing.status == AiSummary.AnalysisStatus.COMPLETED
+        and existing.content_hash == content_hash
+        and bool(existing.summary)
+    ):
+        return existing, False
+
+    summary, _ = AiSummary.objects.update_or_create(
+        assignment=assignment,
+        defaults={
+            "status": AiSummary.AnalysisStatus.QUEUED,
+            "error_message": "",
+        },
+    )
+    return summary, True
+
+
+def queue_reanalysis_if_stale(assignment: Assignment) -> bool:
+    """Marks an existing AiSummary QUEUED when assignment content_hash is stale; returns True if queued."""
+    try:
+        existing = assignment.ai_summary
+    except AiSummary.DoesNotExist:
+        return False
+    if existing.content_hash == compute_content_hash(assignment.title, assignment.instructions):
+        return False
+    _, should_enqueue = queue_assignment_analysis(assignment)
+    return should_enqueue
+
+
+def queue_pending_assignments(user) -> list[int]:
+    """Marks active unanalyzed (or previously FAILED) assignments as QUEUED and returns their IDs."""
+    pending = list(
+        Assignment.objects.filter(user=user)
+        .exclude(status__code="COMPLETED")
+        .filter(Q(ai_summary__isnull=True) | Q(ai_summary__status=AiSummary.AnalysisStatus.FAILED))
+        .order_by("-priority__rank", "due_at")
+    )
+    queued_ids = []
+    for assignment in pending:
+        _, should_enqueue = queue_assignment_analysis(assignment)
+        if should_enqueue:
+            queued_ids.append(assignment.id)
+    return queued_ids
 
 
 def adopt_suggested_subtask(assignment: Assignment, suggestion_title: str) -> Subtask:
@@ -150,12 +329,20 @@ def adopt_suggested_subtask(assignment: Assignment, suggestion_title: str) -> Su
     Idempotent: prevents duplicate subtask creation.
     """
     clean_title = suggestion_title.strip()
-    subtask, _ = Subtask.objects.get_or_create(
-        assignment=assignment,
-        title=clean_title,
-        defaults={"is_done": False},
-    )
-    return subtask
+    existing = Subtask.objects.filter(assignment=assignment, title=clean_title).first()
+    if existing is not None:
+        return existing
+    max_order = assignment.subtasks.aggregate(max_order=Max("sort_order"))["max_order"]
+    next_order = 0 if max_order is None else max_order + 1
+    try:
+        subtask, _ = Subtask.objects.get_or_create(
+            assignment=assignment,
+            title=clean_title,
+            defaults={"is_done": False, "sort_order": next_order},
+        )
+        return subtask
+    except IntegrityError:
+        return Subtask.objects.filter(assignment=assignment, title=clean_title).first()
 
 
 def estimate_assignment_study_profile(assignment: Assignment, ai_summary: AiSummary) -> dict:
@@ -269,7 +456,10 @@ def get_assistant_workspace(user) -> dict:
             "assignment__status",
             "assignment__priority",
         )
-        .prefetch_related("assignment__subtasks", "feedback")
+        .prefetch_related(
+            "assignment__subtasks",
+            Prefetch("feedback", queryset=AiFeedback.objects.order_by("-created_at")),
+        )
         .order_by("-assignment__priority__rank", "assignment__due_at", "-created_at")
     )
     summaries_with_profiles = [
