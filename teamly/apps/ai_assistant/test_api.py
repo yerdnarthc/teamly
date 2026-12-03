@@ -1,4 +1,6 @@
 import datetime
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -6,13 +8,19 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.academic.models import AcademicTerm, Subject
-from apps.ai_assistant.advisor import analyze_assignment
+from apps.ai_assistant.advisor import DeterministicAiAdapter, analyze_assignment
 from apps.ai_assistant.models import AiFeedback, AiSummary
 from apps.assignments.models import Assignment, Priority, Status
 
 
 class AiAssistantApiTests(TestCase):
     def setUp(self):
+        self.enterContext(
+            patch(
+                "apps.ai_assistant.advisor.get_default_adapter",
+                return_value=DeterministicAiAdapter(),
+            )
+        )
         self.client = APIClient()
         self.user = User.objects.create_user(
             username="ai_api_student", password="Password123!"

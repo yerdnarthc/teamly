@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from apps.assignments.models import Assignment, Priority, Status, Subtask
 from .advisor import (
+    DeterministicAiAdapter,
     GeminiAiAdapter,
     adopt_suggested_subtask,
     analyze_assignment,
@@ -48,7 +49,7 @@ class AiAssistantSliceTests(TestCase):
         self.assertIn("Feedback (UP)", str(feedback))
 
     def test_analyze_assignment_deterministic_adapter(self):
-        summary = analyze_assignment(self.assignment)
+        summary = analyze_assignment(self.assignment, adapter=DeterministicAiAdapter())
         self.assertIsNotNone(summary)
         self.assertTrue(len(summary.summary) > 0)
         self.assertTrue(len(summary.suggested_subtasks) > 0)
@@ -68,9 +69,13 @@ class AiAssistantSliceTests(TestCase):
 
     def test_analyze_view_post_updates_summary_and_redirects(self):
         self.client.login(username="ai_user", password="Testpass123!")
-        response = self.client.post(
-            reverse("ai_assistant:analyze", args=[self.assignment.pk])
-        )
+        with patch(
+            "apps.ai_assistant.advisor.get_default_adapter",
+            return_value=DeterministicAiAdapter(),
+        ):
+            response = self.client.post(
+                reverse("ai_assistant:analyze", args=[self.assignment.pk])
+            )
         self.assertRedirects(
             response, reverse("assignments:detail", args=[self.assignment.pk])
         )
@@ -93,7 +98,7 @@ class AiAssistantSliceTests(TestCase):
 
     def test_assignment_detail_renders_ai_summary_and_adoption_state(self):
         self.client.login(username="ai_user", password="Testpass123!")
-        analyze_assignment(self.assignment)
+        analyze_assignment(self.assignment, adapter=DeterministicAiAdapter())
 
         # Before adoption: shows adopt button
         response = self.client.get(
@@ -231,8 +236,11 @@ class AiAssistantSliceTests(TestCase):
             "apps.ai_assistant.tasks.analyze_assignment",
             side_effect=ValueError("bad schema"),
         ):
-            with self.assertRaises(ValueError):
-                generate_assignment_ai_summary(self.assignment.id)
+            with self.assertLogs("apps.ai_assistant.tasks", level="WARNING") as cm:
+                with self.assertRaises(ValueError):
+                    generate_assignment_ai_summary(self.assignment.id)
+
+        self.assertIn("AI summary generation failed", "\n".join(cm.output))
 
         summary = AiSummary.objects.get(assignment=self.assignment)
         self.assertEqual(summary.status, AiSummary.AnalysisStatus.FAILED)

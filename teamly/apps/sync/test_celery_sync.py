@@ -148,7 +148,10 @@ class CeleryPeriodicSyncTests(TestCase):
             raise AssertionError(f"Unexpected HTTP call: {method} {url}")
 
         with patch("apps.sync.graph_client._default_http_transport", side_effect=fake_transport):
-            summary = dispatch_periodic_teams_sync.delay().get()
+            with self.assertLogs("apps.sync.tasks", level="WARNING") as cm:
+                summary = dispatch_periodic_teams_sync.delay().get()
+
+        self.assertIn("invalid_grant", "\n".join(cm.output))
 
         # Dispatched only the 2 active accounts (skipped needs_reconnect & disconnected)
         self.assertEqual(summary["dispatched_count"], 2)
@@ -272,7 +275,10 @@ class CeleryPeriodicSyncTests(TestCase):
                 "apps.sync.graph_client._default_http_transport",
                 side_effect=make_transport("asg-hook-2"),
             ):
-                res2 = sync_student_teams_assignments.delay(self.student_ok.id).get()
+                with self.assertLogs("apps.sync.ingestion", level="WARNING") as cm:
+                    res2 = sync_student_teams_assignments.delay(self.student_ok.id).get()
+
+        self.assertIn("Post-ingestion AI hook failed", "\n".join(cm.output))
 
         self.assertEqual(res2["status"], "synced")
         self.assertTrue(
@@ -282,7 +288,7 @@ class CeleryPeriodicSyncTests(TestCase):
     def test_sync_instruction_change_reanalyzes_existing_ai_summary_on_commit(self):
         import datetime
         from apps.academic.models import AcademicTerm, Subject
-        from apps.ai_assistant.advisor import analyze_assignment
+        from apps.ai_assistant.advisor import DeterministicAiAdapter, analyze_assignment
         from apps.ai_assistant.models import AiSummary
         from apps.assignments.models import Assignment, Priority, Status
         from apps.sync.ingestion import ingest_subject_assignments
@@ -314,21 +320,25 @@ class CeleryPeriodicSyncTests(TestCase):
             title="Project 1",
             instructions="Initial instructions: build CLI.",
         )
-        summary = analyze_assignment(asg)
-        old_hash = summary.content_hash
+        with patch(
+            "apps.ai_assistant.advisor.get_default_adapter",
+            return_value=DeterministicAiAdapter(),
+        ):
+            summary = analyze_assignment(asg)
+            old_hash = summary.content_hash
 
-        with self.captureOnCommitCallbacks(execute=True):
-            ingest_subject_assignments(
-                self.student_ok,
-                subject,
-                [
-                    {
-                        "id": "teams-asg-reanalyze",
-                        "displayName": "Project 1",
-                        "instructions": {"content": "<p>Updated: build REST API and tests.</p>"},
-                    }
-                ],
-            )
+            with self.captureOnCommitCallbacks(execute=True):
+                ingest_subject_assignments(
+                    self.student_ok,
+                    subject,
+                    [
+                        {
+                            "id": "teams-asg-reanalyze",
+                            "displayName": "Project 1",
+                            "instructions": {"content": "<p>Updated: build REST API and tests.</p>"},
+                        }
+                    ],
+                )
 
         summary.refresh_from_db()
         self.assertEqual(summary.status, AiSummary.AnalysisStatus.COMPLETED)
