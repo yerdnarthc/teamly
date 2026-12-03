@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   View,
   Text,
@@ -66,16 +72,18 @@ interface NotificationHistoryResponse {
 
 type ViewTab = "ALL" | "QUEUE" | "LOGS";
 
+const TIMESTAMP_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
 function formatTimestamp(iso: string | null): string {
   if (!iso) return "-";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return TIMESTAMP_FORMATTER.format(d);
 }
 
 function getLogKindBadge(kind: string): { tone: SemanticTone; label: string } {
@@ -103,7 +111,15 @@ export default function NotificationHistoryScreen() {
   const isDark = useResolvedDark();
 
   const [activeTab, setActiveTab] = useState<ViewTab>("ALL");
+  const [filteredTab, setFilteredTab] = useState<ViewTab>("ALL");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const handleSelectTab = useCallback((tab: ViewTab) => {
+    setActiveTab(tab);
+    startTransition(() => {
+      setFilteredTab(tab);
+    });
+  }, []);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -162,50 +178,77 @@ export default function NotificationHistoryScreen() {
     },
   });
 
-  const showQueue = activeTab === "ALL" || activeTab === "QUEUE";
-  const showLogs = activeTab === "ALL" || activeTab === "LOGS";
-
   type NotificationListEntry =
-    | { type: "section-header"; key: string; kind: "queue" | "logs"; title: string }
-    | { type: "reminder"; key: string; item: ReminderItem }
+    | {
+        type: "section-header";
+        key: string;
+        kind: "queue" | "logs";
+        title: string;
+        spacedTop?: boolean;
+      }
+    | {
+        type: "reminder";
+        key: string;
+        item: ReminderItem;
+        formattedRemindAt: string;
+      }
     | { type: "empty-queue"; key: string }
-    | { type: "log"; key: string; item: NotificationLogItem }
+    | {
+        type: "log";
+        key: string;
+        item: NotificationLogItem;
+        formattedSentAt: string;
+        badge: { tone: SemanticTone; label: string };
+      }
     | { type: "empty-logs"; key: string };
 
-  const listData = useMemo<NotificationListEntry[]>(() => {
-    const entries: NotificationListEntry[] = [];
-    if (showQueue) {
-      entries.push({
+  const entriesByTab = useMemo<Record<ViewTab, NotificationListEntry[]>>(() => {
+    const queueEntries: NotificationListEntry[] = [
+      {
         type: "section-header",
         key: "header-queue",
         kind: "queue",
         title: `Scheduled Reminders (${data?.reminders.length ?? 0})`,
-      });
-      if (data && data.reminders.length > 0) {
-        data.reminders.forEach((item) =>
-          entries.push({ type: "reminder", key: `rem-${item.id}`, item })
-        );
-      } else {
-        entries.push({ type: "empty-queue", key: "empty-queue" });
-      }
+      },
+    ];
+    if (data && data.reminders.length > 0) {
+      data.reminders.forEach((item) =>
+        queueEntries.push({
+          type: "reminder",
+          key: `rem-${item.id}`,
+          item,
+          formattedRemindAt: formatTimestamp(item.remind_at),
+        })
+      );
+    } else {
+      queueEntries.push({ type: "empty-queue", key: "empty-queue" });
     }
-    if (showLogs) {
-      entries.push({
-        type: "section-header",
-        key: "header-logs",
-        kind: "logs",
-        title: `Delivery History (${data?.logs.length ?? 0})`,
-      });
-      if (data && data.logs.length > 0) {
-        data.logs.forEach((item) =>
-          entries.push({ type: "log", key: `log-${item.id}`, item })
-        );
-      } else {
-        entries.push({ type: "empty-logs", key: "empty-logs" });
-      }
-    }
-    return entries;
-  }, [data, showQueue, showLogs]);
+
+    const logsHeaderBase = {
+      type: "section-header" as const,
+      key: "header-logs",
+      kind: "logs" as const,
+      title: `Delivery History (${data?.logs.length ?? 0})`,
+    };
+    const logItems: NotificationListEntry[] =
+      data && data.logs.length > 0
+        ? data.logs.map((item) => ({
+            type: "log" as const,
+            key: `log-${item.id}`,
+            item,
+            formattedSentAt: formatTimestamp(item.sent_at),
+            badge: getLogKindBadge(item.kind),
+          }))
+        : [{ type: "empty-logs" as const, key: "empty-logs" }];
+
+    return {
+      ALL: [...queueEntries, { ...logsHeaderBase, spacedTop: true }, ...logItems],
+      QUEUE: queueEntries,
+      LOGS: [logsHeaderBase, ...logItems],
+    };
+  }, [data]);
+
+  const listData = entriesByTab[filteredTab];
 
   return (
     <SafeAreaView
@@ -338,7 +381,7 @@ export default function NotificationHistoryScreen() {
                     <PressableScale
                       key={tab.key}
                       haptic="selection"
-                      onPress={() => setActiveTab(tab.key)}
+                      onPress={() => handleSelectTab(tab.key)}
                       containerClassName="flex-1"
                     >
                       <View
@@ -370,7 +413,7 @@ export default function NotificationHistoryScreen() {
               return (
                 <View
                   className={`flex-row items-center mb-2.5 ${
-                    item.kind === "logs" && showQueue ? "mt-3.5" : ""
+                    item.spacedTop ? "mt-3.5" : ""
                   }`}
                 >
                   {item.kind === "queue" ? (
@@ -418,7 +461,7 @@ export default function NotificationHistoryScreen() {
                 <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-3">
                   <View className="flex-row items-center justify-between mb-2">
                     <SemanticBadge
-                      label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} at ${formatTimestamp(rem.remind_at)}`}
+                      label={`${rem.channel === "EMAIL" ? "Email" : "In-App"} at ${item.formattedRemindAt}`}
                       tone="info"
                       icon={
                         rem.channel === "EMAIL" ? (
@@ -485,7 +528,7 @@ export default function NotificationHistoryScreen() {
             }
 
             const log = item.item;
-            const badge = getLogKindBadge(log.kind);
+            const badge = item.badge;
             return (
               <PressableScale
                 disabled={!log.assignment}
@@ -505,7 +548,7 @@ export default function NotificationHistoryScreen() {
                 <View className="flex-row items-center justify-between mb-1.5">
                   <SemanticBadge label={badge.label} tone={badge.tone} />
                   <Text className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    {formatTimestamp(log.sent_at)}
+                    {item.formattedSentAt}
                   </Text>
                 </View>
 
