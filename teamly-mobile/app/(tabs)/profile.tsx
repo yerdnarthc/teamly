@@ -512,62 +512,46 @@ export default function ProfileScreen() {
             </Text>
 
             <View className="flex-row bg-slate-100 dark:bg-slate-800 p-1 rounded-[12px] gap-1">
-              <PressableScale
-                testID="profile-theme-SYSTEM"
-                haptic="selection"
-                onPress={() => handleSelectTheme("SYSTEM")}
-                containerClassName="flex-1"
-                className={`min-h-[48px] rounded-[10px] flex-row items-center justify-center ${
-                  theme === "SYSTEM" ? "bg-blue-600" : ""
-                }`}
-              >
-                <Smartphone size={16} color={theme === "SYSTEM" ? "#ffffff" : "#64748b"} />
-                <Text
-                  className={`ml-1.5 text-xs font-semibold ${
-                    theme === "SYSTEM" ? "text-white" : "text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  System
-                </Text>
-              </PressableScale>
-
-              <PressableScale
-                testID="profile-theme-LIGHT"
-                haptic="selection"
-                onPress={() => handleSelectTheme("LIGHT")}
-                containerClassName="flex-1"
-                className={`min-h-[48px] rounded-[10px] flex-row items-center justify-center ${
-                  theme === "LIGHT" ? "bg-blue-600" : ""
-                }`}
-              >
-                <Sun size={16} color={theme === "LIGHT" ? "#ffffff" : "#64748b"} />
-                <Text
-                  className={`ml-1.5 text-xs font-semibold ${
-                    theme === "LIGHT" ? "text-white" : "text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  Light
-                </Text>
-              </PressableScale>
-
-              <PressableScale
-                testID="profile-theme-DARK"
-                haptic="selection"
-                onPress={() => handleSelectTheme("DARK")}
-                containerClassName="flex-1"
-                className={`min-h-[48px] rounded-[10px] flex-row items-center justify-center ${
-                  theme === "DARK" ? "bg-blue-600" : ""
-                }`}
-              >
-                <Moon size={16} color={theme === "DARK" ? "#ffffff" : "#64748b"} />
-                <Text
-                  className={`ml-1.5 text-xs font-semibold ${
-                    theme === "DARK" ? "text-white" : "text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  Dark
-                </Text>
-              </PressableScale>
+              {(
+                [
+                  { mode: "SYSTEM", label: "System", Icon: Smartphone },
+                  { mode: "LIGHT", label: "Light", Icon: Sun },
+                  { mode: "DARK", label: "Dark", Icon: Moon },
+                ] as const
+              ).map(({ mode, label, Icon }) => {
+                const isSelected = theme === mode;
+                return (
+                  <PressableScale
+                    key={mode}
+                    testID={`profile-theme-${mode}`}
+                    haptic="selection"
+                    onPress={() => handleSelectTheme(mode)}
+                    containerClassName="flex-1"
+                    className="min-h-[48px] rounded-[10px] items-center justify-center overflow-hidden"
+                  >
+                    <View
+                      style={{ borderRadius: 10 }}
+                      className={`w-full min-h-[48px] rounded-[10px] flex-row items-center justify-center ${
+                        isSelected ? "bg-blue-600" : "bg-transparent"
+                      }`}
+                    >
+                      <Icon
+                        size={16}
+                        color={isSelected ? "#ffffff" : "#64748b"}
+                      />
+                      <Text
+                        className={`ml-1.5 text-xs font-semibold ${
+                          isSelected
+                            ? "text-white"
+                            : "text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {label}
+                      </Text>
+                    </View>
+                  </PressableScale>
+                );
+              })}
             </View>
           </View>
 
