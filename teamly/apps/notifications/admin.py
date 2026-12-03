@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import NotificationLog, NotificationPreference, Reminder
+from .models import DevicePushToken, NotificationLog, NotificationPreference, Reminder
 
 
 @admin.register(NotificationPreference)
@@ -17,3 +17,9 @@ class ReminderAdmin(admin.ModelAdmin):
 @admin.register(NotificationLog)
 class NotificationLogAdmin(admin.ModelAdmin):
     list_display = ("kind", "user", "assignment", "sent_at")
+
+
+@admin.register(DevicePushToken)
+class DevicePushTokenAdmin(admin.ModelAdmin):
+    list_display = ("user", "platform", "is_active", "last_seen_at")
+    list_filter = ("platform", "is_active")

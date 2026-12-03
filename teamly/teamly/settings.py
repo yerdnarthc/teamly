@@ -290,6 +290,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.sync.tasks.dispatch_periodic_teams_sync",
         "schedule": SYNC_PERIODIC_INTERVAL_MINUTES * 60.0,
     },
+    "dispatch-due-notifications": {
+        "task": "apps.notifications.tasks.dispatch_due_notifications",
+        "schedule": 60.0,
+    },
 }
 SYNC_POST_INGESTION_AI_HOOK = os.environ.get("SYNC_POST_INGESTION_AI_HOOK", "").strip()
 if (

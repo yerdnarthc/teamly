@@ -3,6 +3,8 @@ from django.db.models import Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from apps.notifications.services import schedule_deadline_reminder
+
 from .forms import AssignmentForm
 from .models import Assignment, Attachment, PersonalNote, Priority, Status, Subtask
 
@@ -50,6 +52,7 @@ def assignment_create_view(request):
             assignment.user = request.user
             assignment.source = Assignment.Source.MANUAL
             assignment.save()
+            schedule_deadline_reminder(assignment)
             return redirect("assignments:list")
     else:
         form = AssignmentForm(user=request.user)
@@ -128,6 +131,7 @@ def assignment_update_status_view(request, pk):
         new_status = get_object_or_404(Status, code=status_code)
         assignment.status = new_status
         assignment.save(update_fields=["status", "updated_at"])
+        schedule_deadline_reminder(assignment)
     return redirect("assignments:detail", pk=assignment.pk)
 
 
