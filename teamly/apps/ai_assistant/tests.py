@@ -224,5 +224,37 @@ class AiAssistantSliceTests(TestCase):
         self.assertEqual(queued.summary, "")
         self.assertEqual(queued.status, "QUEUED")
 
+    def test_celery_task_marks_failed_on_unhandled_error(self):
+        from apps.ai_assistant.tasks import generate_assignment_ai_summary
+
+        with patch(
+            "apps.ai_assistant.tasks.analyze_assignment",
+            side_effect=ValueError("bad schema"),
+        ):
+            with self.assertRaises(ValueError):
+                generate_assignment_ai_summary(self.assignment.id)
+
+        summary = AiSummary.objects.get(assignment=self.assignment)
+        self.assertEqual(summary.status, AiSummary.AnalysisStatus.FAILED)
+        self.assertIn("ValueError: bad schema", summary.error_message)
+
+    def test_celery_task_retries_transient_error_and_succeeds(self):
+        from apps.ai_assistant.tasks import generate_assignment_ai_summary
+
+        expected = AiSummary.objects.create(
+            assignment=self.assignment,
+            summary="Recovered",
+            model="gemini-3.5-flash-lite",
+            status=AiSummary.AnalysisStatus.COMPLETED,
+        )
+        with patch(
+            "apps.ai_assistant.tasks.analyze_assignment",
+            side_effect=[TimeoutError("transient timeout"), expected],
+        ) as mock_analyze:
+            result = generate_assignment_ai_summary.delay(self.assignment.id).get()
+
+        self.assertEqual(mock_analyze.call_count, 2)
+        self.assertEqual(result["status"], AiSummary.AnalysisStatus.COMPLETED)
+
 
 

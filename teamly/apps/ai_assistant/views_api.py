@@ -6,14 +6,15 @@ from rest_framework.views import APIView
 from apps.assignments.models import Assignment
 from apps.assignments.serializers import PrioritySerializer, StatusSerializer, SubjectBriefSerializer
 from .advisor import (
-    analyze_assignment,
-    analyze_pending_assignments,
     estimate_assignment_study_profile,
     get_adopted_subtask_titles,
     get_assistant_workspace,
+    queue_assignment_analysis,
+    queue_pending_assignments,
     record_ai_feedback,
 )
 from .models import AiSummary
+from .tasks import analyze_pending_assignments_task, generate_assignment_ai_summary
 
 
 class WorkspaceAssignmentBriefSerializer(serializers.ModelSerializer):
@@ -65,6 +66,8 @@ def serialize_workspace_summary(summary: AiSummary, profile: dict) -> dict:
         "estimated_minutes": profile["estimated_minutes"],
         "study_tip": profile["study_tip"],
         "model": summary.model,
+        "status": summary.status,
+        "error_message": summary.error_message,
         "user_rating": latest_feedback.rating if latest_feedback else None,
         "created_at": summary.created_at,
     }
@@ -99,11 +102,21 @@ class AssistantAnalyzeApiView(APIView):
             id=assignment_id,
             user=request.user,
         )
-        summary = analyze_assignment(assignment)
+        force = bool(request.data.get("force", False))
+        summary, should_enqueue = queue_assignment_analysis(assignment, force=force)
+        if not should_enqueue:
+            profile = estimate_assignment_study_profile(assignment, summary)
+            return Response(
+                serialize_workspace_summary(summary, profile),
+                status=status.HTTP_200_OK,
+            )
+
+        generate_assignment_ai_summary.delay(assignment.id, force=force)
+        summary.refresh_from_db()
         profile = estimate_assignment_study_profile(assignment, summary)
         return Response(
             serialize_workspace_summary(summary, profile),
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_202_ACCEPTED,
         )
 
 
@@ -111,13 +124,22 @@ class AssistantAnalyzeAllApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        created = analyze_pending_assignments(request.user)
+        pending_ids = queue_pending_assignments(request.user)
+        if pending_ids:
+            analyze_pending_assignments_task.delay(request.user.id, assignment_ids=pending_ids)
+        queued_count = len(pending_ids)
         return Response(
             {
-                "analyzed_count": len(created),
-                "message": f"Generated AI study breakdowns for {len(created)} assignment(s).",
+                "queued_count": queued_count,
+                "analyzed_count": queued_count,
+                "status": "QUEUED" if queued_count else "IDLE",
+                "message": (
+                    f"Queued AI study breakdowns for {queued_count} assignment(s)."
+                    if queued_count
+                    else "No pending active assignments to analyze."
+                ),
             },
-            status=status.HTTP_200_OK,
+            status=status.HTTP_202_ACCEPTED if queued_count else status.HTTP_200_OK,
         )
 
 

@@ -278,3 +278,59 @@ class CeleryPeriodicSyncTests(TestCase):
         self.assertTrue(
             Assignment.objects.filter(user=self.student_ok, teams_id="asg-hook-2").exists()
         )
+
+    def test_sync_instruction_change_reanalyzes_existing_ai_summary_on_commit(self):
+        import datetime
+        from apps.academic.models import AcademicTerm, Subject
+        from apps.ai_assistant.advisor import analyze_assignment
+        from apps.ai_assistant.models import AiSummary
+        from apps.assignments.models import Assignment, Priority, Status
+        from apps.sync.ingestion import ingest_subject_assignments
+
+        term = AcademicTerm.objects.create(
+            name="Term Sync AI",
+            starts_on=datetime.date(2026, 8, 1),
+            ends_on=datetime.date(2026, 12, 20),
+            is_active=True,
+        )
+        subject = Subject.objects.create(
+            user=self.student_ok,
+            term=term,
+            name="CS 401",
+            teams_group_id="grp-sync-ai",
+        )
+        status_todo, _ = Status.objects.get_or_create(
+            code="NOT_STARTED", defaults={"label": "Not Started"}
+        )
+        priority_med, _ = Priority.objects.get_or_create(
+            code="MEDIUM", defaults={"rank": 2}
+        )
+        asg = Assignment.objects.create(
+            user=self.student_ok,
+            subject=subject,
+            status=status_todo,
+            priority=priority_med,
+            teams_id="teams-asg-reanalyze",
+            title="Project 1",
+            instructions="Initial instructions: build CLI.",
+        )
+        summary = analyze_assignment(asg)
+        old_hash = summary.content_hash
+
+        with self.captureOnCommitCallbacks(execute=True):
+            ingest_subject_assignments(
+                self.student_ok,
+                subject,
+                [
+                    {
+                        "id": "teams-asg-reanalyze",
+                        "displayName": "Project 1",
+                        "instructions": {"content": "<p>Updated: build REST API and tests.</p>"},
+                    }
+                ],
+            )
+
+        summary.refresh_from_db()
+        self.assertEqual(summary.status, AiSummary.AnalysisStatus.COMPLETED)
+        self.assertNotEqual(summary.content_hash, old_hash)
+        self.assertIn("REST API", summary.summary + str(summary.suggested_subtasks))

@@ -40,7 +40,16 @@ class SubtaskSerializer(serializers.ModelSerializer):
 class AiSummaryBriefSerializer(serializers.ModelSerializer):
     class Meta:
         model = AiSummary
-        fields = ("summary", "requirements", "deadlines", "suggested_subtasks", "model", "created_at")
+        fields = (
+            "summary",
+            "requirements",
+            "deadlines",
+            "suggested_subtasks",
+            "model",
+            "status",
+            "error_message",
+            "created_at",
+        )
 
 
 class AttachmentSerializer(serializers.ModelSerializer):

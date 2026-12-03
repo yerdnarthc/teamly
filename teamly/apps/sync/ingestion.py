@@ -257,6 +257,23 @@ def _sync_teams_attachments(
     return changed
 
 
+def _enqueue_stale_ai_reanalysis(assignment_ids: list[int]) -> None:
+    """Dispatches async AI re-analysis for assignments whose synced content changed."""
+    if not assignment_ids:
+        return
+    try:
+        from apps.ai_assistant.tasks import generate_assignment_ai_summary
+
+        for assignment_id in assignment_ids:
+            generate_assignment_ai_summary.delay(assignment_id)
+    except Exception:
+        logger.warning(
+            "Failed to enqueue AI re-analysis for assignment_ids=%s",
+            assignment_ids,
+            exc_info=True,
+        )
+
+
 def _invoke_post_ingestion_ai_hook(
     assignment_ids: list[int],
     *,
@@ -316,6 +333,7 @@ def ingest_subject_assignments(
     events_emitted = 0
     errors: list[str] = []
     created_assignment_ids: list[int] = []
+    stale_ai_assignment_ids: list[int] = []
 
     # Ensure default status and priority exist
     default_status, _ = Status.objects.get_or_create(
@@ -333,7 +351,7 @@ def ingest_subject_assignments(
     existing_by_teams_id = {
         a.teams_id: a
         for a in Assignment.objects.filter(user=user, teams_id__in=incoming_teams_ids)
-        .select_related("status", "user")
+        .select_related("status", "user", "ai_summary")
         .prefetch_related("attachments")
     }
 
@@ -396,6 +414,7 @@ def ingest_subject_assignments(
             else:
                 # 2. Existing Assignment: reconcile external source data
                 changed = False
+                content_changed = False
                 deadline_shifted = False
                 previous_due = assignment.due_at
 
@@ -410,10 +429,12 @@ def ingest_subject_assignments(
                 if assignment.title != title:
                     assignment.title = title
                     changed = True
+                    content_changed = True
 
                 if assignment.instructions != instructions:
                     assignment.instructions = instructions
                     changed = True
+                    content_changed = True
 
                 if assignment.due_at != due_at:
                     assignment.due_at = due_at
@@ -452,6 +473,11 @@ def ingest_subject_assignments(
                                 "updated_at",
                             ]
                         )
+                    if content_changed:
+                        from apps.ai_assistant.advisor import queue_reanalysis_if_stale
+
+                        if queue_reanalysis_if_stale(assignment):
+                            stale_ai_assignment_ids.append(assignment.id)
                     updated_count += 1
 
                     if deadline_shifted:
@@ -495,6 +521,10 @@ def ingest_subject_assignments(
                 updated_count=updated_count,
                 result=SyncRun.Result.SUCCESS,
             )
+
+        if stale_ai_assignment_ids:
+            queued_ids = list(stale_ai_assignment_ids)
+            transaction.on_commit(lambda ids=queued_ids: _enqueue_stale_ai_reanalysis(ids))
 
     _invoke_post_ingestion_ai_hook(created_assignment_ids, hook=post_ingestion_hook)
 

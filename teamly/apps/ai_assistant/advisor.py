@@ -5,7 +5,7 @@ import os
 import re
 
 from django.db import IntegrityError
-from django.db.models import Max, Prefetch
+from django.db.models import Max, Prefetch, Q
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
@@ -266,6 +266,60 @@ def analyze_assignment(
         },
     )
     return ai_summary
+
+
+def queue_assignment_analysis(assignment: Assignment, force: bool = False) -> tuple[AiSummary, bool]:
+    """
+    Prepares an Assignment for async AI analysis.
+    Returns (summary, should_enqueue): False when a COMPLETED summary matches content_hash.
+    """
+    content_hash = compute_content_hash(assignment.title, assignment.instructions)
+    existing = AiSummary.objects.filter(assignment=assignment).first()
+    if (
+        not force
+        and existing is not None
+        and existing.status == AiSummary.AnalysisStatus.COMPLETED
+        and existing.content_hash == content_hash
+        and bool(existing.summary)
+    ):
+        return existing, False
+
+    summary, _ = AiSummary.objects.update_or_create(
+        assignment=assignment,
+        defaults={
+            "status": AiSummary.AnalysisStatus.QUEUED,
+            "error_message": "",
+        },
+    )
+    return summary, True
+
+
+def queue_reanalysis_if_stale(assignment: Assignment) -> bool:
+    """Marks an existing AiSummary QUEUED when assignment content_hash is stale; returns True if queued."""
+    try:
+        existing = assignment.ai_summary
+    except AiSummary.DoesNotExist:
+        return False
+    if existing.content_hash == compute_content_hash(assignment.title, assignment.instructions):
+        return False
+    _, should_enqueue = queue_assignment_analysis(assignment)
+    return should_enqueue
+
+
+def queue_pending_assignments(user) -> list[int]:
+    """Marks active unanalyzed (or previously FAILED) assignments as QUEUED and returns their IDs."""
+    pending = list(
+        Assignment.objects.filter(user=user)
+        .exclude(status__code="COMPLETED")
+        .filter(Q(ai_summary__isnull=True) | Q(ai_summary__status=AiSummary.AnalysisStatus.FAILED))
+        .order_by("-priority__rank", "due_at")
+    )
+    queued_ids = []
+    for assignment in pending:
+        _, should_enqueue = queue_assignment_analysis(assignment)
+        if should_enqueue:
+            queued_ids.append(assignment.id)
+    return queued_ids
 
 
 def adopt_suggested_subtask(assignment: Assignment, suggestion_title: str) -> Subtask:
