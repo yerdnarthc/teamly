@@ -280,3 +280,136 @@ class NotificationPreferenceApiTests(TestCase):
                 self.assertEqual(resp.status_code, 200)
                 self.assertEqual(resp.data["lead_hours"], valid)
 
+
+class DevicePushTokenApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user_a = User.objects.create_user(
+            username="device_student_a",
+            email="device_a@univ.edu",
+            password="Password123!",
+        )
+        self.user_b = User.objects.create_user(
+            username="device_student_b",
+            email="device_b@univ.edu",
+            password="Password123!",
+        )
+        self.url = reverse("api_v1_notifications:devices")
+
+    def test_device_token_requires_authentication(self):
+        post_resp = self.client.post(
+            self.url,
+            {"token": "ExponentPushToken[unauth]", "platform": "android"},
+            format="json",
+        )
+        del_resp = self.client.delete(
+            self.url,
+            {"token": "ExponentPushToken[unauth]"},
+            format="json",
+        )
+        self.assertEqual(post_resp.status_code, 401)
+        self.assertEqual(del_resp.status_code, 401)
+
+    def test_register_device_push_token_creates_and_reactivates(self):
+        from apps.notifications.models import DevicePushToken
+
+        self.client.force_authenticate(user=self.user_a)
+        token_val = "ExponentPushToken[abc123]"
+
+        resp1 = self.client.post(
+            self.url,
+            {"token": token_val, "platform": "android"},
+            format="json",
+        )
+        self.assertEqual(resp1.status_code, 201)
+        self.assertEqual(resp1.data["token"], token_val)
+        self.assertEqual(resp1.data["platform"], "ANDROID")
+        self.assertTrue(resp1.data["is_active"])
+
+        row = DevicePushToken.objects.get(token=token_val)
+        first_seen = row.last_seen_at
+        row.is_active = False
+        row.save(update_fields=["is_active"])
+
+        resp2 = self.client.post(
+            self.url,
+            {"token": token_val, "platform": "ANDROID"},
+            format="json",
+        )
+        self.assertEqual(resp2.status_code, 200)
+        row.refresh_from_db()
+        self.assertTrue(row.is_active)
+        self.assertGreaterEqual(row.last_seen_at, first_seen)
+
+    def test_register_device_push_token_reassigns_across_users(self):
+        from apps.notifications.models import DevicePushToken
+
+        token_val = "ExponentPushToken[shared-device]"
+        self.client.force_authenticate(user=self.user_a)
+        self.client.post(
+            self.url, {"token": token_val, "platform": "ios"}, format="json"
+        )
+
+        self.client.force_authenticate(user=self.user_b)
+        resp = self.client.post(
+            self.url, {"token": token_val, "platform": "ios"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(DevicePushToken.objects.filter(token=token_val).count(), 1)
+        row = DevicePushToken.objects.get(token=token_val)
+        self.assertEqual(row.user, self.user_b)
+        self.assertEqual(row.platform, "IOS")
+        self.assertTrue(row.is_active)
+
+    def test_delete_device_push_token_deactivates_owned_only_and_is_idempotent(self):
+        from apps.notifications.models import DevicePushToken
+
+        token_val = "ExponentPushToken[owned-by-a]"
+        row = DevicePushToken.objects.create(
+            user=self.user_a,
+            token=token_val,
+            platform=DevicePushToken.Platform.ANDROID,
+            is_active=True,
+        )
+
+        # Other user cannot deactivate user_a's token
+        self.client.force_authenticate(user=self.user_b)
+        other_del = self.client.delete(
+            self.url, {"token": token_val}, format="json"
+        )
+        self.assertEqual(other_del.status_code, 204)
+        row.refresh_from_db()
+        self.assertTrue(row.is_active)
+
+        # Owner deactivates token
+        self.client.force_authenticate(user=self.user_a)
+        owner_del = self.client.delete(
+            self.url, {"token": token_val}, format="json"
+        )
+        self.assertEqual(owner_del.status_code, 204)
+        row.refresh_from_db()
+        self.assertFalse(row.is_active)
+
+        # Idempotent when already inactive or absent
+        repeat_del = self.client.delete(
+            self.url, {"token": token_val}, format="json"
+        )
+        absent_del = self.client.delete(
+            self.url, {"token": "ExponentPushToken[missing]"}, format="json"
+        )
+        self.assertEqual(repeat_del.status_code, 204)
+        self.assertEqual(absent_del.status_code, 204)
+
+    def test_register_device_push_token_rejects_invalid_payload(self):
+        self.client.force_authenticate(user=self.user_a)
+        blank_resp = self.client.post(
+            self.url, {"token": "   ", "platform": "android"}, format="json"
+        )
+        bad_platform_resp = self.client.post(
+            self.url,
+            {"token": "ExponentPushToken[x]", "platform": "symbian"},
+            format="json",
+        )
+        self.assertEqual(blank_resp.status_code, 400)
+        self.assertEqual(bad_platform_resp.status_code, 400)
+

@@ -1,7 +1,8 @@
 import datetime
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from .models import NotificationLog, NotificationPreference, Reminder
+from .models import DevicePushToken, NotificationLog, NotificationPreference, Reminder
 
 NOTIFICATION_KIND_NEW_ASSIGNMENT = "NEW_ASSIGNMENT"
 
@@ -213,3 +214,29 @@ def dismiss_user_reminder(user, reminder_id: int) -> bool:
     """Deletes a reminder owned by `user`. Returns True if deleted, False if not found."""
     deleted_count, _ = Reminder.objects.filter(id=reminder_id, user=user).delete()
     return deleted_count > 0
+
+
+def register_device_push_token(
+    user, *, token: str, platform: str = DevicePushToken.Platform.ANDROID
+) -> tuple[DevicePushToken, bool]:
+    """
+    Registers, reactivates, or reassigns an Expo push token to `user`.
+    Uniqueness on `token` ensures shared devices transfer ownership cleanly.
+    """
+    return DevicePushToken.objects.update_or_create(
+        token=token,
+        defaults={
+            "user": user,
+            "platform": platform,
+            "is_active": True,
+            "last_seen_at": timezone.now(),
+        },
+    )
+
+
+def deactivate_device_push_token(user, *, token: str) -> bool:
+    """Deactivates `token` only when owned by `user`. Returns True if any row was updated."""
+    updated = DevicePushToken.objects.filter(
+        user=user, token=token, is_active=True
+    ).update(is_active=False)
+    return updated > 0
