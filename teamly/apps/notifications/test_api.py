@@ -258,3 +258,25 @@ class NotificationPreferenceApiTests(TestCase):
             Reminder.objects.filter(user=self.user, is_sent=False).count(), 10
         )
 
+    def test_patch_lead_hours_rejects_out_of_range(self):
+        pref_url = reverse("api_v1_notifications:preferences")
+        for invalid in (0, -5, 169, 999999):
+            with self.subTest(lead_hours=invalid):
+                resp = self.client.patch(
+                    pref_url, {"lead_hours": invalid}, format="json"
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("lead_hours", resp.data)
+        pref = NotificationPreference.objects.get(user=self.user)
+        self.assertEqual(pref.lead_hours, 24)
+
+    def test_patch_lead_hours_accepts_boundaries(self):
+        pref_url = reverse("api_v1_notifications:preferences")
+        for valid in (1, 168):
+            with self.subTest(lead_hours=valid):
+                resp = self.client.patch(
+                    pref_url, {"lead_hours": valid}, format="json"
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.data["lead_hours"], valid)
+
