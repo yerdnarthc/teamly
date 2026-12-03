@@ -3,6 +3,7 @@ import { tokenStorage } from "../services/tokenStorage";
 import { apiClient, registerUnauthorizedHandler } from "../services/apiClient";
 import { queryClient } from "../services/queryClient";
 import { clearPendingNotificationQueue } from "../services/notificationCaptureService";
+import { deregisterPushTokenAsync } from "../services/pushNotificationService";
 import { useThemeStore } from "./themeStore";
 import { useAssignmentFilterStore } from "./assignmentFilterStore";
 import { usePasswordResetStore } from "./passwordResetStore";
@@ -60,6 +61,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
+    await deregisterPushTokenAsync();
     const refresh = await tokenStorage.getRefreshToken();
     const blacklistPromise = refresh
       ? apiClient

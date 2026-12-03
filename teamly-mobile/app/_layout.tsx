@@ -10,6 +10,7 @@ import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
 import { CaptureToastBanner } from "../src/components/CaptureToastBanner";
 import { queryClient, setupQueryLifecycle } from "@/services/queryClient";
 import { useNotificationCaptureBridge } from "@/hooks/useNotificationCaptureBridge";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
 import { useAuthStore } from "../src/stores/authStore";
 import { useLoadingOverlayStore } from "../src/stores/loadingOverlayStore";
@@ -58,6 +59,7 @@ export default function RootLayout() {
   useEffect(() => setupQueryLifecycle(), []);
 
   useNotificationCaptureBridge(isAuthenticated);
+  usePushNotifications(isAuthenticated);
 
   useEffect(() => {
     if (!isAuthLoading) {
