@@ -204,7 +204,7 @@ const WorkspaceSummaryCard = React.memo(function WorkspaceSummaryCard({
             AI Study Suggestions
           </Text>
 
-          {item.suggested_subtasks.slice(0, 4).map((suggestion, idx) => {
+          {item.suggested_subtasks.map((suggestion, idx) => {
             const isAdopted = adoptedSet.has(suggestion.toLowerCase().trim());
 
             return (
