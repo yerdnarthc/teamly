@@ -340,19 +340,25 @@ export default function NotificationHistoryScreen() {
                       haptic="selection"
                       onPress={() => setActiveTab(tab.key)}
                       containerClassName="flex-1"
-                      className={`min-h-[48px] rounded-[12px] items-center justify-center ${
-                        isSelected ? "bg-blue-600" : "bg-transparent"
-                      }`}
                     >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          isSelected
-                            ? "text-white"
-                            : "text-slate-600 dark:text-slate-300"
-                        }`}
+                      <View
+                        className="min-h-[48px] rounded-xl items-center justify-center"
+                        style={{
+                          borderRadius: 12,
+                          overflow: "hidden",
+                          backgroundColor: isSelected ? "#2563eb" : "transparent",
+                        }}
                       >
-                        {tab.label}
-                      </Text>
+                        <Text
+                          className={`text-xs font-semibold ${
+                            isSelected
+                              ? "text-white"
+                              : "text-slate-600 dark:text-slate-300"
+                          }`}
+                        >
+                          {tab.label}
+                        </Text>
+                      </View>
                     </PressableScale>
                   );
                 })}
