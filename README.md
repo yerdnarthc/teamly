@@ -1,38 +1,82 @@
-<p align="center">
-  <img width="320" src="teamly-mobile/assets/brand/teamly-horizontal-color.svg" alt="Teamly logo" />
-</p>
-
-<h1 align="center">Teamly — Your Timely Academic Assignment Assistant</h1>
+<a id="readme-top"></a>
 
 <div align="center">
 
-[![GitHub Issues](https://img.shields.io/github/issues/yerdnarthc/teamly.svg)](https://github.com/yerdnarthc/teamly/issues)
-[![GitHub Pull Requests](https://img.shields.io/github/issues-pr/yerdnarthc/teamly.svg)](https://github.com/yerdnarthc/teamly/pulls)
+[![Contributors][contributors-shield]][contributors-url]
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![Pull Requests][prs-shield]][prs-url]
 
 </div>
 
-<p align="center">
-  Centralize coursework from Microsoft Teams Education and manual entries into one student-controlled Android workspace—with assistive Gemini AI summaries, adoptable study subtasks, and timely deadline reminders.
-</p>
+<br />
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/teamly-horizontal-light.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="teamly-mobile/assets/brand/teamly-horizontal-color.svg" />
+    <img width="320" src="docs/assets/teamly-horizontal-light.svg" alt="Teamly logo" />
+  </picture>
 
----
+  <h3 align="center">Teamly — Your Timely Academic Assignment Assistant</h3>
 
-## Table of Contents
+  <p align="center">
+    Centralize coursework from Microsoft Teams Education and manual entries into one student-controlled Android workspace—with assistive Gemini AI summaries, adoptable study subtasks, and timely deadline reminders.
+    <br />
+    <a href="docs/PROJECT_CONTEXT.md"><strong>Explore the docs »</strong></a>
+    <br />
+    <br />
+    <a href="https://github.com/yerdnarthc/teamly/issues/new?template=bug_report.md">Report Bug</a>
+    &middot;
+    <a href="https://github.com/yerdnarthc/teamly/issues/new?template=feature_request.md">Request Feature</a>
+  </p>
+</div>
 
-- [About](#about)
-- [Getting Started](#getting-started)
-- [Running the Tests](#running-the-tests)
-- [Usage & API Surfaces](#usage--api-surfaces)
-- [Architecture & Repository Layout](#architecture--repository-layout)
-- [Deployment](#deployment)
-- [Built Using](#built-using)
-- [Documentation](#documentation)
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About The Project</a>
+      <ul>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#getting-started">Getting Started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#installing">Installing</a></li>
+        <li><a href="#environment-variables">Environment Variables</a></li>
+      </ul>
+    </li>
+    <li><a href="#running-the-tests">Running the Tests</a></li>
+    <li><a href="#usage--api-surfaces">Usage &amp; API Surfaces</a></li>
+    <li><a href="#architecture--repository-layout">Architecture &amp; Repository Layout</a></li>
+    <li><a href="#deployment">Deployment</a></li>
+    <li><a href="#documentation">Documentation</a></li>
+  </ol>
+</details>
 
-## About
+## About The Project
 
 University and college students often track assignments across multiple Microsoft Teams classes while managing personal tasks separately. Lengthy professor prompts bury key requirements, and manually copying tasks into a personal tracker breaks whenever instructions or due dates change.
 
 Teamly unifies Teams-synced coursework and manual assignments in a single **Soft Minimalist** Android app backed by a Django REST API. It strictly separates immutable **External Source Data** (title, instructions, due date, attachments from Microsoft Teams) from **Teamly-Managed Data** (status, priority, subtasks, personal notes, reminders, and AI breakdowns)—so background syncs never overwrite student progress, and AI stays strictly assistive with an explicit disclaimer.
+
+### Built With
+
+* [![Django][Django-shield]][Django-url]
+* [![DRF][DRF-shield]][DRF-url]
+* [![Celery][Celery-shield]][Celery-url]
+* [![Redis][Redis-shield]][Redis-url]
+* [![PostgreSQL][Postgres-shield]][Postgres-url]
+* [![Expo][Expo-shield]][Expo-url]
+* [![React Native][ReactNative-shield]][ReactNative-url]
+* [![TypeScript][TypeScript-shield]][TypeScript-url]
+* [![Tailwind CSS][Tailwind-shield]][Tailwind-url]
+* [![Google Gemini][Gemini-shield]][Gemini-url]
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Getting Started
 
@@ -85,7 +129,7 @@ Copy-Item .env.example .env
 npx expo start --dev-client
 ```
 
-#### 3. Environment Variables
+### Environment Variables
 
 All configuration templates live in `.env.example` files (never commit `.env`):
 
@@ -97,6 +141,8 @@ All configuration templates live in `.env.example` files (never commit `.env`):
   - `EXPO_PUBLIC_API_URL` — Django `/api/v1` base URL (defaults to `http://10.0.2.2:8000/api/v1` for the Android emulator; use your machine's LAN IP for physical devices).
 
 After setting `DATABASE_URL` in `teamly/.env`, run `python manage.py check` and `python manage.py migrate` from `teamly/` to provision tables in Supabase PostgreSQL.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Running the Tests
 
@@ -132,6 +178,8 @@ From the repository root:
 python -m unittest discover -s .github/scripts -p "test_*.py"
 ```
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Usage & API Surfaces
 
 Teamly runs as a **Coexisting Hybrid Architecture**: the Expo Android app and Django SSR web showcase share the exact same backend domain services (`teamly/apps/*`).
@@ -151,6 +199,8 @@ Teamly runs as a **Coexisting Hybrid Architecture**: the Expo Android app and Dj
 
 `/home/`, `/assignments/`, `/academic/`, `/assistant/`, `/sync/`, `/notifications/`, `/profile/`, `/accounts/`, `/login/`, `/register/`, `/settings/`, and `/admin/`.
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Architecture & Repository Layout
 
 ```text
@@ -169,12 +219,14 @@ teamly/                   # Repository root
 │   ├── __tests__/        # Jest + React Native Testing Library test suites
 │   ├── .maestro/         # Maestro Android E2E test flows
 │   └── .env.example      # Mobile environment template
-├── docs/                 # Architecture decision records (adr/), guides/, diagrams/, TECH_STACK.md, PROJECT_CONTEXT.md
+├── docs/                 # Architecture decision records (adr/), guides/, diagrams/, assets/, TECH_STACK.md, PROJECT_CONTEXT.md
 ├── DESIGN.md             # Authoritative Soft Minimalist visual design tokens & rules
 ├── PRODUCT.md            # Product positioning, capabilities, and constraints
 ├── GLOSSARY.md           # Canonical domain vocabulary
 └── CHANGELOG.md          # Generated release changelog (cliff.toml)
 ```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Deployment
 
@@ -185,14 +237,7 @@ teamly/                   # Repository root
   - `beat`: `celery -A teamly beat --loglevel=info`
 - **Mobile (Expo EAS):** Built and distributed via **EAS Build** (`.aab` / `.apk`) and **EAS Update** (OTA).
 
-## Built Using
-
-- [Django](https://www.djangoproject.com/) & [Django REST Framework](https://www.django-rest-framework.org/) — Backend API & SSR views
-- [SimpleJWT](https://django-rest-framework-simplejwt.readthedocs.io/) — Mobile JWT authentication
-- [Celery](https://docs.celeryq.dev/) & [Redis](https://redis.io/) — Background sync, AI extraction, and push reminder workers
-- [Supabase PostgreSQL](https://supabase.com/) — Production database via Session/Transaction Pooler
-- [Expo](https://expo.dev/) & [React Native](https://reactnative.dev/) — Android client (Expo Router, NativeWind v4, TanStack Query, Zustand, FlashList)
-- [Microsoft Graph](https://learn.microsoft.com/en-us/graph/) & [Google Gemini](https://ai.google.dev/) — Teams Education sync & assistive study breakdowns
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Documentation
 
@@ -202,3 +247,37 @@ teamly/                   # Repository root
 - **Domain Glossary:** [GLOSSARY.md](GLOSSARY.md)
 - **Agent Conventions:** [AGENTS.md](AGENTS.md) & [teamly-mobile/AGENTS.md](teamly-mobile/AGENTS.md)
 - **Release History:** [CHANGELOG.md](CHANGELOG.md)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+[contributors-shield]: https://img.shields.io/github/contributors/yerdnarthc/teamly.svg?style=for-the-badge
+[contributors-url]: https://github.com/yerdnarthc/teamly/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/yerdnarthc/teamly.svg?style=for-the-badge
+[forks-url]: https://github.com/yerdnarthc/teamly/network/members
+[stars-shield]: https://img.shields.io/github/stars/yerdnarthc/teamly.svg?style=for-the-badge
+[stars-url]: https://github.com/yerdnarthc/teamly/stargazers
+[issues-shield]: https://img.shields.io/github/issues/yerdnarthc/teamly.svg?style=for-the-badge
+[issues-url]: https://github.com/yerdnarthc/teamly/issues
+[prs-shield]: https://img.shields.io/github/issues-pr/yerdnarthc/teamly.svg?style=for-the-badge
+[prs-url]: https://github.com/yerdnarthc/teamly/pulls
+
+[Django-shield]: https://img.shields.io/badge/Django-092E20?style=for-the-badge&logo=django&logoColor=white
+[Django-url]: https://www.djangoproject.com/
+[DRF-shield]: https://img.shields.io/badge/Django_REST-ff1709?style=for-the-badge&logo=django&logoColor=white
+[DRF-url]: https://www.django-rest-framework.org/
+[Celery-shield]: https://img.shields.io/badge/Celery-37814A?style=for-the-badge&logo=celery&logoColor=white
+[Celery-url]: https://docs.celeryq.dev/
+[Redis-shield]: https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white
+[Redis-url]: https://redis.io/
+[Postgres-shield]: https://img.shields.io/badge/Supabase_PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white
+[Postgres-url]: https://supabase.com/
+[Expo-shield]: https://img.shields.io/badge/Expo-000020?style=for-the-badge&logo=expo&logoColor=white
+[Expo-url]: https://expo.dev/
+[ReactNative-shield]: https://img.shields.io/badge/React_Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB
+[ReactNative-url]: https://reactnative.dev/
+[TypeScript-shield]: https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white
+[TypeScript-url]: https://www.typescriptlang.org/
+[Tailwind-shield]: https://img.shields.io/badge/NativeWind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white
+[Tailwind-url]: https://www.nativewind.dev/
+[Gemini-shield]: https://img.shields.io/badge/Google_Gemini-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white
+[Gemini-url]: https://ai.google.dev/
