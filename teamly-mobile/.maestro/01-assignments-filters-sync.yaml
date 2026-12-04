@@ -17,6 +17,9 @@ appId: com.yerdnarthc.teamly.dev
 - tapOn:
     text: "In Progress"
     below: "Progress Status"
+- scrollUntilVisible:
+    element: "Apply Filters"
+    direction: DOWN
 - tapOn: "Apply Filters"
 - assertVisible: "Clear all"
 - tapOn: "Clear all"

@@ -28,6 +28,9 @@ appId: com.yerdnarthc.teamly.dev
 
 # Profile Tab + Rapid Notification Lead Time Coalescing Test
 - tapOn: "Profile"
+- tapOn:
+    text: "Allow"
+    optional: true
 - assertVisible: "Student Profile"
 - tapOn: "2h"
 - tapOn: "12h"

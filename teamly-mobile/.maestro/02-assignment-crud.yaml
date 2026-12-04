@@ -36,6 +36,14 @@ appId: com.yerdnarthc.teamly.dev
 - hideKeyboard
 - tapOn: "Add personal note"
 - assertVisible: "Review rubric before submitting"
+- tapOn: "Edit personal note"
+- inputText: " (updated)"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save personal note"
+    direction: DOWN
+- tapOn: "Save personal note"
+- assertVisible: ".*updated.*"
 - assertVisible:
     id: "assignment-attachments-section"
     optional: true
@@ -56,7 +64,9 @@ appId: com.yerdnarthc.teamly.dev
 # Back on detail screen -> Delete
 - assertVisible: "Maestro QA Edited"
 - takeScreenshot: "qa-02-detail-edited"
-- tapOn: "Delete assignment"
+- tapOn:
+    text: "Delete assignment"
+    enabled: true
 - tapOn: "Delete"
 
 # Back on Assignments
