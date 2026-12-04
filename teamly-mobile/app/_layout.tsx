@@ -1,11 +1,16 @@
 import "../global.css";
-import React, { useEffect } from "react";
-import { View } from "react-native";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { useColorScheme } from "nativewind";
+import { TIMING_PRESS } from "@/constants/motion";
 import { AppDialogHost } from "@/components/AppDialogHost";
 import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
 import { CaptureToastBanner } from "../src/components/CaptureToastBanner";
@@ -47,10 +52,9 @@ export default function RootLayout() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
-  const theme = useThemeStore((state) => state.theme);
+  const isThemeLoading = useThemeStore((state) => state.isLoading);
   const hydrateLocalTheme = useThemeStore((state) => state.hydrateLocalTheme);
   const loadTheme = useThemeStore((state) => state.loadTheme);
-  const { setColorScheme } = useColorScheme();
 
   useEffect(() => {
     void hydrateLocalTheme();
@@ -74,12 +78,27 @@ export default function RootLayout() {
     }
   }, [isAuthenticated, loadTheme]);
 
-  useEffect(() => {
-    setColorScheme(theme === "SYSTEM" ? "system" : theme === "DARK" ? "dark" : "light");
-  }, [theme, setColorScheme]);
-
   const isDark = useResolvedDark();
   const bgThemeColor = isDark ? "#090d16" : "#f1f5f9";
+  const prevBgColorRef = useRef(bgThemeColor);
+  const fadeOpacity = useSharedValue(0);
+  const fadeColor = useSharedValue(bgThemeColor);
+
+  useLayoutEffect(() => {
+    if (prevBgColorRef.current !== bgThemeColor) {
+      const prevBg = prevBgColorRef.current;
+      prevBgColorRef.current = bgThemeColor;
+      if (isThemeLoading) return;
+      fadeColor.value = prevBg;
+      fadeOpacity.value = 0.35;
+      fadeOpacity.value = withTiming(0, TIMING_PRESS);
+    }
+  }, [bgThemeColor, isThemeLoading, fadeColor, fadeOpacity]);
+
+  const themeFadeStyle = useAnimatedStyle(() => ({
+    opacity: fadeOpacity.value,
+    backgroundColor: fadeColor.value,
+  }));
 
   return (
     <View style={{ flex: 1, backgroundColor: bgThemeColor }}>
@@ -215,6 +234,10 @@ export default function RootLayout() {
               <CaptureToastBanner />
               <AppDialogHost />
               <BrandLoadingOverlay />
+              <Animated.View
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, themeFadeStyle]}
+              />
             </View>
           </ThemeProvider>
         </QueryClientProvider>

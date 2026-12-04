@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
+import { colorScheme } from "nativewind";
 import { apiClient } from "../services/apiClient";
 import { isAbortError } from "../hooks/useCoalescedMutation";
 
@@ -11,8 +12,23 @@ function isValidThemeMode(value: unknown): value is ThemeMode {
   return value === "SYSTEM" || value === "LIGHT" || value === "DARK";
 }
 
+function applyNativeWindScheme(mode: ThemeMode) {
+  colorScheme?.set?.(
+    mode === "SYSTEM" ? "system" : mode === "DARK" ? "dark" : "light"
+  );
+}
+
 function persistLocalTheme(mode: ThemeMode) {
-  void Promise.resolve(SecureStore.setItemAsync(THEME_STORAGE_KEY, mode)).catch(() => {});
+  const write = () => {
+    void Promise.resolve(SecureStore.setItemAsync(THEME_STORAGE_KEY, mode)).catch(
+      () => {}
+    );
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(write);
+  } else {
+    write();
+  }
 }
 
 interface ThemeState {
@@ -34,6 +50,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 
   setTheme: (mode: ThemeMode) => {
     const fallbackTheme = confirmedServerTheme ?? get().theme;
+    applyNativeWindScheme(mode);
     set({ theme: mode });
     persistLocalTheme(mode);
 
@@ -75,6 +92,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
         }
         if (isCurrent && !themeDebounceTimer) {
           const revertTo = confirmedServerTheme ?? fallbackTheme;
+          applyNativeWindScheme(revertTo);
           set({ theme: revertTo });
           persistLocalTheme(revertTo);
         }
@@ -86,6 +104,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     try {
       const cached = await SecureStore.getItemAsync(THEME_STORAGE_KEY);
       if (isValidThemeMode(cached)) {
+        applyNativeWindScheme(cached);
         set({ theme: cached, isLoading: false });
       }
     } catch {
@@ -99,6 +118,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
       const raw = res.data?.theme;
       const mode: ThemeMode = isValidThemeMode(raw) ? raw : "SYSTEM";
       confirmedServerTheme = mode;
+      applyNativeWindScheme(mode);
       persistLocalTheme(mode);
       set({ theme: mode, isLoading: false });
     } catch {
@@ -116,6 +136,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
       themeAbortController = null;
     }
     confirmedServerTheme = null;
+    applyNativeWindScheme("SYSTEM");
     void Promise.resolve(SecureStore.deleteItemAsync(THEME_STORAGE_KEY)).catch(() => {});
     set({ theme: "SYSTEM", isLoading: false });
   },
