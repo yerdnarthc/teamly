@@ -30,7 +30,7 @@ import {
   type DevSimulationResult,
   type DevSimulationScenario,
 } from "@/services/notificationCaptureDevHarness";
-import { isTeamlyDevBuild } from "@/utils/devGuard";
+import { isGraphSandboxEnabled } from "@/utils/devGuard";
 import { showAlertDialog } from "@/stores/dialogStore";
 
 const SANDBOX_ACTION_BUTTONS: {
@@ -88,7 +88,7 @@ const NOTIF_SIMULATION_BUTTONS: {
 ];
 
 export default function DeveloperToolsScreen() {
-  if (!isTeamlyDevBuild()) {
+  if (!isGraphSandboxEnabled()) {
     return null;
   }
   return <DeveloperToolsContent />;

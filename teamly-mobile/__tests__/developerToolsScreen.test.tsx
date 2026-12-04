@@ -192,16 +192,16 @@ describe("DeveloperToolsScreen", () => {
     }
   });
 
-  it("blocks rendering and service calls completely in preview and production builds", async () => {
+  it("allows preview builds and blocks production builds completely", async () => {
+    mockedGet.mockResolvedValue({ data: makeSandboxStatus() });
     (Constants as unknown as { expoConfig: Record<string, unknown> }).expoConfig = {
       scheme: "teamly-preview",
       android: { package: "com.yerdnarthc.teamly.preview" },
     };
     const previewTree = await renderWithQueryClient();
-    expect(previewTree.queryByTestId("developer-tools-screen")).toBeNull();
-    expect(mockedGet).not.toHaveBeenCalled();
-    await expect(fetchGraphSandboxStatus()).rejects.toThrow(/disabled/i);
+    expect(previewTree.queryByTestId("developer-tools-screen")).toBeTruthy();
 
+    mockedGet.mockClear();
     (Constants as unknown as { expoConfig: Record<string, unknown> }).expoConfig = {
       scheme: "teamly",
       android: { package: "com.yerdnarthc.teamly" },
@@ -209,6 +209,8 @@ describe("DeveloperToolsScreen", () => {
     process.env.APP_VARIANT = "production";
     const prodTree = await renderWithQueryClient();
     expect(prodTree.queryByTestId("developer-tools-screen")).toBeNull();
+    expect(mockedGet).not.toHaveBeenCalled();
+    await expect(fetchGraphSandboxStatus()).rejects.toThrow(/disabled/i);
     await expect(mutateGraphSandbox("drop_assignment")).rejects.toThrow(/disabled/i);
     await expect(runGraphSandboxSync()).rejects.toThrow(/disabled/i);
   });
