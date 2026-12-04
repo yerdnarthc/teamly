@@ -28,6 +28,7 @@ jobs:
       - name: Django system check
         env:
           SECRET_KEY: "ci-check-only-not-for-production"
+          ALLOWED_HOSTS: "localhost"
         run: python manage.py check
       - name: Django tests
         run: python manage.py test
