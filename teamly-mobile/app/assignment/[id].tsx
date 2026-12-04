@@ -73,6 +73,12 @@ interface Subtask {
   sort_order: number;
 }
 
+interface PersonalNote {
+  id: number;
+  body: string;
+  created_at: string;
+}
+
 interface AiSummary {
   summary: string;
   requirements: string[];
@@ -94,6 +100,7 @@ interface AssignmentDetail {
   priority: { id: number; code: string; rank: number };
   subject: { id: number; name: string; color: string } | null;
   subtasks: Subtask[];
+  notes?: PersonalNote[];
   attachments?: Attachment[];
   ai_summary: AiSummary | null;
 }
@@ -239,6 +246,9 @@ export default function AssignmentDetailScreen() {
   const [expandedSubtaskId, setExpandedSubtaskId] = useState<number | null>(null);
   const [adoptingTitle, setAdoptingTitle] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
+  const [newNoteBody, setNewNoteBody] = useState("");
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+  const [editingNoteBody, setEditingNoteBody] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<number | null>(null);
   const [editingSubtaskTitle, setEditingSubtaskTitle] = useState("");
   const prevAllDoneRef = useRef(false);
@@ -502,6 +512,126 @@ export default function AssignmentDetailScreen() {
     },
   });
 
+  // Mutation: Create personal note (optimistic frame-0 + in-place reconciliation)
+  const createNoteMutation = useMutation({
+    mutationFn: async ({ body }: { body: string; tempId: number }) => {
+      const res = await apiClient.post<PersonalNote>(`/assignments/${id}/notes/`, {
+        body,
+      });
+      return res.data;
+    },
+    onMutate: async ({ body, tempId }) => {
+      Haptics.selectionAsync().catch(() => {});
+      setNewNoteBody("");
+      await queryClient.cancelQueries({ queryKey: detailKey });
+      const previous = queryClient.getQueryData<AssignmentDetail>(detailKey);
+      if (previous) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, {
+          ...previous,
+          notes: [
+            { id: tempId, body, created_at: new Date().toISOString() },
+            ...(previous.notes ?? []),
+          ],
+        });
+      }
+      return { previous, tempId, body };
+    },
+    onSuccess: (created, _vars, context) => {
+      if (created?.id && context) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
+          current
+            ? {
+                ...current,
+                notes: (current.notes ?? []).map((n) =>
+                  n.id === context.tempId ? created : n
+                ),
+              }
+            : current
+        );
+      }
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(detailKey, context.previous);
+      }
+      if (context?.body) {
+        setNewNoteBody(context.body);
+      }
+      showAlertDialog("Error", "Could not save personal note.");
+    },
+  });
+
+  // Mutation: Update personal note (optimistic frame-0 + in-place reconciliation)
+  const updateNoteMutation = useMutation({
+    mutationFn: async ({ noteId, body }: { noteId: number; body: string }) => {
+      const res = await apiClient.patch<PersonalNote>(
+        `/assignments/notes/${noteId}/`,
+        { body }
+      );
+      return res.data;
+    },
+    onMutate: async ({ noteId, body }) => {
+      setEditingNoteId(null);
+      setEditingNoteBody("");
+      await queryClient.cancelQueries({ queryKey: detailKey });
+      const previous = queryClient.getQueryData<AssignmentDetail>(detailKey);
+      if (previous) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, {
+          ...previous,
+          notes: (previous.notes ?? []).map((n) =>
+            n.id === noteId ? { ...n, body } : n
+          ),
+        });
+      }
+      return { previous };
+    },
+    onSuccess: (updated) => {
+      if (updated?.id) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
+          current
+            ? {
+                ...current,
+                notes: (current.notes ?? []).map((n) =>
+                  n.id === updated.id ? updated : n
+                ),
+              }
+            : current
+        );
+      }
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(detailKey, context.previous);
+      }
+      showAlertDialog("Error", "Could not update personal note.");
+    },
+  });
+
+  // Mutation: Delete personal note (optimistic frame-0)
+  const deleteNoteMutation = useMutation({
+    mutationFn: async (noteId: number) => {
+      await apiClient.delete(`/assignments/notes/${noteId}/`);
+    },
+    onMutate: async (noteId) => {
+      Haptics.selectionAsync().catch(() => {});
+      await queryClient.cancelQueries({ queryKey: detailKey });
+      const previous = queryClient.getQueryData<AssignmentDetail>(detailKey);
+      if (previous) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, {
+          ...previous,
+          notes: (previous.notes ?? []).filter((n) => n.id !== noteId),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _noteId, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(detailKey, context.previous);
+      }
+      showAlertDialog("Error", "Could not delete personal note.");
+    },
+  });
+
   // Mutation: Adopt suggested AI subtask (optimistic frame-0 + in-place reconciliation)
   const adoptSubtaskMutation = useMutation({
     mutationFn: async ({ title }: { title: string; tempId: number }) => {
@@ -644,6 +774,18 @@ export default function AssignmentDetailScreen() {
     const cleaned = newSubtaskTitle.trim();
     if (!cleaned) return;
     createSubtaskMutation.mutate({ title: cleaned, tempId: nextTempIdRef.current-- });
+  };
+
+  const handleAddNote = () => {
+    const cleaned = newNoteBody.trim();
+    if (!cleaned) return;
+    createNoteMutation.mutate({ body: cleaned, tempId: nextTempIdRef.current-- });
+  };
+
+  const handleSaveNoteEdit = (noteId: number) => {
+    const cleaned = editingNoteBody.trim();
+    if (!cleaned || noteId < 0) return;
+    updateNoteMutation.mutate({ noteId, body: cleaned });
   };
 
   const handleSaveSubtaskEdit = (subtaskId: number) => {
@@ -1139,6 +1281,135 @@ export default function AssignmentDetailScreen() {
                 <Text className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {assignment.instructions || "No instructions provided."}
                 </Text>
+              </View>
+
+              <View
+                testID="assignment-notes-section"
+                className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6"
+              >
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="flex-row items-center">
+                    <View className="mr-2">
+                      <FileText size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+                    </View>
+                    <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                      Personal Notes
+                    </Text>
+                  </View>
+                  <SemanticBadge
+                    label={String(assignment.notes?.length ?? 0)}
+                    tone="neutral"
+                    mono
+                  />
+                </View>
+
+                <View className="flex-row items-center gap-2 mb-3.5">
+                  <TextInput
+                    testID="add-note-input"
+                    value={newNoteBody}
+                    onChangeText={setNewNoteBody}
+                    placeholder="Add a personal note..."
+                    placeholderTextColor={isDark ? "#94a3b8" : "#64748b"}
+                    returnKeyType="done"
+                    blurOnSubmit={false}
+                    onSubmitEditing={handleAddNote}
+                    className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-[12px] min-h-[48px] px-3.5 py-2.5 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                  />
+                  <AnimatedOpacityButton disabled={!newNoteBody.trim()}>
+                    <PressableScale
+                      testID="add-note-button"
+                      onPress={handleAddNote}
+                      disabled={!newNoteBody.trim()}
+                      accessibilityLabel="Add personal note"
+                      className="w-12 h-12 min-h-[48px] rounded-full bg-blue-600 justify-center items-center"
+                    >
+                      <Plus size={18} color="#ffffff" />
+                    </PressableScale>
+                  </AnimatedOpacityButton>
+                </View>
+
+                {(assignment.notes?.length ?? 0) > 0 ? (
+                  <View className="gap-2.5">
+                    {assignment.notes!.map((note) => {
+                      const isSyncingTemp = note.id < 0;
+                      const isEditingNote = editingNoteId === note.id;
+                      return (
+                        <View
+                          key={note.id}
+                          testID={`personal-note-${note.id}`}
+                          className="rounded-[12px] bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5"
+                        >
+                          {isEditingNote ? (
+                            <View className="flex-row items-center gap-2">
+                              <TextInput
+                                testID={`personal-note-edit-input-${note.id}`}
+                                value={editingNoteBody}
+                                onChangeText={setEditingNoteBody}
+                                autoFocus
+                                returnKeyType="done"
+                                onSubmitEditing={() => handleSaveNoteEdit(note.id)}
+                                className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] min-h-[48px] px-3 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                              />
+                              <PressableScale
+                                testID={`personal-note-save-${note.id}`}
+                                onPress={() => handleSaveNoteEdit(note.id)}
+                                accessibilityLabel="Save personal note"
+                                className="w-12 h-12 min-h-[48px] rounded-full bg-blue-600 justify-center items-center"
+                              >
+                                <Check size={16} color="#ffffff" />
+                              </PressableScale>
+                              <PressableScale
+                                onPress={() => {
+                                  Haptics.selectionAsync().catch(() => {});
+                                  setEditingNoteId(null);
+                                  setEditingNoteBody("");
+                                }}
+                                accessibilityLabel="Cancel editing personal note"
+                                className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
+                              >
+                                <X size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+                              </PressableScale>
+                            </View>
+                          ) : (
+                            <View className="flex-row items-center justify-between">
+                              <Text className="flex-1 text-sm text-slate-700 dark:text-slate-200 pr-2 leading-relaxed">
+                                {note.body}
+                              </Text>
+                              <View className="flex-row items-center">
+                                <PressableScale
+                                  testID={`personal-note-edit-${note.id}`}
+                                  disabled={isSyncingTemp}
+                                  onPress={() => {
+                                    Haptics.selectionAsync().catch(() => {});
+                                    setEditingNoteId(note.id);
+                                    setEditingNoteBody(note.body);
+                                  }}
+                                  accessibilityLabel="Edit personal note"
+                                  className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
+                                >
+                                  <Pencil size={15} color={isDark ? "#94a3b8" : "#64748b"} />
+                                </PressableScale>
+                                <PressableScale
+                                  testID={`personal-note-delete-${note.id}`}
+                                  disabled={isSyncingTemp}
+                                  onPress={() => deleteNoteMutation.mutate(note.id)}
+                                  accessibilityLabel="Delete personal note"
+                                  className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
+                                >
+                                  <Trash2 size={15} color="#e11d48" />
+                                </PressableScale>
+                              </View>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text className="text-sm text-slate-500 dark:text-slate-400 py-1">
+                    No personal notes yet. Jot down study reminders or clarifications above.
+                  </Text>
+                )}
               </View>
 
               {(assignment.attachments?.length ?? 0) > 0 && (
