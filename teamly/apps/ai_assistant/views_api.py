@@ -9,6 +9,7 @@ from .advisor import (
     estimate_assignment_study_profile,
     get_adopted_subtask_titles,
     get_assistant_workspace,
+    get_latest_feedback_rating,
     queue_assignment_analysis,
     queue_pending_assignments,
     record_ai_feedback,
@@ -47,12 +48,7 @@ class WorkspaceAssignmentBriefSerializer(serializers.ModelSerializer):
 def serialize_workspace_summary(summary: AiSummary, profile: dict) -> dict:
     assignment = summary.assignment
     adopted_titles = get_adopted_subtask_titles(assignment)
-    prefetched = getattr(summary, "_prefetched_objects_cache", {})
-    if "feedback" in prefetched:
-        feedback_items = list(summary.feedback.all())
-        latest_feedback = feedback_items[0] if feedback_items else None
-    else:
-        latest_feedback = summary.feedback.order_by("-created_at").first()
+    user_rating = get_latest_feedback_rating(summary)
 
     return {
         "id": summary.id,
@@ -68,7 +64,7 @@ def serialize_workspace_summary(summary: AiSummary, profile: dict) -> dict:
         "model": summary.model,
         "status": summary.status,
         "error_message": summary.error_message,
-        "user_rating": latest_feedback.rating if latest_feedback else None,
+        "user_rating": user_rating,
         "created_at": summary.created_at,
     }
 

@@ -18,7 +18,12 @@ from .serializers import (
     PersonalNoteSerializer,
     SubtaskSerializer,
 )
-from .services import create_subtask, reorder_assignment_subtasks
+from .services import (
+    create_personal_note,
+    create_subtask,
+    reorder_assignment_subtasks,
+    toggle_subtask,
+)
 
 
 class AssignmentPagination(PageNumberPagination):
@@ -189,7 +194,7 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         assignment = self.get_object()
         serializer = PersonalNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        note = PersonalNote.objects.create(
+        note = create_personal_note(
             assignment=assignment,
             body=serializer.validated_data["body"],
         )
@@ -259,6 +264,5 @@ class SubtaskToggleApiView(APIView):
             id=pk,
             assignment__user=request.user,
         )
-        subtask.is_done = not subtask.is_done
-        subtask.save(update_fields=["is_done"])
+        toggle_subtask(subtask)
         return Response(SubtaskSerializer(subtask).data, status=status.HTTP_200_OK)

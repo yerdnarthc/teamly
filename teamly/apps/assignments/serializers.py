@@ -3,7 +3,12 @@ from rest_framework import serializers
 from apps.academic.models import Subject
 from apps.ai_assistant.models import AiSummary, DeadlineHistory
 from .models import Assignment, Attachment, PersonalNote, Priority, Status, Subtask
-from .querysets import expand_priority_codes
+from .services import (
+    create_assignment,
+    resolve_priority,
+    resolve_status,
+    update_assignment,
+)
 
 
 class StatusSerializer(serializers.ModelSerializer):
@@ -179,25 +184,16 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_status_code(self, value):
-        if value == "NOT_STARTED":
-            status, _ = Status.objects.get_or_create(
-                code="NOT_STARTED", defaults={"label": "Not Started"}
-            )
-            return status
         try:
-            return Status.objects.get(code=value)
-        except Status.DoesNotExist:
-            raise serializers.ValidationError(f"Invalid status code: {value}")
+            return resolve_status(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
     def validate_priority_code(self, value):
-        priority = Priority.objects.filter(code__in=expand_priority_codes(value)).first()
-        if priority is None and value in expand_priority_codes("MEDIUM"):
-            priority, _ = Priority.objects.get_or_create(
-                code="MEDIUM", defaults={"rank": 2}
-            )
-        if priority is None:
-            raise serializers.ValidationError(f"Invalid priority code: {value}")
-        return priority
+        try:
+            return resolve_priority(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
     def validate_subject_id(self, value):
         if value is None:
@@ -209,41 +205,20 @@ class AssignmentCreateUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(f"Subject with id {value} not found for current user.")
 
     def create(self, validated_data):
-        user = self.context["request"].user
-        status = validated_data.pop("status_code", None)
-        if status is None:
-            status, _ = Status.objects.get_or_create(
-                code="NOT_STARTED", defaults={"label": "Not Started"}
-            )
-        priority = validated_data.pop("priority_code", None)
-        if priority is None:
-            priority = Priority.objects.filter(
-                code__in=expand_priority_codes("MEDIUM")
-            ).first()
-            if priority is None:
-                priority, _ = Priority.objects.get_or_create(
-                    code="MEDIUM", defaults={"rank": 2}
-                )
-        subject = validated_data.pop("subject_id", None)
-
-        return Assignment.objects.create(
-            user=user,
-            status=status,
-            priority=priority,
-            subject=subject,
+        return create_assignment(
+            user=self.context["request"].user,
+            status=validated_data.pop("status_code", None),
+            priority=validated_data.pop("priority_code", None),
+            subject=validated_data.pop("subject_id", None),
             **validated_data,
         )
 
     def update(self, instance, validated_data):
+        kwargs = {}
         if "status_code" in validated_data:
-            instance.status = validated_data.pop("status_code")
+            kwargs["status"] = validated_data.pop("status_code")
         if "priority_code" in validated_data:
-            instance.priority = validated_data.pop("priority_code")
+            kwargs["priority"] = validated_data.pop("priority_code")
         if "subject_id" in validated_data:
-            instance.subject = validated_data.pop("subject_id")
-
-        for attr, val in validated_data.items():
-            setattr(instance, attr, val)
-
-        instance.save()
-        return instance
+            kwargs["subject"] = validated_data.pop("subject_id")
+        return update_assignment(instance, **kwargs, **validated_data)
