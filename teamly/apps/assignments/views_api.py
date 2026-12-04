@@ -224,13 +224,24 @@ class SubtaskDetailApiView(APIView):
 class PersonalNoteDetailApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def delete(self, request, pk):
-        """Deletes an owned personal note."""
-        note = get_object_or_404(
+    def _get_owned_note(self, user, pk):
+        return get_object_or_404(
             PersonalNote,
             id=pk,
-            assignment__user=request.user,
+            assignment__user=user,
         )
+
+    def patch(self, request, pk):
+        """Updates the body of an owned personal note."""
+        note = self._get_owned_note(request.user, pk)
+        serializer = PersonalNoteSerializer(note, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk):
+        """Deletes an owned personal note."""
+        note = self._get_owned_note(request.user, pk)
         note.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

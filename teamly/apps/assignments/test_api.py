@@ -848,14 +848,29 @@ class AssignmentApiTests(TestCase):
         self.assertEqual(len(detail_resp.data["notes"]), 1)
         self.assertEqual(detail_resp.data["notes"][0]["body"], "Prof said skip Q3.")
 
-        # Another user cannot delete this note
+        # Another user cannot edit or delete this note
         other = User.objects.create_user(username="other_note_user", password="pw")
         self.client.force_authenticate(user=other)
         note_detail_url = reverse("api_v1_assignments:note-detail", args=[note_id])
+        self.assertEqual(
+            self.client.patch(note_detail_url, {"body": "Tamper"}, format="json").status_code,
+            404,
+        )
         self.assertEqual(self.client.delete(note_detail_url).status_code, 404)
 
-        # Owner can delete
+        # Owner can edit (non-blank) and delete
         self.client.force_authenticate(user=self.user)
+        self.assertEqual(
+            self.client.patch(note_detail_url, {"body": "   "}, format="json").status_code,
+            400,
+        )
+        patch_resp = self.client.patch(
+            note_detail_url,
+            {"body": "  Prof said skip Q3 and Q4.  "},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, 200)
+        self.assertEqual(patch_resp.data["body"], "Prof said skip Q3 and Q4.")
         self.assertEqual(self.client.delete(note_detail_url).status_code, 204)
         self.assertEqual(teams_asg.notes.count(), 0)
 

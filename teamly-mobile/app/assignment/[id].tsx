@@ -247,6 +247,8 @@ export default function AssignmentDetailScreen() {
   const [adoptingTitle, setAdoptingTitle] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [newNoteBody, setNewNoteBody] = useState("");
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+  const [editingNoteBody, setEditingNoteBody] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<number | null>(null);
   const [editingSubtaskTitle, setEditingSubtaskTitle] = useState("");
   const prevAllDoneRef = useRef(false);
@@ -559,6 +561,52 @@ export default function AssignmentDetailScreen() {
     },
   });
 
+  // Mutation: Update personal note (optimistic frame-0 + in-place reconciliation)
+  const updateNoteMutation = useMutation({
+    mutationFn: async ({ noteId, body }: { noteId: number; body: string }) => {
+      const res = await apiClient.patch<PersonalNote>(
+        `/assignments/notes/${noteId}/`,
+        { body }
+      );
+      return res.data;
+    },
+    onMutate: async ({ noteId, body }) => {
+      setEditingNoteId(null);
+      setEditingNoteBody("");
+      await queryClient.cancelQueries({ queryKey: detailKey });
+      const previous = queryClient.getQueryData<AssignmentDetail>(detailKey);
+      if (previous) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, {
+          ...previous,
+          notes: (previous.notes ?? []).map((n) =>
+            n.id === noteId ? { ...n, body } : n
+          ),
+        });
+      }
+      return { previous };
+    },
+    onSuccess: (updated) => {
+      if (updated?.id) {
+        queryClient.setQueryData<AssignmentDetail>(detailKey, (current) =>
+          current
+            ? {
+                ...current,
+                notes: (current.notes ?? []).map((n) =>
+                  n.id === updated.id ? updated : n
+                ),
+              }
+            : current
+        );
+      }
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(detailKey, context.previous);
+      }
+      showAlertDialog("Error", "Could not update personal note.");
+    },
+  });
+
   // Mutation: Delete personal note (optimistic frame-0)
   const deleteNoteMutation = useMutation({
     mutationFn: async (noteId: number) => {
@@ -732,6 +780,12 @@ export default function AssignmentDetailScreen() {
     const cleaned = newNoteBody.trim();
     if (!cleaned) return;
     createNoteMutation.mutate({ body: cleaned, tempId: nextTempIdRef.current-- });
+  };
+
+  const handleSaveNoteEdit = (noteId: number) => {
+    const cleaned = editingNoteBody.trim();
+    if (!cleaned || noteId < 0) return;
+    updateNoteMutation.mutate({ noteId, body: cleaned });
   };
 
   const handleSaveSubtaskEdit = (subtaskId: number) => {
@@ -1278,24 +1332,75 @@ export default function AssignmentDetailScreen() {
                   <View className="gap-2.5">
                     {assignment.notes!.map((note) => {
                       const isSyncingTemp = note.id < 0;
+                      const isEditingNote = editingNoteId === note.id;
                       return (
                         <View
                           key={note.id}
                           testID={`personal-note-${note.id}`}
-                          className="rounded-[12px] bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 flex-row items-center justify-between"
+                          className="rounded-[12px] bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5"
                         >
-                          <Text className="flex-1 text-sm text-slate-700 dark:text-slate-200 pr-2 leading-relaxed">
-                            {note.body}
-                          </Text>
-                          <PressableScale
-                            testID={`personal-note-delete-${note.id}`}
-                            disabled={isSyncingTemp}
-                            onPress={() => deleteNoteMutation.mutate(note.id)}
-                            accessibilityLabel="Delete personal note"
-                            className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
-                          >
-                            <Trash2 size={15} color="#e11d48" />
-                          </PressableScale>
+                          {isEditingNote ? (
+                            <View className="flex-row items-center gap-2">
+                              <TextInput
+                                testID={`personal-note-edit-input-${note.id}`}
+                                value={editingNoteBody}
+                                onChangeText={setEditingNoteBody}
+                                autoFocus
+                                returnKeyType="done"
+                                onSubmitEditing={() => handleSaveNoteEdit(note.id)}
+                                className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] min-h-[48px] px-3 text-sm text-[#090d16] dark:text-[#f8fafc]"
+                              />
+                              <PressableScale
+                                testID={`personal-note-save-${note.id}`}
+                                onPress={() => handleSaveNoteEdit(note.id)}
+                                accessibilityLabel="Save personal note"
+                                className="w-12 h-12 min-h-[48px] rounded-full bg-blue-600 justify-center items-center"
+                              >
+                                <Check size={16} color="#ffffff" />
+                              </PressableScale>
+                              <PressableScale
+                                onPress={() => {
+                                  Haptics.selectionAsync().catch(() => {});
+                                  setEditingNoteId(null);
+                                  setEditingNoteBody("");
+                                }}
+                                accessibilityLabel="Cancel editing personal note"
+                                className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
+                              >
+                                <X size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+                              </PressableScale>
+                            </View>
+                          ) : (
+                            <View className="flex-row items-center justify-between">
+                              <Text className="flex-1 text-sm text-slate-700 dark:text-slate-200 pr-2 leading-relaxed">
+                                {note.body}
+                              </Text>
+                              <View className="flex-row items-center">
+                                <PressableScale
+                                  testID={`personal-note-edit-${note.id}`}
+                                  disabled={isSyncingTemp}
+                                  onPress={() => {
+                                    Haptics.selectionAsync().catch(() => {});
+                                    setEditingNoteId(note.id);
+                                    setEditingNoteBody(note.body);
+                                  }}
+                                  accessibilityLabel="Edit personal note"
+                                  className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
+                                >
+                                  <Pencil size={15} color={isDark ? "#94a3b8" : "#64748b"} />
+                                </PressableScale>
+                                <PressableScale
+                                  testID={`personal-note-delete-${note.id}`}
+                                  disabled={isSyncingTemp}
+                                  onPress={() => deleteNoteMutation.mutate(note.id)}
+                                  accessibilityLabel="Delete personal note"
+                                  className="w-12 h-12 min-h-[48px] rounded-full bg-transparent justify-center items-center"
+                                >
+                                  <Trash2 size={15} color="#e11d48" />
+                                </PressableScale>
+                              </View>
+                            </View>
+                          )}
                         </View>
                       );
                     })}
