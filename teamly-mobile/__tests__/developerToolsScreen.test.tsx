@@ -315,6 +315,9 @@ describe("DeveloperToolsScreen", () => {
       expect(getByTestId("sandbox-sync-report-banner")).toBeTruthy();
       expect(getByText(/\+1 new/i)).toBeTruthy();
     });
+    expect(mockedPost).toHaveBeenCalledWith("/sync/teams/", undefined, {
+      timeout: 60000,
+    });
 
     for (const key of [
       "assignments",

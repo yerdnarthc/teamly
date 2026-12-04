@@ -3,8 +3,10 @@ import { View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 import AssignmentDetailScreen from "../app/assignment/[id]";
 import { apiClient } from "@/services/apiClient";
+import * as dialogStore from "@/stores/dialogStore";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -26,6 +28,10 @@ jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn().mockResolvedValue(undefined),
   selectionAsync: jest.fn().mockResolvedValue(undefined),
   ImpactFeedbackStyle: { Light: "Light", Medium: "Medium", Heavy: "Heavy" },
+}));
+
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn().mockResolvedValue({ type: "opened" }),
 }));
 
 jest.mock("lucide-react-native", () => ({
@@ -74,6 +80,7 @@ const BASE_ASSIGNMENT = {
     { id: 101, title: "Read starter code", is_done: false, sort_order: 0 },
     { id: 102, title: "Write unit tests", is_done: true, sort_order: 1 },
   ],
+  attachments: [],
   ai_summary: null,
 };
 
@@ -184,5 +191,75 @@ describe("AssignmentDetailScreen", () => {
     await waitFor(() => {
       expect(mockedDelete).toHaveBeenCalledWith("/assignments/subtasks/101/");
     });
+  });
+
+  it("renders read-only Teams attachments and updated instructions in the Brief tab and opens HTTP links in-app", async () => {
+    const mockedOpenBrowser = WebBrowser.openBrowserAsync as jest.Mock;
+    mockedOpenBrowser.mockResolvedValue({ type: "opened" });
+    const alertSpy = jest
+      .spyOn(dialogStore, "showAlertDialog")
+      .mockImplementation(() => {});
+
+    mockedGet.mockResolvedValueOnce({
+      data: {
+        ...BASE_ASSIGNMENT,
+        source: "TEAMS",
+        instructions:
+          "Implement round-robin scheduler.\n\n[Rev 2] Clarification: Include complexity analysis.",
+        attachments: [
+          {
+            id: 201,
+            label: "Updated_Grading_Rubric.pdf",
+            url_or_drive_id:
+              "https://university.sharepoint.com/sites/shared/Updated_Grading_Rubric_a1-r2.pdf",
+            kind: "RUBRIC",
+            added_by: "TEAMS",
+          },
+          {
+            id: 202,
+            label: "Starter_Repo_Id",
+            url_or_drive_id: "drive-item-999",
+            kind: "LINK",
+            added_by: "TEAMS",
+          },
+        ],
+      },
+    });
+
+    const { getByTestId, getByText, getAllByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText("Operating Systems Lab")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId("detail-tab-brief"));
+
+    await waitFor(() => {
+      expect(getByText(/\[Rev 2\] Clarification: Include complexity analysis\./)).toBeTruthy();
+      expect(getByTestId("assignment-attachments-section")).toBeTruthy();
+      expect(getByText("Updated_Grading_Rubric.pdf")).toBeTruthy();
+      expect(getByText("Rubric")).toBeTruthy();
+      expect(getAllByText("Read-only")).toHaveLength(2);
+      expect(getByText("Starter_Repo_Id")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId("attachment-item-201"));
+    expect(mockedOpenBrowser).toHaveBeenCalledWith(
+      "https://university.sharepoint.com/sites/shared/Updated_Grading_Rubric_a1-r2.pdf"
+    );
+
+    await fireEvent.press(getByTestId("attachment-item-202"));
+    expect(mockedOpenBrowser).toHaveBeenCalledTimes(1);
+
+    mockedOpenBrowser.mockRejectedValueOnce(new Error("Browser unavailable"));
+    await fireEvent.press(getByTestId("attachment-item-201"));
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith(
+        "Unable to Open Attachment",
+        "Check your connection or open this resource directly in Microsoft Teams."
+      );
+    });
+
+    alertSpy.mockRestore();
   });
 });

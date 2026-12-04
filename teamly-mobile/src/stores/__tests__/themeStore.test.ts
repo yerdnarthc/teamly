@@ -1,6 +1,13 @@
 import * as SecureStore from "expo-secure-store";
+import { colorScheme } from "nativewind";
 import { apiClient } from "../../services/apiClient";
 import { useThemeStore } from "../themeStore";
+
+jest.mock("nativewind", () => ({
+  colorScheme: {
+    set: jest.fn(),
+  },
+}));
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(),
@@ -17,6 +24,7 @@ jest.mock("../../services/apiClient", () => ({
 
 const mockedGet = apiClient.get as jest.Mock;
 const mockedPatch = apiClient.patch as jest.Mock;
+const mockedColorSchemeSet = colorScheme.set as jest.Mock;
 
 describe("useThemeStore", () => {
   beforeEach(() => {
@@ -60,6 +68,7 @@ describe("useThemeStore", () => {
 
     useThemeStore.getState().setTheme("DARK");
     expect(useThemeStore.getState().theme).toBe("DARK");
+    expect(mockedColorSchemeSet).toHaveBeenCalledWith("dark");
 
     await jest.advanceTimersByTimeAsync(300);
 
@@ -69,6 +78,7 @@ describe("useThemeStore", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
     expect(useThemeStore.getState().theme).toBe("LIGHT");
+    expect(mockedColorSchemeSet).toHaveBeenLastCalledWith("light");
   });
 
   it("does not roll back theme on abort errors", async () => {
@@ -90,8 +100,10 @@ describe("useThemeStore", () => {
     (SecureStore.getItemAsync as jest.Mock).mockResolvedValueOnce("DARK");
     await useThemeStore.getState().hydrateLocalTheme();
     expect(useThemeStore.getState()).toMatchObject({ theme: "DARK", isLoading: false });
+    expect(mockedColorSchemeSet).toHaveBeenCalledWith("dark");
 
     useThemeStore.getState().reset();
     expect(useThemeStore.getState()).toMatchObject({ theme: "SYSTEM", isLoading: false });
+    expect(mockedColorSchemeSet).toHaveBeenLastCalledWith("system");
   });
 });

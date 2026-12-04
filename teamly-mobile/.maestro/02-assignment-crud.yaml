@@ -14,12 +14,41 @@ appId: com.yerdnarthc.teamly.dev
     direction: DOWN
 - tapOn: "Create Assignment"
 
-# Alert dialog -> View Assignment
-- assertVisible: "Assignment created successfully!"
-- tapOn: "VIEW ASSIGNMENT"
-
-# Detail screen -> Edit
+# Direct navigation to Detail screen after creation
 - assertVisible: "Maestro QA Assignment"
+- assertVisible: "Study Progress"
+
+# Add a manual Subtask on Checklist tab
+- tapOn: "Add a study step..."
+- inputText: "Draft outline"
+- hideKeyboard
+- tapOn: "Add subtask"
+- assertVisible: "Draft outline"
+- assertVisible: "0/1"
+
+# Verify Brief tab (Original Instructions, Personal Notes, & Attachments when present)
+- tapOn:
+    id: "detail-tab-brief"
+- assertVisible: "Original Instructions"
+- assertVisible: "Personal Notes"
+- tapOn: "Add a personal note..."
+- inputText: "Review rubric before submitting"
+- hideKeyboard
+- tapOn: "Add personal note"
+- assertVisible: "Review rubric before submitting"
+- tapOn: "Edit personal note"
+- inputText: " (updated)"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save personal note"
+    direction: DOWN
+- tapOn: "Save personal note"
+- assertVisible: ".*updated.*"
+- assertVisible:
+    id: "assignment-attachments-section"
+    optional: true
+
+# Edit Assignment
 - tapOn: "Edit"
 - assertVisible: "Edit Assignment"
 - tapOn: "Maestro QA Assignment"
@@ -35,7 +64,9 @@ appId: com.yerdnarthc.teamly.dev
 # Back on detail screen -> Delete
 - assertVisible: "Maestro QA Edited"
 - takeScreenshot: "qa-02-detail-edited"
-- tapOn: "Delete assignment"
+- tapOn:
+    text: "Delete assignment"
+    enabled: true
 - tapOn: "Delete"
 
 # Back on Assignments

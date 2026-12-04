@@ -49,7 +49,7 @@ Use the `pr` skill template: `## Summary` (with an optional `Closes #<n>` line),
 
 Write the body outside the repo, using a slug where `/` becomes `-`:
 
-- Windows: `$env:TEMP/teamly-pr-<branch-slug>.md`
+- Windows: `$env:TEMP/teamly-pr-<branch-slug>.md` — **must be UTF-8 without BOM** (never use PowerShell 5.1 `Set-Content -Encoding UTF8` / `Out-File -Encoding utf8`, which prepend `\ufeff` and break `## Summary` in `pr_gate.py`; use your file-write tool or `[System.IO.File]::WriteAllText($path, $body, [System.Text.UTF8Encoding]::new($false))`).
 - POSIX: `/tmp/teamly-pr-<branch-slug>.md`
 
 Never write the body inside the repo: the next `but commit` would capture it.

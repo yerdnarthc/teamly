@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Switch, Text, View } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import { Switch, Text, TextInput, View } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -85,6 +85,7 @@ interface TimeStepperProps {
   isDark: boolean;
   onDec: () => void;
   onInc: () => void;
+  onCommitValue: (raw: string) => void;
 }
 
 function TimeStepper({
@@ -98,14 +99,28 @@ function TimeStepper({
   isDark,
   onDec,
   onInc,
+  onCommitValue,
 }: TimeStepperProps) {
   const iconColor = isDark ? "#f8fafc" : "#090d16";
+  const [draft, setDraft] = useState(displayValue);
+  const [isFocused, setIsFocused] = useState(false);
+  const draftRef = useRef(displayValue);
+  const lastCommittedRef = useRef<string | null>(null);
+
+  const commit = () => {
+    setIsFocused(false);
+    if (draftRef.current !== lastCommittedRef.current) {
+      onCommitValue(draftRef.current);
+    }
+    lastCommittedRef.current = null;
+  };
+
   return (
     <View className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] p-2 items-center">
       <Text className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
         {label}
       </Text>
-      <View className="flex-row items-center justify-between w-full">
+      <View className="flex-row items-center justify-between gap-2 w-full">
         <PressableScale
           testID={decTestID}
           haptic="selection"
@@ -115,12 +130,34 @@ function TimeStepper({
         >
           <Minus size={16} color={iconColor} />
         </PressableScale>
-        <Text
+        <TextInput
           testID={displayTestID}
-          className="text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
-        >
-          {displayValue}
-        </Text>
+          value={isFocused ? draft : displayValue}
+          onFocus={() => {
+            draftRef.current = displayValue;
+            lastCommittedRef.current = null;
+            setDraft(displayValue);
+            setIsFocused(true);
+          }}
+          onChangeText={(text) => {
+            const digits = text.replace(/\D/g, "");
+            draftRef.current = digits;
+            setDraft(digits);
+            if (digits.length === 2) {
+              lastCommittedRef.current = digits;
+              onCommitValue(digits);
+            } else {
+              lastCommittedRef.current = null;
+            }
+          }}
+          onBlur={commit}
+          onSubmitEditing={commit}
+          keyboardType="number-pad"
+          maxLength={2}
+          selectTextOnFocus
+          accessibilityLabel={label}
+          className="min-w-[48px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+        />
         <PressableScale
           testID={incTestID}
           haptic="selection"
@@ -207,6 +244,21 @@ export function DeadlinePickerCard({
   const stepMinute = (delta: number) => {
     const nextMin = (value.getMinutes() + delta + 60) % 60;
     setTime24(value.getHours(), nextMin);
+  };
+
+  const commitHour12 = (raw: string) => {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return;
+    const clamped12 = Math.min(12, Math.max(1, parsed));
+    const currentlyPm = value.getHours() >= 12;
+    const hour24 = (clamped12 % 12) + (currentlyPm ? 12 : 0);
+    setTime24(hour24, value.getMinutes());
+  };
+
+  const commitMinute = (raw: string) => {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return;
+    setTime24(value.getHours(), Math.min(59, Math.max(0, parsed)));
   };
 
   const setPeriod = (isPm: boolean) => {
@@ -549,6 +601,7 @@ export function DeadlinePickerCard({
                       isDark={isDark}
                       onDec={() => stepHour(-1)}
                       onInc={() => stepHour(1)}
+                      onCommitValue={commitHour12}
                     />
                     <TimeStepper
                       label="Minute"
@@ -559,8 +612,9 @@ export function DeadlinePickerCard({
                       decLabel="Decrease minute"
                       incLabel="Increase minute"
                       isDark={isDark}
-                      onDec={() => stepMinute(-5)}
-                      onInc={() => stepMinute(5)}
+                      onDec={() => stepMinute(-1)}
+                      onInc={() => stepMinute(1)}
+                      onCommitValue={commitMinute}
                     />
                   </View>
 

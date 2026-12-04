@@ -24,6 +24,7 @@ from apps.accounts import urls as accounts_urls
 urlpatterns = [
     path('admin/', admin.site.urls),
     # API v1 Endpoints (Headless Mobile Client)
+    path("api/v1/health/", include("apps.home.urls_api")),
     path("api/v1/auth/", include("apps.accounts.urls_api")),
     path("api/v1/profile/", include("apps.profile.urls_api")),
     path("api/v1/notifications/", include("apps.notifications.urls_api")),

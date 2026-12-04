@@ -7,6 +7,7 @@ django-anymail[resend]==15.3
 djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
 google-genai==3.7.0
+gunicorn==23.0.0
 psycopg==3.3.9
 psycopg-binary==3.3.9
 PyJWT==2.15.1

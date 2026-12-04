@@ -11,6 +11,7 @@ from django.test import SimpleTestCase
 from teamly.settings import (
     build_allowed_hosts,
     build_cache_config,
+    build_csrf_trusted_origins,
     build_database_config,
     build_secret_key,
     parse_bool_env,
@@ -137,7 +138,7 @@ class SecurityAndCacheSettingsTests(SimpleTestCase):
             ["api.teamly.app", "localhost", "10.0.2.2"],
         )
 
-    def test_build_allowed_hosts_defaults_for_dev_and_empty_for_prod(self):
+    def test_build_allowed_hosts_defaults_for_dev_and_raises_for_prod(self):
         self.assertEqual(
             build_allowed_hosts(raw_hosts="", debug=True, testing=False),
             ["localhost", "127.0.0.1", "10.0.2.2", "testserver"],
@@ -146,10 +147,15 @@ class SecurityAndCacheSettingsTests(SimpleTestCase):
             build_allowed_hosts(raw_hosts="", debug=False, testing=True),
             ["localhost", "127.0.0.1", "10.0.2.2", "testserver"],
         )
+        with self.assertRaises(ImproperlyConfigured):
+            build_allowed_hosts(raw_hosts="", debug=False, testing=False)
+
+    def test_build_csrf_trusted_origins_parses_comma_separated_list(self):
         self.assertEqual(
-            build_allowed_hosts(raw_hosts="", debug=False, testing=False),
-            [],
+            build_csrf_trusted_origins(raw_origins=" https://api.teamlyhq.app , , https://teamlyhq.app "),
+            ["https://api.teamlyhq.app", "https://teamlyhq.app"],
         )
+        self.assertEqual(build_csrf_trusted_origins(raw_origins=""), [])
 
     def test_build_cache_config_selects_locmem_when_testing_or_no_broker(self):
         self.assertEqual(

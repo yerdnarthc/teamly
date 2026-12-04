@@ -50,7 +50,13 @@ def build_allowed_hosts(*, raw_hosts: str, debug: bool, testing: bool) -> list[s
         return hosts
     if debug or testing:
         return ["localhost", "127.0.0.1", "10.0.2.2", "testserver"]
-    return []
+    raise ImproperlyConfigured(
+        "ALLOWED_HOSTS environment variable is required when DEBUG is False."
+    )
+
+
+def build_csrf_trusted_origins(*, raw_origins: str) -> list[str]:
+    return [o.strip() for o in (raw_origins or "").split(",") if o.strip()]
 
 
 def build_encryption_secret_key(
@@ -84,6 +90,21 @@ ALLOWED_HOSTS = build_allowed_hosts(
     debug=DEBUG,
     testing=TESTING,
 )
+
+CSRF_TRUSTED_ORIGINS = build_csrf_trusted_origins(
+    raw_origins=os.environ.get("CSRF_TRUSTED_ORIGINS", ""),
+)
+
+if not DEBUG and not TESTING:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = parse_bool_env(os.environ.get("SECURE_SSL_REDIRECT", "true"))
+    # Exempt internal PaaS readiness probes over HTTP from HTTPS redirect.
+    SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "31536000") or "31536000")
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
 
 
 # Application definition

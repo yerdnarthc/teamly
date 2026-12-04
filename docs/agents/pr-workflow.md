@@ -25,6 +25,7 @@ The maintainer owns every remote write and every PR state change. An agent must 
 - Open with `gh pr create --draft --base <base> --head <branch> --title "<title>" --body-file <scratch-file>`.
 - **Do not use `but pr new` for feature PRs.** `refs/heads/gitbutler/target` currently points at `main`'s commit, so `but pr new` would target `main` instead of `develop`. Passing `--base` to `gh pr create` states the base explicitly.
 - Write the PR body to an out-of-repo scratch file (for example `$env:TEMP/teamly-pr-<branch-slug>.md` on Windows or `/tmp/teamly-pr-<branch-slug>.md` on POSIX, where `<branch-slug>` replaces `/` with `-`). A body file inside the repo would be captured by the next `but commit`.
+- **Windows PowerShell 5.1 UTF-8 BOM trap:** Never write the scratch file with `Set-Content -Encoding UTF8` or `Out-File -Encoding utf8` — PowerShell 5.1 prepends a UTF-8 BOM (`\ufeff`), turning line 1 into `\ufeff## Summary` and failing `pr_gate.py` (`Missing required section: "## Summary"`). Write UTF-8 **without BOM** using your file-write tool or `[System.IO.File]::WriteAllText($path, $body, [System.Text.UTF8Encoding]::new($false))`.
 - Refuse to open a PR when `head == base`, when head is `main`, or when the branch has no commits ahead of base.
 
 ## Documentation ownership matrix
