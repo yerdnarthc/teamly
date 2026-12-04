@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.http import HttpResponse
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,6 +8,8 @@ from .demo_sandbox import (
     SandboxMutationError,
     get_sandbox_status_for_user,
     mutate_sandbox_for_user,
+    render_demo_resource_html,
+    resolve_demo_resource,
 )
 from .graph_client import (
     GraphApiError,
@@ -38,7 +41,8 @@ class SyncTeamsApiView(APIView):
         and returns a structured SyncReport.
         """
         try:
-            report = sync_teams_for_user(request.user)
+            demo_base_url = request.build_absolute_uri("/").rstrip("/")
+            report = sync_teams_for_user(request.user, demo_base_url=demo_base_url)
         except MicrosoftAccountNotConnectedError as exc:
             return Response(
                 {"error_code": "microsoft_not_connected", "detail": str(exc)},
@@ -268,3 +272,28 @@ class DemoSandboxMutateApiView(APIView):
             )
 
         return Response(result, status=status.HTTP_200_OK)
+
+
+class DemoSandboxResourceApiView(APIView):
+    """Serve allowlisted HTML previews for offline Graph sandbox attachments."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request, slug: str):
+        if not getattr(settings, "TEAMS_DEMO_FALLBACK", False):
+            return _demo_fallback_disabled_response()
+        resource = resolve_demo_resource(slug)
+        if resource is None:
+            return Response(
+                {
+                    "error_code": "demo_resource_not_found",
+                    "detail": "Unknown demo resource.",
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return HttpResponse(
+            render_demo_resource_html(resource),
+            content_type="text/html; charset=utf-8",
+            status=status.HTTP_200_OK,
+        )

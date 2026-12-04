@@ -83,6 +83,10 @@ export async function mutateGraphSandbox(
 
 export async function runGraphSandboxSync(): Promise<GraphSyncReport> {
   assertDevBuild();
-  const res = await apiClient.post<GraphSyncReport>("/sync/teams/");
+  const res = await apiClient.post<GraphSyncReport>(
+    "/sync/teams/",
+    undefined,
+    { timeout: 60000 }
+  );
   return res.data;
 }

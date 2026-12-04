@@ -255,6 +255,7 @@ def sync_teams_for_user(
     subject_id: int | None = None,
     http_transport: HttpTransport | None = None,
     now: datetime.datetime | None = None,
+    demo_base_url: str | None = None,
 ) -> dict:
     """
     Shared live Microsoft Graph Education sync service for API and SSR triggers.
@@ -267,7 +268,9 @@ def sync_teams_for_user(
         if getattr(settings, "TEAMS_DEMO_FALLBACK", False):
             return _run_graph_sync(
                 user,
-                OfflineGraphSandboxClient(user, now=current_now),
+                OfflineGraphSandboxClient(
+                    user, now=current_now, demo_base_url=demo_base_url
+                ),
                 subject_id=subject_id,
                 now=current_now,
             )

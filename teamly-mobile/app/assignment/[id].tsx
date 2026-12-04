@@ -13,6 +13,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { showAlertDialog } from "@/stores/dialogStore";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -59,6 +60,7 @@ import {
   optimisticallyRemoveAssignment,
   patchAssignmentSubtaskCounts,
   type AnalysisStatus,
+  type Attachment,
 } from "@/services/assignmentCache";
 import { queryKeys } from "@/services/queryKeys";
 import { apiClient } from "@/services/apiClient";
@@ -92,7 +94,19 @@ interface AssignmentDetail {
   priority: { id: number; code: string; rank: number };
   subject: { id: number; name: string; color: string } | null;
   subtasks: Subtask[];
+  attachments?: Attachment[];
   ai_summary: AiSummary | null;
+}
+
+const ATTACHMENT_KIND_LABELS: Record<string, string> = {
+  RUBRIC: "Rubric",
+  SPEC: "Spec",
+  TEMPLATE: "Template",
+  LINK: "Link",
+};
+
+function formatAttachmentKind(kind: string): string {
+  return ATTACHMENT_KIND_LABELS[kind.toUpperCase()] ?? kind;
 }
 
 type DetailTab = "checklist" | "brief" | "ai";
@@ -1112,19 +1126,93 @@ export default function AssignmentDetailScreen() {
           )}
 
           {activeTab === "brief" && (
-            <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
-              <View className="flex-row items-center mb-3">
-                <View className="mr-2">
-                  <FileText size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+            <>
+              <View className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6">
+                <View className="flex-row items-center mb-3">
+                  <View className="mr-2">
+                    <FileText size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+                  </View>
+                  <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                    Original Instructions
+                  </Text>
                 </View>
-                <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
-                  Original Instructions
+                <Text className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {assignment.instructions || "No instructions provided."}
                 </Text>
               </View>
-              <Text className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {assignment.instructions || "No instructions provided."}
-              </Text>
-            </View>
+
+              {(assignment.attachments?.length ?? 0) > 0 && (
+                <View
+                  testID="assignment-attachments-section"
+                  className="bg-white dark:bg-slate-900 p-5 rounded-[16px] mb-6"
+                >
+                  <View className="flex-row items-center justify-between mb-3">
+                    <View className="flex-row items-center">
+                      <View className="mr-2">
+                        <FileText size={16} color={isDark ? "#94a3b8" : "#64748b"} />
+                      </View>
+                      <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
+                        Attachments
+                      </Text>
+                    </View>
+                    <SemanticBadge
+                      label={String(assignment.attachments!.length)}
+                      tone="neutral"
+                      mono
+                    />
+                  </View>
+                  <View className="gap-2.5">
+                    {assignment.attachments!.map((att) => {
+                      const isHttpUrl = /^https?:\/\//i.test(att.url_or_drive_id);
+                      return (
+                        <PressableScale
+                          key={att.id}
+                          testID={`attachment-item-${att.id}`}
+                          disabled={!isHttpUrl}
+                          onPress={() => {
+                            if (!isHttpUrl) return;
+                            Haptics.selectionAsync().catch(() => {});
+                            WebBrowser.openBrowserAsync(att.url_or_drive_id).catch(
+                              () => {
+                                showAlertDialog(
+                                  "Unable to Open Attachment",
+                                  "Check your connection or open this resource directly in Microsoft Teams."
+                                );
+                              }
+                            );
+                          }}
+                          className="min-h-[48px] rounded-[12px] bg-slate-50 dark:bg-slate-800 px-3.5 py-3 flex-row items-center justify-between"
+                        >
+                          <View className="flex-1 pr-3">
+                            <Text
+                              className="text-sm font-semibold text-[#090d16] dark:text-[#f8fafc]"
+                              numberOfLines={2}
+                            >
+                              {att.label}
+                            </Text>
+                            <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+                              <SemanticBadge
+                                label={formatAttachmentKind(att.kind)}
+                                tone="neutral"
+                              />
+                              {att.added_by === "TEAMS" ? (
+                                <SemanticBadge label="Read-only" tone="info" />
+                              ) : null}
+                            </View>
+                          </View>
+                          {isHttpUrl ? (
+                            <ExternalLink
+                              size={16}
+                              color={isDark ? "#60a5fa" : "#2563eb"}
+                            />
+                          ) : null}
+                        </PressableScale>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </>
           )}
 
           {activeTab === "ai" &&

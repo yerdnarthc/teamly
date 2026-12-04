@@ -254,6 +254,14 @@ def _sync_teams_attachments(
             existing.save(update_fields=["label", "kind"])
             changed = True
 
+    stale_qs = Attachment.objects.filter(
+        assignment=assignment,
+        added_by=Attachment.AddedBy.TEAMS,
+    ).exclude(url_or_drive_id__in=seen_urls)
+    deleted_count, _ = stale_qs.delete()
+    if deleted_count:
+        changed = True
+
     return changed
 
 
