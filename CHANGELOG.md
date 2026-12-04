@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add Best-README-Template badges and light-mode logo variant
+- Add teamly presentation deck and presenton skill
 - Support inline editing of Personal Notes by @yerdnarthc
 - Add /api/v1/health/ readiness endpoint and prod packaging by @yerdnarthc
 - Add dev-only demo resource preview endpoint and dynamic host URLs by @yerdnarthc
@@ -55,7 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add application ERD by @yerdnarthc
 
 ### Changed
-- Load Roboto fonts via expo-font and map weights in Tailwind
+- Polish README.md and regenerate CHANGELOG.md
+- Move assignment and ai_assistant persistence/queries to services
+- Configure expo-splash-screen with Teamly logo
+- Enable graph sandbox in preview, fix edit status radius, and remove keystore card
+- Update CHANGELOG.md by @yerdnarthc
+- Load Roboto fonts via expo-font and map weights in Tailwind by @yerdnarthc
 - Merge pull request #102 from yerdnarthc/feat/mobile-brand-icons by @yerdnarthc in [#102](https://github.com/yerdnarthc/teamly/pull/102)
 - Update CHANGELOG.md by @yerdnarthc
 - Use Teamly brand app and notification icons by @yerdnarthc
@@ -184,8 +191,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial commit: Teamly Django auth foundation by @yerdnarthc
 
 ### Fixed
-- Stack TimeStepper vertically to preserve 48dp touch targets
-- Fix deadline picker layout, oauth banner auto-dismiss, and loading overlay timing
+- Send Expo push alerts with high priority
+- Scale down app and notification icons for circular safe zone
+- Stack TimeStepper vertically to preserve 48dp touch targets by @yerdnarthc
+- Fix deadline picker layout, oauth banner auto-dismiss, and loading overlay timing by @yerdnarthc
 - Update app.config plugin assertion for notification icon by @yerdnarthc
 - Finalize Maestro 01-04 fixes verified on teamly_pixel by @yerdnarthc
 - Exercise Personal Notes on Brief tab in flow 02 by @yerdnarthc

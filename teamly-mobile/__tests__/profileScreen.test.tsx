@@ -78,6 +78,7 @@ jest.mock("@/components/TeamlyLogo", () => ({
 
 jest.mock("@/utils/devGuard", () => ({
   isTeamlyDevBuild: () => false,
+  isGraphSandboxEnabled: () => false,
 }));
 
 jest.mock("@/services/pushNotificationService", () => ({

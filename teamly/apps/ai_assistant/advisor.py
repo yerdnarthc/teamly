@@ -446,6 +446,17 @@ def get_adopted_subtask_titles(assignment: Assignment) -> list[str]:
     return [s.title.lower().strip() for s in assignment.subtasks.all()]
 
 
+def get_latest_feedback_rating(summary: AiSummary) -> int | None:
+    """Returns the most recent feedback rating for an AI summary, using prefetched rows when available."""
+    prefetched = getattr(summary, "_prefetched_objects_cache", {})
+    if "feedback" in prefetched:
+        feedback_items = list(summary.feedback.all())
+        latest = feedback_items[0] if feedback_items else None
+    else:
+        latest = summary.feedback.order_by("-created_at").first()
+    return latest.rating if latest else None
+
+
 def get_assistant_workspace(user) -> dict:
     """Builds the full AI Study Workspace payload (insights, summaries, unanalyzed)."""
     summaries = list(

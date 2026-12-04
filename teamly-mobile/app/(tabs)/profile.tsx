@@ -20,7 +20,6 @@ import {
   Moon,
   Sun,
   Smartphone,
-  Shield,
   Bell,
   GraduationCap,
   CheckCircle2,
@@ -40,7 +39,7 @@ import {
 import { SemanticBadge } from "@/components/SemanticBadge";
 import { useResolvedDark } from "@/hooks/useResolvedDark";
 import { queryKeys } from "@/services/queryKeys";
-import { isTeamlyDevBuild } from "@/utils/devGuard";
+import { isGraphSandboxEnabled, isTeamlyDevBuild } from "@/utils/devGuard";
 import { useCoalescedMutation } from "../../src/hooks/useCoalescedMutation";
 import { useAuthStore } from "../../src/stores/authStore";
 import { showAlertDialog } from "@/stores/dialogStore";
@@ -603,8 +602,8 @@ export default function ProfileScreen() {
           {/* 6. Android Notification Capture Card */}
           <NotificationCaptureCard isDark={isDark} />
 
-          {/* 6b. Teamly (Dev) Developer Tools Entry Row */}
-          {isTeamlyDevBuild() ? (
+          {/* 6b. Teamly Dev/Preview Developer Tools Entry Row */}
+          {isGraphSandboxEnabled() ? (
             <PressableScale
               testID="profile-developer-tools-row"
               haptic="selection"
@@ -621,7 +620,11 @@ export default function ProfileScreen() {
                     <Text className="text-base font-bold text-[#090d16] dark:text-[#f8fafc]">
                       Developer Tools
                     </Text>
-                    <SemanticBadge label="TEAMLY (DEV)" tone="info" mono />
+                    <SemanticBadge
+                      label={isTeamlyDevBuild() ? "TEAMLY (DEV)" : "PREVIEW"}
+                      tone="info"
+                      mono
+                    />
                   </View>
                   <Text className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Graph Education sandbox &amp; Notification simulator
@@ -632,22 +635,7 @@ export default function ProfileScreen() {
             </PressableScale>
           ) : null}
 
-          {/* 7. Security & Hardware Keystore Info */}
-          <View className="bg-white dark:bg-slate-900 rounded-[16px] p-4 mb-5">
-            <View className="flex-row items-center p-1">
-              <Shield size={18} color={isDark ? "#60a5fa" : "#2563eb"} />
-              <View className="ml-3">
-                <Text className="text-xs font-semibold text-[#090d16] dark:text-[#f8fafc]">
-                  JWT Hardware Keystore
-                </Text>
-                <Text className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Encrypted via Expo SecureStore with automatic token refresh
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* 8. Logout Button */}
+          {/* 7. Logout Button */}
           <PressableScale
             testID="profile-logout-button"
             haptic="medium"

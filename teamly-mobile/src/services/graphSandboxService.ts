@@ -1,5 +1,5 @@
 import { apiClient } from "@/services/apiClient";
-import { isTeamlyDevBuild } from "@/utils/devGuard";
+import { isGraphSandboxEnabled } from "@/utils/devGuard";
 
 export type GraphSandboxAction =
   | "drop_assignment"
@@ -48,8 +48,8 @@ export interface GraphSyncReport {
 }
 
 function assertDevBuild(): void {
-  if (!isTeamlyDevBuild()) {
-    throw new Error("Graph sandbox is disabled outside Teamly (Dev) builds.");
+  if (!isGraphSandboxEnabled()) {
+    throw new Error("Graph sandbox is disabled outside Teamly Dev/Preview builds.");
   }
 }
 

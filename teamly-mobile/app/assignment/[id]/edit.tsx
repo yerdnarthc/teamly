@@ -383,7 +383,10 @@ export default function EditAssignmentScreen() {
               control={control}
               name="statusCode"
               render={({ field: { onChange, value } }) => (
-                <View className="flex-row bg-white dark:bg-slate-900 p-1.5 rounded-[12px] gap-1.5">
+                <View
+                  style={{ borderRadius: 12 }}
+                  className="flex-row bg-white dark:bg-slate-900 p-1.5 rounded-[12px] gap-1.5"
+                >
                   {STATUS_OPTIONS.map((opt) => {
                     const isSelected = value === opt.code;
                     return (
@@ -392,17 +395,22 @@ export default function EditAssignmentScreen() {
                         testID={`edit-status-${opt.code}`}
                         onPress={() => onChange(opt.code)}
                         containerClassName="flex-1"
-                        className={`min-h-[48px] rounded-[8px] items-center justify-center ${
-                          isSelected ? "bg-blue-600" : "bg-transparent"
-                        }`}
+                        className="rounded-[8px] overflow-hidden"
                       >
-                        <Text
-                          className={`text-xs font-semibold ${
-                            isSelected ? "text-white" : "text-slate-600 dark:text-slate-300"
+                        <View
+                          style={{ borderRadius: 8 }}
+                          className={`min-h-[48px] rounded-[8px] items-center justify-center ${
+                            isSelected ? "bg-blue-600" : "bg-transparent"
                           }`}
                         >
-                          {opt.label}
-                        </Text>
+                          <Text
+                            className={`text-xs font-semibold ${
+                              isSelected ? "text-white" : "text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            {opt.label}
+                          </Text>
+                        </View>
                       </PressableScale>
                     );
                   })}
