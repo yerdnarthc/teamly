@@ -89,6 +89,7 @@ export default function ProfileScreen() {
   const setTheme = useThemeStore((s) => s.setTheme);
   const isDark = useResolvedDark();
 
+  const [pressedTheme, setPressedTheme] = useState<ThemeMode | null>(null);
   const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null);
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
   const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -203,6 +204,7 @@ export default function ProfileScreen() {
   }, [logout, router]);
 
   const handleSelectTheme = (mode: ThemeMode) => {
+    setPressedTheme(null);
     if (mode === theme) return;
     setTheme(mode);
   };
@@ -520,11 +522,16 @@ export default function ProfileScreen() {
                 ] as const
               ).map(({ mode, label, Icon }) => {
                 const isSelected = theme === mode;
+                const isPressed = pressedTheme === mode && !isSelected;
                 return (
                   <PressableScale
                     key={mode}
                     testID={`profile-theme-${mode}`}
                     haptic="selection"
+                    onPressIn={() => setPressedTheme(mode)}
+                    onPressOut={() =>
+                      setPressedTheme((cur) => (cur === mode ? null : cur))
+                    }
                     onPress={() => handleSelectTheme(mode)}
                     containerClassName="flex-1"
                     className="min-h-[48px] rounded-[10px] items-center justify-center overflow-hidden"
@@ -532,7 +539,11 @@ export default function ProfileScreen() {
                     <View
                       style={{ borderRadius: 10 }}
                       className={`w-full min-h-[48px] rounded-[10px] flex-row items-center justify-center ${
-                        isSelected ? "bg-blue-600" : "bg-transparent"
+                        isSelected
+                          ? "bg-blue-600"
+                          : isPressed
+                            ? "bg-blue-600/15"
+                            : "bg-transparent"
                       }`}
                     >
                       <Icon

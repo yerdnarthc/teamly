@@ -54,6 +54,7 @@ export function PressableScale({
       disabled={disabled}
       hitSlop={8}
       pressRetentionOffset={16}
+      unstable_pressDelay={0}
       className={containerClassName}
       onPressIn={(event) => {
         if (!disabled) {
