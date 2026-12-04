@@ -19,6 +19,8 @@ teamly/                   # Repo root
     templates/            # Shared base.html + SSR feature templates
     static/               # Feature-scoped static assets
     .env.example          # Backend env template (copy to teamly/.env)
+    Procfile              # PaaS release, web (gunicorn), worker, and beat processes
+    Dockerfile            # Production container image for Gunicorn web runtime
   teamly-mobile/          # Expo React Native client
     app/                  # Expo Router screens and layouts
     src/                  # Components, constants, hooks, schemas, services, stores (@/*)
@@ -44,6 +46,7 @@ cd teamly
 pip install -r requirements.txt
 Copy-Item .env.example .env   # Configure DATABASE_URL, RESEND_API_KEY, CELERY_BROKER_URL (optional for local dev)
 python manage.py check
+python manage.py check --deploy   # With DEBUG=False, SECRET_KEY, and ALLOWED_HOSTS set
 python manage.py migrate
 python manage.py runserver 0.0.0.0:8000
 ```
@@ -76,7 +79,7 @@ npx expo start --dev-client
 Run mobile quality checks & tests (from `teamly-mobile/`):
 
 ```powershell
-npm run lint
+npm run lint -- --max-warnings=0
 npm run typecheck
 npm test
 npx expo-doctor
@@ -98,9 +101,10 @@ After setting `DATABASE_URL` in `teamly/.env`, run `python manage.py check` and 
 ## API & Web Surfaces
 
 - **REST API (`/api/v1/`)**:
+  - `/api/v1/health/` — Unauthenticated readiness probe verifying database and Redis broker connectivity (`200` / `503`).
   - `/api/v1/auth/` — SimpleJWT token obtain/refresh/blacklist, registration, account preferences (`ThemeMode`), and 3-step OTP **Account Recovery**.
   - `/api/v1/profile/` — Student academic profile and connected Microsoft account status.
-  - `/api/v1/assignments/` — Assignment CRUD, filtering/sorting, workload metrics, subtask CRUD & reordering, and AI subtask adoption.
+  - `/api/v1/assignments/` — Assignment CRUD, filtering/sorting, workload metrics, subtask CRUD & reordering, personal notes, and AI subtask adoption.
   - `/api/v1/academic/` — Enrolled **Subjects** and **Academic Terms**.
   - `/api/v1/assistant/` — AI study workspace, analysis triggers, and feedback ratings.
   - `/api/v1/sync/` — Microsoft Teams synchronization trigger and sync diagnostics/event stream.
