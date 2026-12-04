@@ -116,17 +116,17 @@ function TimeStepper({
   };
 
   return (
-    <View className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] p-1.5 items-center">
+    <View className="bg-white dark:bg-slate-900 rounded-[12px] p-2 items-center">
       <Text className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
         {label}
       </Text>
-      <View className="flex-row items-center justify-between gap-1 w-full">
+      <View className="flex-row items-center justify-between gap-2 w-full">
         <PressableScale
           testID={decTestID}
           haptic="selection"
           onPress={onDec}
           accessibilityLabel={decLabel}
-          className="w-10 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
+          className="min-w-[48px] min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
         >
           <Minus size={16} color={iconColor} />
         </PressableScale>
@@ -156,14 +156,14 @@ function TimeStepper({
           maxLength={2}
           selectTextOnFocus
           accessibilityLabel={label}
-          className="flex-1 min-w-[28px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+          className="flex-1 min-w-[48px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
         />
         <PressableScale
           testID={incTestID}
           haptic="selection"
           onPress={onInc}
           accessibilityLabel={incLabel}
-          className="w-10 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
+          className="min-w-[48px] min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
         >
           <Plus size={16} color={iconColor} />
         </PressableScale>
@@ -591,7 +591,7 @@ export function DeadlinePickerCard({
                     })}
                   </View>
 
-                  <View className="flex-row items-center gap-2">
+                  <View className="gap-2">
                     <TimeStepper
                       label="Hour"
                       displayValue={padTwo(displayHour12)}
