@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import * as dialogStore from "../src/stores/dialogStore";
 import { MicrosoftAccountCard } from "../src/components/MicrosoftAccountCard";
 import {
@@ -101,6 +101,44 @@ describe("MicrosoftAccountCard", () => {
       expect(getByTestId("microsoft-oauth-error-banner")).toBeTruthy();
       expect(getByText(/IT admin needs to approve/i)).toBeTruthy();
     });
+  });
+
+  it("auto-dismisses the OAuth error banner after 5 seconds", async () => {
+    jest.useFakeTimers();
+    try {
+      mockedConnect.mockRejectedValueOnce(
+        new Error("Microsoft OAuth is not configured on this server yet.")
+      );
+
+      const { getByTestId, queryByTestId } = await render(
+        <MicrosoftAccountCard
+          account={{
+            is_connected: false,
+            teams_user_id: "",
+            tenant_id: "",
+            connected_at: null,
+            needs_reconnect: false,
+          }}
+          isDark={false}
+          onStatusChanged={jest.fn()}
+          onOpenDiagnostics={jest.fn()}
+        />
+      );
+
+      await act(async () => {
+        fireEvent.press(getByTestId("microsoft-connect-button"));
+      });
+
+      expect(getByTestId("microsoft-oauth-error-banner")).toBeTruthy();
+
+      await act(async () => {
+        jest.advanceTimersByTime(5000);
+      });
+
+      expect(queryByTestId("microsoft-oauth-error-banner")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("renders connected state with tenant metadata and confirms Disconnect", async () => {

@@ -79,12 +79,11 @@ export default function LoginScreen() {
 
     setFieldErrors({});
     setLoading(true);
-    useLoadingOverlayStore.getState().show("sign-in");
     try {
       await login(cleanUsername, password);
+      useLoadingOverlayStore.getState().show("sign-in");
       router.replace("/(tabs)");
     } catch (err: unknown) {
-      useLoadingOverlayStore.getState().hide();
       const { formError: nextFormError, fieldErrors: nextFieldErrors } =
         resolveLoginError(err);
       if (Object.keys(nextFieldErrors).length > 0) {

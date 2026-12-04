@@ -116,17 +116,17 @@ function TimeStepper({
   };
 
   return (
-    <View className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] p-2 items-center">
+    <View className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] p-1.5 items-center">
       <Text className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
         {label}
       </Text>
-      <View className="flex-row items-center justify-between gap-2 w-full">
+      <View className="flex-row items-center justify-between gap-1 w-full">
         <PressableScale
           testID={decTestID}
           haptic="selection"
           onPress={onDec}
           accessibilityLabel={decLabel}
-          className="min-w-[48px] min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
+          className="w-10 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
         >
           <Minus size={16} color={iconColor} />
         </PressableScale>
@@ -156,14 +156,14 @@ function TimeStepper({
           maxLength={2}
           selectTextOnFocus
           accessibilityLabel={label}
-          className="min-w-[48px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+          className="flex-1 min-w-[28px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
         />
         <PressableScale
           testID={incTestID}
           haptic="selection"
           onPress={onInc}
           accessibilityLabel={incLabel}
-          className="min-w-[48px] min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
+          className="w-10 min-h-[48px] rounded-[8px] bg-slate-100 dark:bg-slate-800 items-center justify-center"
         >
           <Plus size={16} color={iconColor} />
         </PressableScale>
@@ -350,13 +350,14 @@ export function DeadlinePickerCard({
                   testID={`deadline-preset-${preset.days}`}
                   haptic="selection"
                   onPress={() => applyQuickPreset(preset.days)}
-                  className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
+                  className={`px-3 min-h-[48px] rounded-[8px] justify-center ${
                     isPresetActive
                       ? "bg-blue-600"
                       : "bg-slate-100 dark:bg-slate-800"
                   }`}
                 >
                   <Text
+                    numberOfLines={1}
                     className={`text-xs font-semibold ${
                       isPresetActive
                         ? "text-white"
@@ -576,6 +577,7 @@ export function DeadlinePickerCard({
                           }`}
                         >
                           <Text
+                            numberOfLines={1}
                             className={`text-xs font-mono font-semibold ${
                               isActive
                                 ? "text-white"

@@ -154,9 +154,8 @@ describe("LoginScreen BrandLoadingOverlay", () => {
     cleanup();
   });
 
-  it("shows sign-in BrandLoadingOverlay during login, hides on failure, and marks sign-out ready on mount", async () => {
+  it("does not show sign-in BrandLoadingOverlay while validating or when login fails, and marks sign-out ready on mount", async () => {
     const showSpy = jest.spyOn(useLoadingOverlayStore.getState(), "show");
-    const hideSpy = jest.spyOn(useLoadingOverlayStore.getState(), "hide");
     const markReadySpy = jest.spyOn(
       useLoadingOverlayStore.getState(),
       "markReady"
@@ -183,13 +182,56 @@ describe("LoginScreen BrandLoadingOverlay", () => {
     });
 
     await waitFor(() => {
-      expect(showSpy).toHaveBeenCalledWith("sign-in");
-      expect(hideSpy).toHaveBeenCalled();
+      expect(loginSpy).toHaveBeenCalledWith("arth", "badpass");
+      expect(showSpy).not.toHaveBeenCalled();
     });
 
     showSpy.mockRestore();
-    hideSpy.mockRestore();
     markReadySpy.mockRestore();
+    loginSpy.mockRestore();
+  });
+
+  it("shows sign-in BrandLoadingOverlay only after login succeeds before routing", async () => {
+    const events: string[] = [];
+    const showSpy = jest
+      .spyOn(useLoadingOverlayStore.getState(), "show")
+      .mockImplementation((reason) => {
+        events.push(`show:${reason}`);
+      });
+    const loginSpy = jest
+      .spyOn(useAuthStore.getState(), "login")
+      .mockImplementationOnce(async () => {
+        events.push("login:resolved");
+      });
+    mockReplace.mockImplementationOnce((path: string) => {
+      events.push(`replace:${path}`);
+    });
+
+    await render(<LoginScreen />);
+
+    await act(async () => {
+      fireEvent.changeText(
+        screen.getByPlaceholderText("Enter username"),
+        "arth"
+      );
+      fireEvent.changeText(
+        screen.getByPlaceholderText("Enter password"),
+        "goodpass"
+      );
+    });
+    await act(async () => {
+      fireEvent.press(screen.getAllByText("Sign In")[1]);
+    });
+
+    await waitFor(() => {
+      expect(events).toEqual([
+        "login:resolved",
+        "show:sign-in",
+        "replace:/(tabs)",
+      ]);
+    });
+
+    showSpy.mockRestore();
     loginSpy.mockRestore();
   });
 });
@@ -324,14 +366,26 @@ describe("ProfileScreen", () => {
   });
 
   it("confirms Log Out via Soft Minimalist dialog, shows BrandLoadingOverlay, blacklists token, wipes cache, and routes to /login", async () => {
-    const clearCacheSpy = jest.spyOn(appQueryClient, "clear");
-    const showOverlaySpy = jest.spyOn(
-      useLoadingOverlayStore.getState(),
-      "show"
-    );
+    const events: string[] = [];
+    const clearCacheSpy = jest
+      .spyOn(appQueryClient, "clear")
+      .mockImplementation(() => {
+        events.push("clearCache");
+      });
+    const showOverlaySpy = jest
+      .spyOn(useLoadingOverlayStore.getState(), "show")
+      .mockImplementation((reason) => {
+        events.push(`show:${reason}`);
+      });
     jest.spyOn(tokenStorage, "getRefreshToken").mockResolvedValue("ref-tok-1");
     jest.spyOn(tokenStorage, "clearTokens").mockResolvedValue(undefined);
-    mockedPost.mockResolvedValueOnce({ data: {} });
+    mockedPost.mockImplementationOnce(async () => {
+      events.push("blacklist");
+      return { data: {} };
+    });
+    mockReplace.mockImplementationOnce((path: string) => {
+      events.push(`replace:${path}`);
+    });
 
     await renderProfileWithDialog();
 
@@ -350,14 +404,17 @@ describe("ProfileScreen", () => {
     });
 
     await waitFor(() => {
-      expect(showOverlaySpy).toHaveBeenCalledWith("sign-out");
       expect(mockedPost).toHaveBeenCalledWith(
         "/auth/token/blacklist/",
         { refresh: "ref-tok-1" },
         { timeout: 3000 }
       );
-      expect(clearCacheSpy).toHaveBeenCalled();
-      expect(mockReplace).toHaveBeenCalledWith("/login");
+      expect(events).toEqual([
+        "blacklist",
+        "clearCache",
+        "show:sign-out",
+        "replace:/login",
+      ]);
     });
 
     clearCacheSpy.mockRestore();
