@@ -133,6 +133,8 @@ function DeveloperToolsContent() {
   const syncMutation = useMutation({
     mutationFn: runGraphSandboxSync,
     onSuccess: async (report) => {
+      setActionIsError(false);
+      setActionMessage(null);
       setSyncReport(report);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["assignments"] }),

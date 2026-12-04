@@ -1,5 +1,5 @@
 import React from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
@@ -74,6 +74,7 @@ const BASE_ASSIGNMENT = {
     { id: 101, title: "Read starter code", is_done: false, sort_order: 0 },
     { id: 102, title: "Write unit tests", is_done: true, sort_order: 1 },
   ],
+  attachments: [],
   ai_summary: null,
 };
 
@@ -184,5 +185,63 @@ describe("AssignmentDetailScreen", () => {
     await waitFor(() => {
       expect(mockedDelete).toHaveBeenCalledWith("/assignments/subtasks/101/");
     });
+  });
+
+  it("renders read-only Teams attachments and updated instructions in the Brief tab and opens HTTP links", async () => {
+    const openUrlSpy = jest
+      .spyOn(Linking, "openURL")
+      .mockResolvedValue(true as never);
+
+    mockedGet.mockResolvedValueOnce({
+      data: {
+        ...BASE_ASSIGNMENT,
+        source: "TEAMS",
+        instructions:
+          "Implement round-robin scheduler.\n\n[Rev 2] Clarification: Include complexity analysis.",
+        attachments: [
+          {
+            id: 201,
+            label: "Updated_Grading_Rubric.pdf",
+            url_or_drive_id:
+              "https://university.sharepoint.com/sites/shared/Updated_Grading_Rubric_a1-r2.pdf",
+            kind: "RUBRIC",
+            added_by: "TEAMS",
+          },
+          {
+            id: 202,
+            label: "Starter_Repo_Id",
+            url_or_drive_id: "drive-item-999",
+            kind: "LINK",
+            added_by: "TEAMS",
+          },
+        ],
+      },
+    });
+
+    const { getByTestId, getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText("Operating Systems Lab")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId("detail-tab-brief"));
+
+    await waitFor(() => {
+      expect(getByText(/\[Rev 2\] Clarification: Include complexity analysis\./)).toBeTruthy();
+      expect(getByTestId("assignment-attachments-section")).toBeTruthy();
+      expect(getByText("Updated_Grading_Rubric.pdf")).toBeTruthy();
+      expect(getByText("Rubric")).toBeTruthy();
+      expect(getByText("Starter_Repo_Id")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId("attachment-item-201"));
+    expect(openUrlSpy).toHaveBeenCalledWith(
+      "https://university.sharepoint.com/sites/shared/Updated_Grading_Rubric_a1-r2.pdf"
+    );
+
+    await fireEvent.press(getByTestId("attachment-item-202"));
+    expect(openUrlSpy).toHaveBeenCalledTimes(1);
+
+    openUrlSpy.mockRestore();
   });
 });
