@@ -293,6 +293,7 @@ def _send_assignment_push(
             "body": body,
             "sound": "default",
             "channelId": "teamly-alerts",
+            "priority": "high",
             "data": {"assignment_id": assignment.id, "kind": kind},
         }
         for token in tokens
