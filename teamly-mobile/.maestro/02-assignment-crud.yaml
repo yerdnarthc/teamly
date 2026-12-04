@@ -14,12 +14,27 @@ appId: com.yerdnarthc.teamly.dev
     direction: DOWN
 - tapOn: "Create Assignment"
 
-# Alert dialog -> View Assignment
-- assertVisible: "Assignment created successfully!"
-- tapOn: "VIEW ASSIGNMENT"
-
-# Detail screen -> Edit
+# Direct navigation to Detail screen after creation
 - assertVisible: "Maestro QA Assignment"
+- assertVisible: "Study Progress"
+
+# Add a manual Subtask on Checklist tab
+- tapOn: "Add a study step..."
+- inputText: "Draft outline"
+- hideKeyboard
+- tapOn: "Add subtask"
+- assertVisible: "Draft outline"
+- assertVisible: "0/1"
+
+# Verify Brief tab (Original Instructions & Attachments when present)
+- tapOn:
+    id: "detail-tab-brief"
+- assertVisible: "Original Instructions"
+- assertVisible:
+    id: "assignment-attachments-section"
+    optional: true
+
+# Edit Assignment
 - tapOn: "Edit"
 - assertVisible: "Edit Assignment"
 - tapOn: "Maestro QA Assignment"
