@@ -62,12 +62,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: appId,
       backgroundColor: "#0f172a",
       adaptiveIcon: {
-        backgroundColor: "#E6F4FE",
+        backgroundColor: "#FFFFFF",
         foregroundImage: "./assets/android-icon-foreground.png",
         backgroundImage: "./assets/android-icon-background.png",
         monochromeImage: "./assets/android-icon-monochrome.png",
       },
       predictiveBackGestureEnabled: false,
+      googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
     },
     web: {
       favicon: "./assets/favicon.png",
@@ -76,7 +77,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          icon: "./assets/notification-icon.png",
+          color: "#2563EB",
+        },
+      ],
       "@react-native-community/datetimepicker",
       "./modules/teams-notification-capture/app.plugin.js",
     ],
