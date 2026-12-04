@@ -7,6 +7,13 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import { useFonts } from "expo-font";
+import {
+  Roboto_400Regular,
+  Roboto_500Medium,
+  Roboto_600SemiBold,
+  Roboto_700Bold,
+} from "@expo-google-fonts/roboto";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -49,6 +56,12 @@ const TeamlyLightTheme = {
 };
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Roboto_400Regular,
+    Roboto_500Medium,
+    Roboto_600SemiBold,
+    Roboto_700Bold,
+  });
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
@@ -67,10 +80,10 @@ export default function RootLayout() {
   usePushNotifications(isAuthenticated);
 
   useEffect(() => {
-    if (!isAuthLoading) {
+    if (!isAuthLoading && (fontsLoaded || fontError)) {
       useLoadingOverlayStore.getState().markReady("launch");
     }
-  }, [isAuthLoading]);
+  }, [isAuthLoading, fontsLoaded, fontError]);
 
   useEffect(() => {
     if (isAuthenticated) {

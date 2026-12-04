@@ -1,3 +1,5 @@
+const plugin = require("tailwindcss/plugin");
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ["./app/**/*.{js,jsx,ts,tsx}", "./src/**/*.{js,jsx,ts,tsx}"],
@@ -5,6 +7,9 @@ module.exports = {
   darkMode: "class",
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["Roboto_400Regular"],
+      },
       colors: {
         brand: {
           50: "#eff6ff",
@@ -26,5 +31,15 @@ module.exports = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addUtilities }) => {
+      addUtilities({
+        ".font-normal": { fontFamily: "Roboto_400Regular", fontWeight: "400" },
+        ".font-medium": { fontFamily: "Roboto_500Medium", fontWeight: "500" },
+        ".font-semibold": { fontFamily: "Roboto_600SemiBold", fontWeight: "600" },
+        ".font-bold": { fontFamily: "Roboto_700Bold", fontWeight: "700" },
+        ".font-mono": { fontFamily: "monospace" },
+      });
+    }),
+  ],
 };
