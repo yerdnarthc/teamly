@@ -214,3 +214,78 @@ class DemoSandboxApiTests(TestCase):
         self.assertEqual(mutate_resp.data["action"], "drop_assignment")
         self.assertEqual(mutate_resp.data["sandbox"]["revision"], 2)
         self.assertEqual(mutate_resp.data["sandbox"]["dropped_count"], 1)
+
+    @override_settings(TEAMS_DEMO_FALLBACK=False)
+    def test_demo_resource_endpoint_returns_403_when_fallback_disabled(self):
+        resp = self.client.get(
+            reverse(
+                "api_v1_sync:sync-demo-resource",
+                kwargs={"slug": "res-math204-pset3-spec"},
+            )
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json()["error_code"], "demo_fallback_disabled")
+
+    @override_settings(TEAMS_DEMO_FALLBACK=True)
+    def test_demo_resource_endpoint_serves_html_and_404_for_unknown_slug(self):
+        # Browser/Custom Tab requests do not send Teamly JWT headers.
+        self.client.force_authenticate(user=None)
+
+        resp = self.client.get(
+            reverse(
+                "api_v1_sync:sync-demo-resource",
+                kwargs={"slug": "res-math204-pset3-spec"},
+            )
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/html", resp["Content-Type"])
+        body = resp.content.decode("utf-8")
+        self.assertIn("Problem_Set_3_Questions.pdf", body)
+        self.assertIn("Problem Set 3", body)
+
+        not_found = self.client.get(
+            reverse(
+                "api_v1_sync:sync-demo-resource",
+                kwargs={"slug": "unknown-path-traversal"},
+            )
+        )
+        self.assertEqual(not_found.status_code, 404)
+
+    @override_settings(TEAMS_DEMO_FALLBACK=True)
+    def test_sync_teams_populates_reachable_demo_resource_urls_for_sandbox(self):
+        from apps.assignments.models import Assignment, Attachment
+
+        mutate_resp = self.client.post(
+            reverse("api_v1_sync:sync-demo-mutate"),
+            {"action": "update_instructions", "seed": 7},
+            format="json",
+        )
+        self.assertEqual(mutate_resp.status_code, 200)
+
+        sync_resp = self.client.post(reverse("api_v1_sync:sync-teams"))
+        self.assertEqual(sync_resp.status_code, 200)
+
+        pset3 = Assignment.objects.get(
+            user=self.user,
+            title="Problem Set 3: Induction & Recurrence Relations",
+        )
+        pset3_att = pset3.attachments.filter(added_by=Attachment.AddedBy.TEAMS).first()
+        self.assertIsNotNone(pset3_att)
+        self.assertTrue(
+            pset3_att.url_or_drive_id.startswith(
+                "http://testserver/api/v1/sync/demo/resources/res-math204-pset3-spec/"
+            )
+        )
+
+        # Every Teams attachment across the sandbox must be reachable via the demo endpoint
+        all_teams_atts = Attachment.objects.filter(
+            assignment__user=self.user, added_by=Attachment.AddedBy.TEAMS
+        )
+        self.assertTrue(all_teams_atts.exists())
+        for att in all_teams_atts:
+            self.assertNotIn("university.sharepoint.com", att.url_or_drive_id)
+            self.assertTrue(
+                att.url_or_drive_id.startswith("http://testserver/api/v1/sync/demo/resources/")
+            )
+            preview_resp = self.client.get(att.url_or_drive_id)
+            self.assertEqual(preview_resp.status_code, 200)

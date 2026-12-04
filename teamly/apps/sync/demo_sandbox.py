@@ -1,10 +1,13 @@
 import datetime
+import html
 import random
+import re
 import urllib.parse
 from copy import deepcopy
 from typing import Any
 
 from django.conf import settings
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import GraphSandboxState
@@ -601,9 +604,16 @@ class OfflineGraphSandboxClient:
     persistent GraphSandboxState.
     """
 
-    def __init__(self, user, *, now: datetime.datetime | None = None):
+    def __init__(
+        self,
+        user,
+        *,
+        now: datetime.datetime | None = None,
+        demo_base_url: str | None = None,
+    ):
         self.user = user
         self._now = now or timezone.now()
+        self._demo_base_url = demo_base_url
         self._sandbox_state: GraphSandboxState | None = None
 
     def _get_state(self) -> GraphSandboxState:
@@ -719,6 +729,17 @@ class OfflineGraphSandboxClient:
         )
         if isinstance(added, list):
             resources.extend(deepcopy(added))
+
+        for item in resources:
+            res_id = item.get("id")
+            if isinstance(res_id, str) and resolve_demo_resource(res_id) is not None:
+                res_inner = item.get("resource")
+                if isinstance(res_inner, dict):
+                    url = build_demo_resource_url(res_id, base_url=self._demo_base_url)
+                    if "fileUrl" in res_inner:
+                        res_inner["fileUrl"] = url
+                    if "link" in res_inner:
+                        res_inner["link"] = url
         return resources
 
 
@@ -833,12 +854,13 @@ def mutate_sandbox_for_user(
 
         slug = f"{target_id}-r{sandbox.revision + 1}"
         new_res = deepcopy(resource_template)
-        new_res["id"] = f"res-addon-{slug}"
         res_inner = new_res["resource"]
+        addon_key = _addon_key_for_resource(res_inner)
+        new_res["id"] = f"res-addon-{addon_key}-{slug}"
         if "fileUrl" in res_inner:
-            res_inner["fileUrl"] = res_inner["fileUrl"].format(slug=slug)
+            res_inner["fileUrl"] = build_demo_resource_url(new_res["id"])
         if "link" in res_inner:
-            res_inner["link"] = res_inner["link"].format(slug=slug)
+            res_inner["link"] = build_demo_resource_url(new_res["id"])
 
         added = state["added_resources"].get(target_id)
         if not isinstance(added, list):
@@ -880,3 +902,139 @@ def mutate_sandbox_for_user(
         "summary": summary,
         "sandbox": get_sandbox_status_for_user(user, now=current_now),
     }
+
+
+_ADDON_KEY_TEMPLATES: dict[str, tuple[str, str]] = {
+    "rubric": (
+        "Updated_Grading_Rubric.pdf",
+        "Clarification: Include complexity analysis and edge-case test results in your submission.",
+    ),
+    "checklist": (
+        "Submission_Checklist_Spec.pdf",
+        "Update: Added reference checklist and formatting guidelines from today's lecture.",
+    ),
+    "faq": (
+        "Course FAQ & Worked Examples",
+        "Note: Office-hours FAQ link attached below for common setup questions.",
+    ),
+}
+_ADDON_SLUG_RE = re.compile(
+    r"^res-addon-(?:(?P<key>rubric|checklist|faq)-)?(?P<target_id>.+)-r(?P<rev>\d+)$"
+)
+_CLASS_BY_ID: dict[str, dict[str, Any]] = {
+    cls["id"]: cls for cls in _SANDBOX_CLASSES
+}
+
+
+def _addon_key_for_resource(res_inner: dict[str, Any]) -> str:
+    name = (res_inner.get("displayName") or "").lower()
+    if "rubric" in name:
+        return "rubric"
+    if "checklist" in name:
+        return "checklist"
+    return "faq"
+
+
+def _strip_html(raw: str) -> str:
+    return re.sub(r"<[^>]+>", " ", raw).strip()
+
+
+def _build_static_demo_resources() -> dict[str, dict[str, str]]:
+    catalog: dict[str, dict[str, str]] = {}
+    for spec in (
+        *_BASELINE_ASSIGNMENTS,
+        *_DROP_POOL_ASSIGNMENTS,
+        _NOTIFICATION_UPGRADE_ASSIGNMENT,
+    ):
+        cls = _CLASS_BY_ID.get(spec["class_id"], {})
+        raw_instr = (spec.get("instructions") or {}).get("content") or ""
+        instr_preview = " ".join(_strip_html(raw_instr).split())
+        for res in spec.get("resources") or []:
+            res_id = res.get("id")
+            res_inner = res.get("resource") or {}
+            if not res_id:
+                continue
+            catalog[res_id] = {
+                "slug": res_id,
+                "title": res_inner.get("displayName") or res_id,
+                "assignment_title": spec["displayName"],
+                "course_name": cls.get("displayName") or spec["class_id"],
+                "summary": instr_preview,
+                "odata_type": res_inner.get("@odata.type") or "",
+            }
+    return catalog
+
+
+_STATIC_DEMO_RESOURCES = _build_static_demo_resources()
+
+
+def resolve_demo_resource(slug: str) -> dict[str, str] | None:
+    """
+    Resolve an allowlisted sandbox resource slug to preview metadata.
+    Returns None for unknown slugs without touching the filesystem.
+    """
+    if slug in _STATIC_DEMO_RESOURCES:
+        return _STATIC_DEMO_RESOURCES[slug]
+
+    match = _ADDON_SLUG_RE.match(slug)
+    if not match:
+        return None
+    target_id = match.group("target_id")
+    spec = _ALL_CATALOG_BY_ID.get(target_id)
+    if spec is None:
+        return None
+
+    addon_key = match.group("key") or "rubric"
+    title, note = _ADDON_KEY_TEMPLATES[addon_key]
+    cls = _CLASS_BY_ID.get(spec["class_id"], {})
+    return {
+        "slug": slug,
+        "title": title,
+        "assignment_title": spec["displayName"],
+        "course_name": cls.get("displayName") or spec["class_id"],
+        "summary": f"[Rev {match.group('rev')}] {note}",
+        "odata_type": "#microsoft.graph.educationAssignmentResource",
+    }
+
+
+def build_demo_resource_url(slug: str, *, base_url: str | None = None) -> str:
+    """Build a reachable URL for a sandbox demo resource."""
+    path = reverse("api_v1_sync:sync-demo-resource", kwargs={"slug": slug})
+    if base_url:
+        return f"{base_url.rstrip('/')}{path}"
+    return f"http://localhost:8000{path}"
+
+
+def render_demo_resource_html(resource: dict[str, str]) -> str:
+    """Render a lightweight, mobile-friendly HTML preview for a sandbox resource."""
+    title = html.escape(resource["title"])
+    assignment_title = html.escape(resource["assignment_title"])
+    course_name = html.escape(resource["course_name"])
+    summary = html.escape(resource["summary"] or "Read-only Microsoft Teams assignment resource.")
+    slug = html.escape(resource["slug"])
+    return (
+        "<!DOCTYPE html><html lang=\"en\"><head>"
+        "<meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        f"<title>{title}</title>"
+        "<style>"
+        "body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:20px;"
+        "background:#f8fafc;color:#0f172a;line-height:1.5}"
+        "@media(prefers-color-scheme:dark){body{background:#090d16;color:#f8fafc}"
+        ".card{background:#0f172a!important;border-color:#1e293b!important}"
+        ".muted{color:#94a3b8!important}}"
+        ".card{max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;"
+        "border-radius:16px;padding:20px}"
+        ".badge{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;"
+        "border-radius:999px;background:#dbeafe;color:#1d4ed8;margin-bottom:12px}"
+        ".muted{color:#475569;font-size:14px}"
+        "h1{font-size:20px;margin:0 0 8px}h2{font-size:15px;margin:16px 0 6px}"
+        "</style></head><body><div class=\"card\">"
+        "<span class=\"badge\">Teams Sandbox Resource</span>"
+        f"<h1>{title}</h1>"
+        f"<p class=\"muted\">{course_name} / {assignment_title}</p>"
+        "<h2>Overview</h2>"
+        f"<p>{summary}</p>"
+        f"<p class=\"muted\">Resource ID: <code>{slug}</code></p>"
+        "</div></body></html>"
+    )
