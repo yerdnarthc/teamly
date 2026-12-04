@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add Best-README-Template badges and light-mode logo variant
 - Add teamly presentation deck and presenton skill
 - Support inline editing of Personal Notes by @yerdnarthc
 - Add /api/v1/health/ readiness endpoint and prod packaging by @yerdnarthc
@@ -56,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add application ERD by @yerdnarthc
 
 ### Changed
+- Polish README.md and regenerate CHANGELOG.md
 - Move assignment and ai_assistant persistence/queries to services
 - Configure expo-splash-screen with Teamly logo
 - Enable graph sandbox in preview, fix edit status radius, and remove keystore card
