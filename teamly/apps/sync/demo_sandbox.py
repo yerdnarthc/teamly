@@ -1,5 +1,4 @@
 import datetime
-import html
 import random
 import re
 import urllib.parse
@@ -7,6 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 from django.conf import settings
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1007,34 +1007,4 @@ def build_demo_resource_url(slug: str, *, base_url: str | None = None) -> str:
 
 def render_demo_resource_html(resource: dict[str, str]) -> str:
     """Render a lightweight, mobile-friendly HTML preview for a sandbox resource."""
-    title = html.escape(resource["title"])
-    assignment_title = html.escape(resource["assignment_title"])
-    course_name = html.escape(resource["course_name"])
-    summary = html.escape(resource["summary"] or "Read-only Microsoft Teams assignment resource.")
-    slug = html.escape(resource["slug"])
-    return (
-        "<!DOCTYPE html><html lang=\"en\"><head>"
-        "<meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        f"<title>{title}</title>"
-        "<style>"
-        "body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:20px;"
-        "background:#f8fafc;color:#0f172a;line-height:1.5}"
-        "@media(prefers-color-scheme:dark){body{background:#090d16;color:#f8fafc}"
-        ".card{background:#0f172a!important;border-color:#1e293b!important}"
-        ".muted{color:#94a3b8!important}}"
-        ".card{max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;"
-        "border-radius:16px;padding:20px}"
-        ".badge{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;"
-        "border-radius:999px;background:#dbeafe;color:#1d4ed8;margin-bottom:12px}"
-        ".muted{color:#475569;font-size:14px}"
-        "h1{font-size:20px;margin:0 0 8px}h2{font-size:15px;margin:16px 0 6px}"
-        "</style></head><body><div class=\"card\">"
-        "<span class=\"badge\">Teams Sandbox Resource</span>"
-        f"<h1>{title}</h1>"
-        f"<p class=\"muted\">{course_name} / {assignment_title}</p>"
-        "<h2>Overview</h2>"
-        f"<p>{summary}</p>"
-        f"<p class=\"muted\">Resource ID: <code>{slug}</code></p>"
-        "</div></body></html>"
-    )
+    return render_to_string("sync/demo_resource.html", resource)
