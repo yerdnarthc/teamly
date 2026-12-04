@@ -26,10 +26,16 @@ appId: com.yerdnarthc.teamly.dev
 - assertVisible: "Draft outline"
 - assertVisible: "0/1"
 
-# Verify Brief tab (Original Instructions & Attachments when present)
+# Verify Brief tab (Original Instructions, Personal Notes, & Attachments when present)
 - tapOn:
     id: "detail-tab-brief"
 - assertVisible: "Original Instructions"
+- assertVisible: "Personal Notes"
+- tapOn: "Add a personal note..."
+- inputText: "Review rubric before submitting"
+- hideKeyboard
+- tapOn: "Add personal note"
+- assertVisible: "Review rubric before submitting"
 - assertVisible:
     id: "assignment-attachments-section"
     optional: true
