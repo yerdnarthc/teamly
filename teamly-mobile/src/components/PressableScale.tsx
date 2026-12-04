@@ -1,13 +1,6 @@
 import React from "react";
 import { Pressable, View, type PressableProps } from "react-native";
 import * as Haptics from "expo-haptics";
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import { TIMING_PRESS } from "@/constants/motion";
 
 export type PressableHaptic = "none" | "selection" | "light" | "medium";
 
@@ -36,18 +29,8 @@ export function PressableScale({
   haptic = "none",
   disabled,
   onPressIn,
-  onPressOut,
   ...rest
 }: PressableScaleProps) {
-  const reducedMotion = Boolean(useReducedMotion());
-  const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-    transform: [{ scale: scale.get() }],
-  }));
-
   return (
     <Pressable
       accessibilityRole="button"
@@ -56,30 +39,20 @@ export function PressableScale({
       pressRetentionOffset={16}
       unstable_pressDelay={0}
       className={containerClassName}
+      style={({ pressed }) =>
+        !disabled && pressed
+          ? { opacity: 0.85, transform: [{ scale: 0.98 }] }
+          : undefined
+      }
       onPressIn={(event) => {
         if (!disabled) {
           triggerPressableHaptic(haptic);
-          if (reducedMotion) {
-            opacity.set(0.78);
-          } else {
-            scale.set(withTiming(0.97, TIMING_PRESS));
-          }
         }
         onPressIn?.(event);
       }}
-      onPressOut={(event) => {
-        if (reducedMotion) {
-          opacity.set(1);
-        } else {
-          scale.set(withTiming(1, TIMING_PRESS));
-        }
-        onPressOut?.(event);
-      }}
       {...rest}
     >
-      <Animated.View style={animatedStyle}>
-        <View className={className}>{children}</View>
-      </Animated.View>
+      <View className={className}>{children}</View>
     </Pressable>
   );
 }

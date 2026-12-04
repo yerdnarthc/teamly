@@ -25,7 +25,6 @@ import {
   EASE_IN_OUT,
   SPRING_CHECK,
   TIMING_MICRO,
-  TIMING_PRESS,
   TIMING_PROGRESS,
 } from "@/constants/motion";
 
@@ -242,47 +241,28 @@ export function PressableRow({
   haptic = "none",
   disabled,
   onPressIn,
-  onPressOut,
   ...rest
 }: PressableRowProps) {
-  const reducedMotion = Boolean(useReducedMotion());
-  const opacity = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-  }));
-
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       hitSlop={4}
       pressRetentionOffset={16}
+      unstable_pressDelay={0}
       className={containerClassName}
+      style={({ pressed }) =>
+        !disabled && pressed ? { opacity: 0.78 } : undefined
+      }
       onPressIn={(event) => {
         if (!disabled) {
           triggerPressableHaptic(haptic);
-          if (reducedMotion) {
-            opacity.set(0.78);
-          } else {
-            opacity.set(withTiming(0.78, TIMING_PRESS));
-          }
         }
         onPressIn?.(event);
       }}
-      onPressOut={(event) => {
-        if (reducedMotion) {
-          opacity.set(1);
-        } else {
-          opacity.set(withTiming(1, TIMING_PRESS));
-        }
-        onPressOut?.(event);
-      }}
       {...rest}
     >
-      <Animated.View style={animatedStyle}>
-        <View className={className}>{children}</View>
-      </Animated.View>
+      <View className={className}>{children}</View>
     </Pressable>
   );
 }
