@@ -116,7 +116,7 @@ function TimeStepper({
   };
 
   return (
-    <View className="flex-1 bg-white dark:bg-slate-900 rounded-[12px] p-2 items-center">
+    <View className="bg-white dark:bg-slate-900 rounded-[12px] p-2 items-center">
       <Text className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
         {label}
       </Text>
@@ -156,7 +156,7 @@ function TimeStepper({
           maxLength={2}
           selectTextOnFocus
           accessibilityLabel={label}
-          className="min-w-[48px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+          className="flex-1 min-w-[48px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
         />
         <PressableScale
           testID={incTestID}
@@ -350,13 +350,14 @@ export function DeadlinePickerCard({
                   testID={`deadline-preset-${preset.days}`}
                   haptic="selection"
                   onPress={() => applyQuickPreset(preset.days)}
-                  className={`px-3.5 min-h-[48px] rounded-[8px] justify-center ${
+                  className={`px-3 min-h-[48px] rounded-[8px] justify-center ${
                     isPresetActive
                       ? "bg-blue-600"
                       : "bg-slate-100 dark:bg-slate-800"
                   }`}
                 >
                   <Text
+                    numberOfLines={1}
                     className={`text-xs font-semibold ${
                       isPresetActive
                         ? "text-white"
@@ -576,6 +577,7 @@ export function DeadlinePickerCard({
                           }`}
                         >
                           <Text
+                            numberOfLines={1}
                             className={`text-xs font-mono font-semibold ${
                               isActive
                                 ? "text-white"
@@ -589,7 +591,7 @@ export function DeadlinePickerCard({
                     })}
                   </View>
 
-                  <View className="flex-row items-center gap-2">
+                  <View className="gap-2">
                     <TimeStepper
                       label="Hour"
                       displayValue={padTwo(displayHour12)}

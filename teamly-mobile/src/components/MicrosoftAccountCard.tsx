@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import {
   AlertTriangle,
@@ -69,6 +69,14 @@ export function MicrosoftAccountCard({
     null
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!errorMessage) return;
+    const timer = setTimeout(() => {
+      setErrorMessage(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [errorMessage]);
 
   const isConnected = Boolean(account?.is_connected);
   const needsReconnect = Boolean(account?.needs_reconnect);

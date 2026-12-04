@@ -191,10 +191,10 @@ export default function ProfileScreen() {
           text: "Log Out",
           style: "destructive",
           onPress: async () => {
-            useLoadingOverlayStore.getState().show("sign-out");
             try {
               await logout();
             } finally {
+              useLoadingOverlayStore.getState().show("sign-out");
               router.replace("/login");
             }
           },
