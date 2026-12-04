@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.academic.models import Subject
 from apps.ai_assistant.models import AiSummary, DeadlineHistory
-from .models import Assignment, Attachment, Priority, Status, Subtask
+from .models import Assignment, Attachment, PersonalNote, Priority, Status, Subtask
 from .querysets import expand_priority_codes
 
 
@@ -52,6 +52,19 @@ class AiSummaryBriefSerializer(serializers.ModelSerializer):
         )
 
 
+class PersonalNoteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PersonalNote
+        fields = ("id", "body", "created_at", "updated_at")
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_body(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Note body cannot be blank.")
+        return cleaned
+
+
 class AttachmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attachment
@@ -95,6 +108,7 @@ class AssignmentDetailSerializer(serializers.ModelSerializer):
     priority = PrioritySerializer(read_only=True)
     subject = SubjectBriefSerializer(read_only=True)
     subtasks = SubtaskSerializer(many=True, read_only=True)
+    notes = PersonalNoteSerializer(many=True, read_only=True)
     attachments = AttachmentSerializer(many=True, read_only=True)
     deadline_history = serializers.SerializerMethodField()
     ai_summary = serializers.SerializerMethodField()
@@ -113,6 +127,7 @@ class AssignmentDetailSerializer(serializers.ModelSerializer):
             "priority",
             "subject",
             "subtasks",
+            "notes",
             "attachments",
             "deadline_history",
             "ai_summary",

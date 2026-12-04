@@ -10,11 +10,12 @@ from rest_framework.views import APIView
 from apps.ai_assistant.advisor import adopt_suggested_subtask
 from apps.ai_assistant.models import DeadlineHistory
 from apps.notifications.services import schedule_deadline_reminder
-from .models import Assignment, Subtask
+from .models import Assignment, PersonalNote, Subtask
 from .serializers import (
     AssignmentCreateUpdateSerializer,
     AssignmentDetailSerializer,
     AssignmentListSerializer,
+    PersonalNoteSerializer,
     SubtaskSerializer,
 )
 from .services import create_subtask, reorder_assignment_subtasks
@@ -36,6 +37,10 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             .select_related("status", "priority", "subject", "ai_summary")
             .prefetch_related(
                 "subtasks",
+                Prefetch(
+                    "notes",
+                    queryset=PersonalNote.objects.order_by("-created_at", "-id"),
+                ),
                 "attachments",
                 Prefetch(
                     "deadline_history",
@@ -178,6 +183,18 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+    @action(detail=True, methods=["post"], url_path="notes")
+    def notes(self, request, pk=None):
+        """Creates a student-owned personal note on this assignment."""
+        assignment = self.get_object()
+        serializer = PersonalNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        note = PersonalNote.objects.create(
+            assignment=assignment,
+            body=serializer.validated_data["body"],
+        )
+        return Response(PersonalNoteSerializer(note).data, status=status.HTTP_201_CREATED)
+
 
 class SubtaskDetailApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -201,6 +218,20 @@ class SubtaskDetailApiView(APIView):
         """Deletes an owned subtask."""
         subtask = self._get_owned_subtask(request.user, pk)
         subtask.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PersonalNoteDetailApiView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, pk):
+        """Deletes an owned personal note."""
+        note = get_object_or_404(
+            PersonalNote,
+            id=pk,
+            assignment__user=request.user,
+        )
+        note.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

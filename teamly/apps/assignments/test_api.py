@@ -764,7 +764,7 @@ class AssignmentApiTests(TestCase):
         detail_url = reverse(
             "api_v1_assignments:assignment-detail", args=[self.assignment.id]
         )
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(5):
             detail_resp = self.client.get(detail_url)
         self.assertEqual(detail_resp.status_code, 200)
         self.assertIn("ai_summary", detail_resp.data)
@@ -814,5 +814,50 @@ class AssignmentApiTests(TestCase):
         )
         self.assertEqual(adopt_resp.status_code, 201)
         self.assertGreater(adopt_resp.data["sort_order"], sub_resp.data["sort_order"])
+
+    def test_personal_notes_crud_and_ownership(self):
+        teams_asg = Assignment.objects.create(
+            user=self.user,
+            title="Teams Lab",
+            instructions="Read-only Teams instructions.",
+            source=Assignment.Source.TEAMS,
+            teams_id="teams-notes-001",
+            status=self.status_todo,
+            priority=self.priority_med,
+        )
+        notes_url = reverse("api_v1_assignments:assignment-notes", args=[teams_asg.id])
+
+        # Blank body rejected
+        blank_resp = self.client.post(notes_url, {"body": "   "}, format="json")
+        self.assertEqual(blank_resp.status_code, 400)
+
+        # Create personal note on Teams assignment (student-owned field)
+        create_resp = self.client.post(
+            notes_url,
+            {"body": "  Prof said skip Q3.  "},
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, 201)
+        self.assertEqual(create_resp.data["body"], "Prof said skip Q3.")
+        note_id = create_resp.data["id"]
+
+        # Included in assignment detail
+        detail_url = reverse("api_v1_assignments:assignment-detail", args=[teams_asg.id])
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertEqual(len(detail_resp.data["notes"]), 1)
+        self.assertEqual(detail_resp.data["notes"][0]["body"], "Prof said skip Q3.")
+
+        # Another user cannot delete this note
+        other = User.objects.create_user(username="other_note_user", password="pw")
+        self.client.force_authenticate(user=other)
+        note_detail_url = reverse("api_v1_assignments:note-detail", args=[note_id])
+        self.assertEqual(self.client.delete(note_detail_url).status_code, 404)
+
+        # Owner can delete
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.delete(note_detail_url).status_code, 204)
+        self.assertEqual(teams_asg.notes.count(), 0)
+
 
 
