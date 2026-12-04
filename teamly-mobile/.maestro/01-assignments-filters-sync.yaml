@@ -1,9 +1,6 @@
 appId: com.yerdnarthc.teamly.dev
 ---
 # Flow 1: Assignments Tab, Search, Filter Modal, Courses, and Sync
-- tapOn:
-    text: "Go to Dashboard"
-    optional: true
 - tapOn: "Assignments"
 - assertVisible: "Search assignments or courses..."
 
