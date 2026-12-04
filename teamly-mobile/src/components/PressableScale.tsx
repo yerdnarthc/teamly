@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, View, type PressableProps } from "react-native";
 import * as Haptics from "expo-haptics";
+import { useReducedMotion } from "react-native-reanimated";
 
 export type PressableHaptic = "none" | "selection" | "light" | "medium";
 
@@ -31,6 +32,8 @@ export function PressableScale({
   onPressIn,
   ...rest
 }: PressableScaleProps) {
+  const reducedMotion = Boolean(useReducedMotion());
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -41,7 +44,9 @@ export function PressableScale({
       className={containerClassName}
       style={({ pressed }) =>
         !disabled && pressed
-          ? { opacity: 0.85, transform: [{ scale: 0.98 }] }
+          ? reducedMotion
+            ? { opacity: 0.78 }
+            : { opacity: 0.85, transform: [{ scale: 0.97 }] }
           : undefined
       }
       onPressIn={(event) => {

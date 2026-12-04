@@ -120,7 +120,7 @@ function TimeStepper({
       <Text className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
         {label}
       </Text>
-      <View className="flex-row items-center justify-between w-full">
+      <View className="flex-row items-center justify-between gap-2 w-full">
         <PressableScale
           testID={decTestID}
           haptic="selection"
@@ -156,7 +156,7 @@ function TimeStepper({
           maxLength={2}
           selectTextOnFocus
           accessibilityLabel={label}
-          className="min-w-[44px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
+          className="min-w-[48px] min-h-[48px] text-center text-base font-mono font-bold text-[#090d16] dark:text-[#f8fafc]"
         />
         <PressableScale
           testID={incTestID}
