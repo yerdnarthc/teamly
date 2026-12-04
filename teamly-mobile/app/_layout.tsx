@@ -10,7 +10,7 @@ import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { TIMING_PRESS } from "@/constants/motion";
+import { TIMING_MICRO } from "@/constants/motion";
 import { AppDialogHost } from "@/components/AppDialogHost";
 import { BrandLoadingOverlay } from "../src/components/BrandLoadingOverlay";
 import { CaptureToastBanner } from "../src/components/CaptureToastBanner";
@@ -90,8 +90,10 @@ export default function RootLayout() {
       prevBgColorRef.current = bgThemeColor;
       if (isThemeLoading) return;
       fadeColor.value = prevBg;
-      fadeOpacity.value = 0.35;
-      fadeOpacity.value = withTiming(0, TIMING_PRESS);
+      fadeOpacity.value = 0.55;
+      requestAnimationFrame(() => {
+        fadeOpacity.value = withTiming(0, TIMING_MICRO);
+      });
     }
   }, [bgThemeColor, isThemeLoading, fadeColor, fadeOpacity]);
 
