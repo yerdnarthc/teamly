@@ -262,13 +262,35 @@ class DemoSandboxApiTests(TestCase):
         )
         self.assertEqual(mutate_resp.status_code, 200)
 
-        sync_resp = self.client.post(reverse("api_v1_sync:sync-teams"))
-        self.assertEqual(sync_resp.status_code, 200)
+        first_sync_resp = self.client.post(reverse("api_v1_sync:sync-teams"))
+        self.assertEqual(first_sync_resp.status_code, 200)
 
         pset3 = Assignment.objects.get(
             user=self.user,
             title="Problem Set 3: Induction & Recurrence Relations",
         )
+        # Seed a stale synthetic SharePoint attachment + a student USER attachment
+        stale_att = Attachment.objects.create(
+            assignment=pset3,
+            label="Problem_Set_3_Questions.pdf",
+            url_or_drive_id="https://university.sharepoint.com/sites/math204/Problem_Set_3_Questions.pdf",
+            kind=Attachment.Kind.SPEC,
+            added_by=Attachment.AddedBy.TEAMS,
+        )
+        user_att = Attachment.objects.create(
+            assignment=pset3,
+            label="My Notes",
+            url_or_drive_id="https://example.com/my-notes",
+            kind=Attachment.Kind.LINK,
+            added_by=Attachment.AddedBy.USER,
+        )
+
+        sync_resp = self.client.post(reverse("api_v1_sync:sync-teams"))
+        self.assertEqual(sync_resp.status_code, 200)
+
+        self.assertFalse(Attachment.objects.filter(id=stale_att.id).exists())
+        self.assertTrue(Attachment.objects.filter(id=user_att.id).exists())
+
         pset3_att = pset3.attachments.filter(added_by=Attachment.AddedBy.TEAMS).first()
         self.assertIsNotNone(pset3_att)
         self.assertTrue(
