@@ -95,7 +95,13 @@ describe("app.config", () => {
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          icon: "./assets/notification-icon.png",
+          color: "#2563EB",
+        },
+      ],
       "@react-native-community/datetimepicker",
       "./modules/teams-notification-capture/app.plugin.js",
     ]);
