@@ -92,8 +92,8 @@ describe("DeadlinePickerCard", () => {
     });
 
     expect(screen.getByTestId("deadline-time-panel")).toBeTruthy();
-    expect(screen.getByTestId("deadline-hour-display")).toHaveTextContent("09");
-    expect(screen.getByTestId("deadline-minute-display")).toHaveTextContent("15");
+    expect(screen.getByTestId("deadline-hour-display").props.value).toBe("09");
+    expect(screen.getByTestId("deadline-minute-display").props.value).toBe("15");
 
     const serialized = JSON.stringify(screen.toJSON());
     expect(serialized).toContain("min-h-[48px]");
@@ -106,7 +106,7 @@ describe("DeadlinePickerCard", () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId("deadline-minute-inc"));
     });
-    expect(onChange.mock.calls[1][0].getMinutes()).toBe(20);
+    expect(onChange.mock.calls[1][0].getMinutes()).toBe(16);
 
     await act(async () => {
       fireEvent.press(screen.getByTestId("deadline-period-pm"));
@@ -118,6 +118,22 @@ describe("DeadlinePickerCard", () => {
     });
     expect(onChange.mock.calls[3][0].getHours()).toBe(23);
     expect(onChange.mock.calls[3][0].getMinutes()).toBe(59);
+
+    await act(async () => {
+      const minuteInput = screen.getByTestId("deadline-minute-display");
+      fireEvent(minuteInput, "focus");
+      fireEvent.changeText(minuteInput, "59");
+      fireEvent(minuteInput, "blur");
+    });
+    expect(onChange.mock.calls[4][0].getMinutes()).toBe(59);
+
+    await act(async () => {
+      const hourInput = screen.getByTestId("deadline-hour-display");
+      fireEvent(hourInput, "focus");
+      fireEvent.changeText(hourInput, "11");
+      fireEvent(hourInput, "blur");
+    });
+    expect(onChange.mock.calls[5][0].getHours()).toBe(11);
   });
 
   it("applies quick date presets and clears deadline on switch toggle", async () => {
