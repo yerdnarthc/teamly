@@ -13,6 +13,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { showAlertDialog } from "@/stores/dialogStore";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -1171,7 +1172,14 @@ export default function AssignmentDetailScreen() {
                           onPress={() => {
                             if (!isHttpUrl) return;
                             Haptics.selectionAsync().catch(() => {});
-                            Linking.openURL(att.url_or_drive_id).catch(() => {});
+                            WebBrowser.openBrowserAsync(att.url_or_drive_id).catch(
+                              () => {
+                                showAlertDialog(
+                                  "Unable to Open Attachment",
+                                  "Check your connection or open this resource directly in Microsoft Teams."
+                                );
+                              }
+                            );
                           }}
                           className="min-h-[48px] rounded-[12px] bg-slate-50 dark:bg-slate-800 px-3.5 py-3 flex-row items-center justify-between"
                         >

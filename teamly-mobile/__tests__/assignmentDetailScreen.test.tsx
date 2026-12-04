@@ -1,10 +1,12 @@
 import React from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 import AssignmentDetailScreen from "../app/assignment/[id]";
 import { apiClient } from "@/services/apiClient";
+import * as dialogStore from "@/stores/dialogStore";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -26,6 +28,10 @@ jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn().mockResolvedValue(undefined),
   selectionAsync: jest.fn().mockResolvedValue(undefined),
   ImpactFeedbackStyle: { Light: "Light", Medium: "Medium", Heavy: "Heavy" },
+}));
+
+jest.mock("expo-web-browser", () => ({
+  openBrowserAsync: jest.fn().mockResolvedValue({ type: "opened" }),
 }));
 
 jest.mock("lucide-react-native", () => ({
@@ -187,10 +193,12 @@ describe("AssignmentDetailScreen", () => {
     });
   });
 
-  it("renders read-only Teams attachments and updated instructions in the Brief tab and opens HTTP links", async () => {
-    const openUrlSpy = jest
-      .spyOn(Linking, "openURL")
-      .mockResolvedValue(true as never);
+  it("renders read-only Teams attachments and updated instructions in the Brief tab and opens HTTP links in-app", async () => {
+    const mockedOpenBrowser = WebBrowser.openBrowserAsync as jest.Mock;
+    mockedOpenBrowser.mockResolvedValue({ type: "opened" });
+    const alertSpy = jest
+      .spyOn(dialogStore, "showAlertDialog")
+      .mockImplementation(() => {});
 
     mockedGet.mockResolvedValueOnce({
       data: {
@@ -218,7 +226,7 @@ describe("AssignmentDetailScreen", () => {
       },
     });
 
-    const { getByTestId, getByText } = await renderScreen();
+    const { getByTestId, getByText, getAllByText } = await renderScreen();
 
     await waitFor(() => {
       expect(getByText("Operating Systems Lab")).toBeTruthy();
@@ -231,17 +239,27 @@ describe("AssignmentDetailScreen", () => {
       expect(getByTestId("assignment-attachments-section")).toBeTruthy();
       expect(getByText("Updated_Grading_Rubric.pdf")).toBeTruthy();
       expect(getByText("Rubric")).toBeTruthy();
+      expect(getAllByText("Read-only")).toHaveLength(2);
       expect(getByText("Starter_Repo_Id")).toBeTruthy();
     });
 
     await fireEvent.press(getByTestId("attachment-item-201"));
-    expect(openUrlSpy).toHaveBeenCalledWith(
+    expect(mockedOpenBrowser).toHaveBeenCalledWith(
       "https://university.sharepoint.com/sites/shared/Updated_Grading_Rubric_a1-r2.pdf"
     );
 
     await fireEvent.press(getByTestId("attachment-item-202"));
-    expect(openUrlSpy).toHaveBeenCalledTimes(1);
+    expect(mockedOpenBrowser).toHaveBeenCalledTimes(1);
 
-    openUrlSpy.mockRestore();
+    mockedOpenBrowser.mockRejectedValueOnce(new Error("Browser unavailable"));
+    await fireEvent.press(getByTestId("attachment-item-201"));
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith(
+        "Unable to Open Attachment",
+        "Check your connection or open this resource directly in Microsoft Teams."
+      );
+    });
+
+    alertSpy.mockRestore();
   });
 });
